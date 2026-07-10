@@ -41,7 +41,7 @@ class PlayerViewModel @Inject constructor(
             mediaEntity?.let { m ->
                 val progress = repository.getProgress(m.id)
                 
-                // Construct file URI safely
+                // construct file URI safely
                 val file = File(m.filePath)
                 val uri = Uri.fromFile(file)
                 
@@ -52,6 +52,7 @@ class PlayerViewModel @Inject constructor(
                 }
                 player.playWhenReady = true
                 startProgressTracker(m.id)
+                resetOsdTimer()
             }
         }
     }

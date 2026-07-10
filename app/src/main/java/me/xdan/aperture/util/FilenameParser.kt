@@ -14,10 +14,10 @@ object FilenameParser {
     private val NOISE_REGEX = Regex("(?i)[. ](1080p|720p|4k|2160p|x264|x265|h264|h265|web-dl|bluray|brrip|dvdrip|multi|dual-audio|hc|sub|eng|ita|fre|ger|spa|rus|chi|kor|jpn|hevc|aac|ac3|dts|dd5\\.1|xvid|divx|repack|proper|internal|readnfo|nfofix|complete|unrated|extended|directors.cut|theatrical|limited|remastered|criterion).*")
 
     fun parse(filename: String): CleanedMediaInfo {
-        // Strip extension
+        // strip extension
         val nameWithoutExtension = filename.substringBeforeLast(".")
         
-        // Try TV Show match first
+        // try TV Show match first :/
         val tvMatch = TV_SHOW_REGEX.find(nameWithoutExtension)
         if (tvMatch != null) {
             val title = cleanTitle(tvMatch.groupValues[1])
@@ -26,7 +26,7 @@ object FilenameParser {
             return CleanedMediaInfo(title, null, season, episode)
         }
         
-        // Try Movie match
+        // try Movie match
         var title = nameWithoutExtension
         val yearMatch = YEAR_REGEX.find(nameWithoutExtension)
         val year = yearMatch?.groupValues?.get(1)?.toIntOrNull()

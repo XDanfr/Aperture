@@ -40,6 +40,8 @@ class MediaRepositoryImpl @Inject constructor(
 
     override suspend fun getProgress(mediaId: Long): PlaybackProgressEntity? = progressDao.getProgressForMedia(mediaId)
 
+    override fun getAllProgress(): Flow<List<PlaybackProgressEntity>> = progressDao.getAllProgress()
+
     override suspend fun saveProgress(progress: PlaybackProgressEntity) = progressDao.saveProgress(progress)
 
     override suspend fun scanLocalFiles() {
@@ -92,10 +94,10 @@ class MediaRepositoryImpl @Inject constructor(
                 type = if (cleanedInfo.season != null) "EPISODE" else "MOVIE"
             )
             val id = mediaDao.insertMedia(media)
-            // Trigger metadata sync immediately for new files
+            // trigger metadata sync immediately for new files
             syncMetadata(media.copy(id = id))
         } else if (existing.tmdbId == null) {
-            // Retry sync if metadata is missing
+            // retry sync if metadata is missing
             syncMetadata(existing)
         }
     }

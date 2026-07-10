@@ -10,7 +10,7 @@ object MediaScanner {
         val root = Environment.getExternalStorageDirectory()
         val allFiles = mutableListOf<File>()
         
-        // Targeted scan of common video directories
+        // targeted scan of common video directories :p
         val targets = listOf("Movies", "Download", "DCIM", "Videos")
         targets.forEach { target ->
             val dir = File(root, target)
@@ -26,7 +26,7 @@ object MediaScanner {
         val files = dir.listFiles() ?: return
         for (file in files) {
             if (file.isDirectory) {
-                // Prevent infinite recursion and skip hidden directories
+                // prevent infinite recursion and skip hidden directories :p
                 if (!file.name.startsWith(".")) {
                     scanDir(file, result)
                 }

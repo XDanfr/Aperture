@@ -2,7 +2,7 @@ package me.xdan.aperture.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Vibrant Material 3 Palette
+// vibrant Material 3 Palette
 val Primary = Color(0xFFD0BCFF)
 val OnPrimary = Color(0xFF381E72)
 val PrimaryContainer = Color(0xFF4F378B)
@@ -28,7 +28,7 @@ val OnBackground = Color(0xFFE6E1E5)
 val Surface = Color(0xFF1C1B1F)
 val OnSurface = Color(0xFFE6E1E5)
 
-// Glassmorphic / Premium TV colors
+// glassmorphic / Premium TV colors
 val GlassBackground = Color(0xCC1C1B1F)
 val GlassBorder = Color(0x33FFFFFF)
 val HeroGradientStart = Color(0x001C1B1F)

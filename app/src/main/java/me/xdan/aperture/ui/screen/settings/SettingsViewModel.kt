@@ -19,6 +19,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun clearCache() {
-        // Implement cache clearing logic if necessary (e.g. Coil cache)
+        // implement cache clearing logic if necessary (e.g. Coil cache)
     }
 }
