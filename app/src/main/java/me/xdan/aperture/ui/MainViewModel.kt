@@ -25,12 +25,28 @@ class MainViewModel @Inject constructor(
     private var preparationJob: Job? = null
     private var hasStartedPreparation = false
 
-    // using Boolean? where null means "loading" :)
+    // using Boolean? where null means "loading"
     val isOnboardingCompleted: StateFlow<Boolean?> = userPreferencesRepository.isOnboardingCompleted
         .map { it as Boolean? }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val libraryPreparation = mediaRepository.preparationProgress
+
+    val themeId = userPreferencesRepository.themeId.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        "purple"
+    )
+
+    val isTutorialRequired = userPreferencesRepository.isTutorialRequired.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        false
+    )
+
+    val tutorialExampleMedia = mediaRepository.getAllMedia()
+        .map { it.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         viewModelScope.launch {
@@ -53,9 +69,14 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun completeOnboarding() {
+    fun completeOnboarding(showTutorial: Boolean = false) {
         viewModelScope.launch {
+            userPreferencesRepository.setTutorialRequired(showTutorial)
             userPreferencesRepository.setOnboardingCompleted(true)
         }
+    }
+
+    fun completeTutorial() {
+        viewModelScope.launch { userPreferencesRepository.setTutorialRequired(false) }
     }
 }
