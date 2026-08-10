@@ -326,7 +326,7 @@ fun NavGraph(
                         settingsRestoreFocusKey = settingsRestoreFocusKey,
                         // Card-to-card focus is already held by lastFocusedRequesters
                         // updating navigation state for every DPAD move causes Home's
-                        // parent LazyColumn to recompose and visibly wobble :p
+                        // parent LazyColumn to recompose and visibly wobble
                         onHomeFocusKeyChanged = {},
                         onSettingsFocusKeyChanged = { settingsRestoreFocusKey = it },
                         onPlayerBack = returnFromPlayer,
@@ -558,7 +558,8 @@ private fun NavContent(
                     onMediaLongClick = mediaLongClick,
                     drawerFocusRequester = drawerFocusRequester,
                     contentEntryFocusRequester = contentEntryFocusRequester,
-                    onContentFocused = contentFocused
+                    onContentFocused = contentFocused,
+                    onActiveMediaChanged = onActiveMediaChanged
                 )
                 is Destination.Shows -> ShowsScreen(
                     viewModel = viewModel(),
@@ -566,7 +567,8 @@ private fun NavContent(
                     onMediaLongClick = mediaLongClick,
                     drawerFocusRequester = drawerFocusRequester,
                     contentEntryFocusRequester = contentEntryFocusRequester,
-                    onContentFocused = contentFocused
+                    onContentFocused = contentFocused,
+                    onActiveMediaChanged = onActiveMediaChanged
                 )
                 is Destination.Settings -> SettingsScreen(
                     drawerFocusRequester = drawerFocusRequester,
