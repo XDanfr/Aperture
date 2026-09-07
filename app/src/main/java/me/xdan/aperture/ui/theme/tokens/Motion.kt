@@ -6,14 +6,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
 /**
- * semantic motion tokens for Aperture :)
+ * semantic motion tokens for Aperture
  *
  * motion in Aperture is physics-based (Springs) for focus interactions
  * and precise (Tweens) for playback controls
  */
 class ApertureMotion(
     private val focusStiffness: Float = 300f,
-    private val focusDamping: Float = 0.7f,
+    private val focusDamping: Float = 0.68f,
     private val heroStiffness: Float = Spring.StiffnessLow,
     private val heroDamping: Float = Spring.DampingRatioNoBouncy,
     private val enterStiffness: Float = Spring.StiffnessMedium,
