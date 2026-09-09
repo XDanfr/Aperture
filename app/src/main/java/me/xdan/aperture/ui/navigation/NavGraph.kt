@@ -184,6 +184,8 @@ fun NavGraph(
             return@selectDestination
         }
 
+        // clear focus from current drawer item to prevent auto-reopening
+        requestFocusWhenReady(null)
         drawerState.setValue(DrawerValue.Closed)
         navigateFromDrawer(destination)
         requestFocusWhenReady(destinationFocusKey?.let(contentEntryRequesters::get))
@@ -330,7 +332,7 @@ fun NavGraph(
                                     } else {
                                         // home remains composed underneath the other top-level
                                         // destinations, including its previous scroll position
-                                        // release drawer focus through the visible page before :p
+                                        // release drawer focus through the visible page before
                                         // revealing Home, then let Home's refresh effect return to
                                         // Spotlight and establish its new entry focus
                                         val visibleOriginRequester = drawerReturnFocusRequester
