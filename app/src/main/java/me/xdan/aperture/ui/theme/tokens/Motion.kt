@@ -9,7 +9,7 @@ import androidx.compose.animation.core.tween
  * semantic motion tokens for Aperture
  *
  * motion in Aperture is physics-based (Springs) for focus interactions
- * and precise (Tweens) for playback controls
+ * and precise (Tweens) for playback controls :p
  */
 class ApertureMotion(
     private val focusStiffness: Float = 400f,
@@ -20,7 +20,10 @@ class ApertureMotion(
     private val enterDamping: Float = Spring.DampingRatioNoBouncy,
     private val playbackOverlayDuration: Int = 300,
     private val playbackProgressDuration: Int = 150,
-    private val exitDuration: Int = 200
+    private val exitDuration: Int = 200,
+    val expressiveLoadingCycleDuration: Int = 5000,
+    val expressiveLoadingRotationDuration: Int = 2500,
+    val expressiveLoadingMorphRotation: Float = 180f
 ) {
     /**
      * fluid spring for scaling components on focus
@@ -44,7 +47,7 @@ class ApertureMotion(
     fun <T> playbackOverlay(): AnimationSpec<T> = tween(durationMillis = playbackOverlayDuration)
 
     /**
-     * precise tween for seek bars and progress indicators :)
+     * precise tween for seek bars and progress indicators
      */
     fun <T> playbackProgress(): AnimationSpec<T> = tween(durationMillis = playbackProgressDuration)
 
