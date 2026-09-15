@@ -7,34 +7,26 @@ import androidx.compose.ui.unit.dp
 /**
  * semantic shape tokens for Aperture
  *
- * these tokens define the corner language of Aperture, optimized for
- * material 3 Expressive principles on a TV screen
+ * the shape language is intentionally small: softer artwork corners, larger
+ * immersive surfaces, and pill-shaped actions give Aperture expressive variety
+ * without making every element look like a different component
  */
 data class ApertureShapes(
-    /**
-     * shape used by poster artwork throughout Aperture
-     *
-     * chosen to preserve artwork while matching Material 3 Expressive
-     * corner language. Usually a smaller radius to avoid cropping info.
-     */
-    val poster: CornerBasedShape = RoundedCornerShape(8.dp),
+    /** artwork and media-card shape */
+    val poster: CornerBasedShape = RoundedCornerShape(12.dp),
 
-    /**
-     * shape used for large banners and immersive content areas
-     *
-     * features a more pronounced rounding for a premium feel
-     */
-    val hero: CornerBasedShape = RoundedCornerShape(24.dp),
+    /** large immersive surfaces such as hero artwork and featured content */
+    val hero: CornerBasedShape = RoundedCornerShape(32.dp),
 
-    /**
-     * semantic shape for action buttons
-     *
-     * follows the pill-shaped expressive language for clear interactivity
-     */
+    /** primary action shape */
     val button: CornerBasedShape = RoundedCornerShape(50),
 
-    /**
-     * shape for immersive overlays and modal dialogs
-     */
-    val dialog: CornerBasedShape = RoundedCornerShape(28.dp)
+    /** modal and dialog surface shape */
+    val dialog: CornerBasedShape = RoundedCornerShape(28.dp),
+
+    /** menus and contextual surfaces */
+    val menu: CornerBasedShape = RoundedCornerShape(24.dp),
+
+    /** compact tags and metadata controls */
+    val chip: CornerBasedShape = RoundedCornerShape(50)
 )
