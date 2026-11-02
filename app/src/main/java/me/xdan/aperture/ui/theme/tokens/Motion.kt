@@ -7,6 +7,8 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 
 /**
  * semantic motion tokens for Aperture
@@ -14,6 +16,7 @@ import androidx.compose.animation.core.tween
  * motion in Aperture uses expressive easing and springs for spatial/focus
  * interactions, while playback and utility transitions stay precise
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 class ApertureMotion(
     private val focusStiffness: Float = 400f,
     private val focusDamping: Float = 0.75f,
@@ -30,6 +33,17 @@ class ApertureMotion(
     val expressiveLoadingRotationDuration: Int = 2500,
     val expressiveLoadingMorphRotation: Float = 180f
 ) {
+    private val brandScheme = MotionScheme.expressive()
+
+    /** official M3 Expressive spatial tokens: rotation, geometry and size may overshoot */
+    fun <T> brandSpatial(): FiniteAnimationSpec<T> = brandScheme.defaultSpatialSpec()
+    fun <T> brandFastSpatial(): FiniteAnimationSpec<T> = brandScheme.fastSpatialSpec()
+    fun <T> brandSlowSpatial(): FiniteAnimationSpec<T> = brandScheme.slowSpatialSpec()
+
+    /** official effects tokens settle opacity without spatial bounce */
+    fun <T> brandEffects(): FiniteAnimationSpec<T> = brandScheme.defaultEffectsSpec()
+    fun <T> brandFastEffects(): FiniteAnimationSpec<T> = brandScheme.fastEffectsSpec()
+
     /** emphasized M3 easing: quick movement followed by a confident settle */
     val emphasized: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
@@ -60,7 +74,7 @@ class ApertureMotion(
         stiffness = enterStiffness
     )
 
-    /** smooth exit transition for dismissing content */
+    /** smooth exit transition for dismissing content :) */
     fun <T> exit(): FiniteAnimationSpec<T> = tween(durationMillis = exitDuration, easing = emphasizedAccelerate)
 
     /** quick, emphasized focus-glow entrance */
