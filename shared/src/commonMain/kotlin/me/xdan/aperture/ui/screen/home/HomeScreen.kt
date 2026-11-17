@@ -86,8 +86,13 @@ fun HomeScreen(
                 ) {
                     Text("No media found on device.")
                     Spacer(Modifier.height(16.dp))
+                    // the content entry point, so the sidebar's Right and a fresh launch land here
                     Button(
-                        onClick = { viewModel.softRefresh() },
+                        onClick = { viewModel.rescan() },
+                        modifier = Modifier
+                            .focusRequester(contentEntryFocusRequester)
+                            .then(if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
+                            .onFocusChanged { if (it.isFocused) onContentFocused(contentEntryFocusRequester) },
                         colors = if (ApertureTheme.isMaterialTv) {
                             ButtonDefaults.colors()
                         } else {
@@ -202,7 +207,7 @@ private fun HomeContent(
                 refreshAlpha.animateTo(1f, tween(320))
             } finally {
                 // Focus-driven scrolling can cancel the refresh scroll. Never
-                // leave Home dimmed when that interrupts the fade back in :)
+                // leave Home dimmed when that interrupts the fade back in
                 withContext(NonCancellable) { refreshAlpha.snapTo(1f) }
             }
         }
