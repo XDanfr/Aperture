@@ -15,7 +15,18 @@ data class HybridShow(
     val episodeMatches: Map<Long, List<RemoteItemEntity>>
 )
 
-data class HybridIndex(val movies: List<HybridMovie>, val shows: List<HybridShow>) {
+data class HybridIndex(
+    val movies: List<HybridMovie>,
+    val shows: List<HybridShow>,
+    /** the server's address, for building artwork URLs; blank when there's no server */
+    val baseUrl: String = ""
+) {
+    /** one server film per title the device doesn't have (the first of several versions) */
+    val serverOnlyMovies: List<RemoteItemEntity> by lazy { movies.filter { it.local.isEmpty() }.mapNotNull { it.remote.firstOrNull() } }
+
+    /** one server series per show the device has no episodes of */
+    val serverOnlyShows: List<RemoteItemEntity> by lazy { shows.filter { it.localEpisodes.isEmpty() }.mapNotNull { it.remoteSeries.firstOrNull() } }
+
     /** local media id to the server items that are the same title, for merging lists */
     val remoteFor: Map<Long, List<RemoteItemEntity>> by lazy {
         buildMap {
@@ -50,7 +61,7 @@ object HybridMatcher {
         val remoteSeries = remote.filter { it.type == "SERIES" && inLibrary(it, "tvshows") }
         val remoteEpisodes = remote.filter { it.type == "EPISODE" }.groupBy { it.seriesId }
 
-        // films: by TMDB id
+        // films: by TMDB id :/
         val moviesByTmdb = remoteMovies.filter { !it.tmdbId.isNullOrBlank() }.groupBy { it.tmdbId!! }
         val localMovies = local.filter { it.type == "MOVIE" }
         val localByTmdb = localMovies.filter { it.tmdbId != null }.groupBy { it.tmdbId.toString() }
