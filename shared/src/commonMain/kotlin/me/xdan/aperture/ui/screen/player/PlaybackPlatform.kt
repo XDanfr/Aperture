@@ -8,7 +8,13 @@ interface PlaybackPlatform {
     /** whether the display can show HDR */
     val isDisplayHdrCapable: Boolean
 
-    /** where downloaded subtitles are cached :) */
+    /**
+     * video codecs this device can play, in Jellyfin's names (h264, hevc, vp9, av1, …). A server
+     * transcodes anything else
+     */
+    val decodableVideoCodecs: Set<String>
+
+    /** where downloaded subtitles are cached */
     val cacheDir: File
 
     /**
