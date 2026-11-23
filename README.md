@@ -248,7 +248,6 @@ See [docs/DESKTOP.md](docs/DESKTOP.md) for controls, packaging and licensing.
 Aperture is in **ALPHA**. These are next:
 
 ### Tester feedback priorities
-- [ ] **Large-library performance**: faster first entry and smoother scrolling on Movies with 900+ titles, by measuring database work, UI preparation and artwork loading before choosing a fix (paging, retained library data, bounded artwork caching).
 - [ ] **Compact, adaptive sidebar**: a narrower expanded sidebar whose focus pill grows and shrinks with each destination, keeping the original branding and readable labels.
 
 ### Playback and TV interaction
@@ -256,6 +255,7 @@ Aperture is in **ALPHA**. These are next:
 - [ ] **Default audio track** selection in Settings
 - [ ] **Animated idle Spotlight transitions**: a Google TV inspired wipe between banners, matching remote navigation
 - [ ] **Experimental options section** for alternate Spotlight layouts, classic player controls, sidebar branding and similar options
+- [ ] **Manual Zoom** controls, or more options around zoom ([#55](https://github.com/XDanfr/Aperture/issues/55))
 
 ### Further out
 - [ ] **Resizable banners and title logos**, including white variants where appropriate
