@@ -15,6 +15,7 @@ import me.xdan.aperture.companion.protocol.PairingInvite
 import me.xdan.aperture.mobile.CompanionApplication
 import me.xdan.aperture.mobile.data.DiscoveredTv
 import me.xdan.aperture.mobile.data.Library
+import me.xdan.aperture.mobile.data.NavBarStyle
 import me.xdan.aperture.mobile.data.PairingResult
 import me.xdan.aperture.mobile.ui.theme.resolvePaletteId
 
@@ -30,6 +31,9 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     val pairedTv = settings.pairedTv
     val themeChoice = settings.themeChoice
     val onboardingDone = settings.onboardingDone
+    val navBarStyle = settings.navBarStyle
+    val navTabs = settings.navTabs
+    val libraryOrder = settings.libraryOrder
 
     val library: StateFlow<Library?> = repository.library
         .map { snapshot -> snapshot?.let { Library(it.items, it.collections) } }
@@ -58,6 +62,16 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setFavourite(mediaId: Long, favourite: Boolean) = send(CompanionCommand.SetFavorite(mediaId, favourite))
 
     fun setThemeChoice(choice: String) = settings.setThemeChoice(choice)
+
+    fun setNavBarStyle(style: NavBarStyle) = settings.setNavBarStyle(style)
+
+    fun setNavTabs(ids: List<String>?) = settings.setNavTabs(ids)
+
+    fun resetNavTabs() = settings.setNavTabs(null)
+
+    fun setLibraryOrder(ids: List<String>?) = settings.setLibraryOrder(ids)
+
+    fun resetLibraryOrder() = settings.setLibraryOrder(null)
 
     fun completeOnboarding() = settings.setOnboardingDone(true)
 

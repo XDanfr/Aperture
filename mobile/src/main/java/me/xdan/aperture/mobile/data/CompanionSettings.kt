@@ -57,6 +57,15 @@ class CompanionSettings(context: Context) {
     private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDED, false))
     val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
 
+    private val _navBarStyle = MutableStateFlow(NavBarStyle.fromId(prefs.getString(KEY_NAV_BAR_STYLE, null)))
+    val navBarStyle: StateFlow<NavBarStyle> = _navBarStyle.asStateFlow()
+
+    private val _navTabs = MutableStateFlow(loadList(KEY_NAV_TABS))
+    val navTabs: StateFlow<List<String>?> = _navTabs.asStateFlow()
+
+    private val _libraryOrder = MutableStateFlow(loadList(KEY_LIBRARY_ORDER))
+    val libraryOrder: StateFlow<List<String>?> = _libraryOrder.asStateFlow()
+
     fun savePairedTv(tv: PairedTv) {
         pairing.edit()
             .putString(KEY_TV_ID, tv.tvId)
@@ -106,6 +115,36 @@ class CompanionSettings(context: Context) {
         _onboardingDone.value = done
     }
 
+    fun setNavBarStyle(style: NavBarStyle) {
+        prefs.edit().putString(KEY_NAV_BAR_STYLE, style.id).apply()
+        _navBarStyle.value = style
+    }
+
+    fun setNavTabs(ids: List<String>?) {
+        if (ids == null) {
+            prefs.edit().remove(KEY_NAV_TABS).apply()
+            _navTabs.value = null
+        } else {
+            val cleaned = ids.distinct().take(NavTabIds.MAX_TABS)
+            prefs.edit().putString(KEY_NAV_TABS, cleaned.joinToString("\n")).apply()
+            _navTabs.value = cleaned
+        }
+    }
+
+    fun setLibraryOrder(ids: List<String>?) {
+        if (ids == null) {
+            prefs.edit().remove(KEY_LIBRARY_ORDER).apply()
+            _libraryOrder.value = null
+        } else {
+            val cleaned = ids.distinct()
+            prefs.edit().putString(KEY_LIBRARY_ORDER, cleaned.joinToString("\n")).apply()
+            _libraryOrder.value = cleaned
+        }
+    }
+
+    private fun loadList(key: String): List<String>? =
+        prefs.getString(key, null)?.split("\n")?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+
     private fun loadTv(): PairedTv? {
         val token = pairing.getString(KEY_TV_TOKEN, null) ?: return null
         return PairedTv(
@@ -131,5 +170,8 @@ class CompanionSettings(context: Context) {
         const val KEY_THEME = "theme_choice"
         const val KEY_TV_THEME = "last_tv_theme"
         const val KEY_ONBOARDED = "onboarding_done"
+        const val KEY_NAV_BAR_STYLE = "nav_bar_style"
+        const val KEY_NAV_TABS = "nav_tabs"
+        const val KEY_LIBRARY_ORDER = "library_order"
     }
 }
