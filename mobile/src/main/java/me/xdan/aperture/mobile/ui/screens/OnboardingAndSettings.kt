@@ -227,6 +227,7 @@ fun SettingsScreen(
     val navBarStyle by viewModel.navBarStyle.collectAsState()
     val savedTabs by viewModel.navTabs.collectAsState()
     val activeTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
+    val haptics = LocalHapticFeedback.current
     var confirmForget by remember { mutableStateOf(false) }
     var customizeTabsOpen by remember { mutableStateOf(false) }
 
@@ -298,7 +299,12 @@ fun SettingsScreen(
                         NavBarStyle.entries.forEach { style ->
                             val selected = navBarStyle == style
                             Surface(
-                                onClick = { viewModel.setNavBarStyle(style) },
+                                onClick = {
+                                    if (!selected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.setNavBarStyle(style)
+                                    }
+                                },
                                 shape = MaterialTheme.shapes.large,
                                 color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -363,7 +369,10 @@ fun SettingsScreen(
                                 else -> ApertureThemeOptions.firstOrNull { it.id == state.themeId }?.label
                             }
                         } ?: "Follows the ${LocalDeviceNoun.current}'s theme",
-                        onClick = { viewModel.setThemeChoice(ThemeChoice.SYNC_TV) }
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setThemeChoice(ThemeChoice.SYNC_TV)
+                        }
                     )
                     if (supportsMaterialYou()) {
                         ThemeRow(
@@ -371,7 +380,10 @@ fun SettingsScreen(
                             icon = Icons.Rounded.Wallpaper,
                             title = "Material You",
                             subtitle = "Colours from your wallpaper, light or dark with your phone",
-                            onClick = { viewModel.setThemeChoice(ThemeChoice.MATERIAL_YOU) }
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setThemeChoice(ThemeChoice.MATERIAL_YOU)
+                            }
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -385,7 +397,10 @@ fun SettingsScreen(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.width(76.dp).clip(MaterialTheme.shapes.medium)
-                                    .selectable(selected = selected, role = Role.RadioButton) { viewModel.setThemeChoice(option.id) }
+                                    .selectable(selected = selected, role = Role.RadioButton) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.setThemeChoice(option.id)
+                                }
                                     .padding(4.dp)
                             ) {
                                 Box(
@@ -654,7 +669,10 @@ fun CustomizeTabsSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    TextButton(onClick = onReset) {
+                    TextButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onReset()
+                    }) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Reset")
@@ -685,6 +703,7 @@ fun CustomizeTabsSheet(
                         {
                             IconButton(
                                 onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSave(orderedIds.filterNot { it == tab.id })
                                 }
                             ) {
@@ -719,6 +738,7 @@ fun CustomizeTabsSheet(
                             Text(tab.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             IconButton(
                                 onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val ids = orderedIds.toMutableList()
                                     val settingsIdx = ids.indexOf(NavTabIds.SETTINGS)
                                     if (settingsIdx >= 0) ids.add(settingsIdx, tab.id) else ids.add(tab.id)
@@ -808,7 +828,10 @@ fun CustomizeLibrarySheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    TextButton(onClick = onReset) {
+                    TextButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onReset()
+                    }) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Reset")
