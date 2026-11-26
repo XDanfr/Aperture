@@ -25,6 +25,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.tokens.Elevation
 
 /**
@@ -193,9 +199,15 @@ private fun ButtonImpl(
     interactionSource: MutableInteractionSource?,
     content: @Composable RowScope.() -> Unit,
 ) {
+    var snowShed by remember { mutableIntStateOf(0) }
     Surface(
-        modifier = modifier.semantics { role = Role.Button },
-        onClick = onClick,
+        modifier = modifier
+            .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 4.4.dp, shedVersion = snowShed, seedBias = 1)
+            .semantics { role = Role.Button },
+        onClick = {
+            snowShed++
+            onClick()
+        },
         onLongClick = onLongClick,
         enabled = enabled,
         scale = scale.toClickableSurfaceScale(),

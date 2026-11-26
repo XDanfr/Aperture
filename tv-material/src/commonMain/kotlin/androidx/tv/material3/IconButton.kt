@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +65,6 @@ import androidx.compose.ui.semantics.semantics
  *   still happen internally.
  * @param content the content of the button, typically an [Icon]
  */
-@NonRestartableComposable
 @Composable
 fun IconButton(
     onClick: () -> Unit,
@@ -74,10 +79,17 @@ fun IconButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    var snowShed by remember { mutableIntStateOf(0) }
     Surface(
         modifier =
-            modifier.semantics { role = Role.Button }.size(IconButtonDefaults.MediumButtonSize),
-        onClick = onClick,
+            modifier
+                .seasonalSnowCap(cornerInset = 10.dp, maxHeight = 3.8.dp, shedVersion = snowShed, seedBias = 2)
+                .semantics { role = Role.Button }
+                .size(IconButtonDefaults.MediumButtonSize),
+        onClick = {
+            snowShed++
+            onClick()
+        },
         onLongClick = onLongClick,
         enabled = enabled,
         shape = shape.toClickableSurfaceShape(),
@@ -125,7 +137,6 @@ fun IconButton(
  *   still happen internally.
  * @param content the content of the button, typically an [Icon]
  */
-@NonRestartableComposable
 @Composable
 fun OutlinedIconButton(
     onClick: () -> Unit,
@@ -140,12 +151,17 @@ fun OutlinedIconButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    var snowShed by remember { mutableIntStateOf(0) }
     Surface(
         modifier =
             modifier
+                .seasonalSnowCap(cornerInset = 10.dp, maxHeight = 3.8.dp, shedVersion = snowShed, seedBias = 3)
                 .semantics { role = Role.Button }
                 .size(OutlinedIconButtonDefaults.MediumButtonSize),
-        onClick = onClick,
+        onClick = {
+            snowShed++
+            onClick()
+        },
         onLongClick = onLongClick,
         enabled = enabled,
         shape = shape.toClickableSurfaceShape(),
