@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 import me.xdan.aperture.ui.theme.PhoneThemeId
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 import me.xdan.aperture.ui.theme.toThemeOption
 import me.xdan.aperture.companion.PairedPhone
 import me.xdan.aperture.ui.screen.companion.CompanionViewModel
@@ -95,7 +96,10 @@ fun ThemePickerDialog(
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                modifier = Modifier.width(820.dp).heightIn(max = 720.dp),
+                modifier = Modifier
+                    .width(820.dp)
+                    .heightIn(max = 720.dp)
+                    .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 57, catchChance = 0.56f),
                 shape = ApertureTheme.shapes.dialog,
                 colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
             ) {

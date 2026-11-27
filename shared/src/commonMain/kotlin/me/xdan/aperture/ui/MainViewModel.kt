@@ -42,6 +42,12 @@ class MainViewModel constructor(
         "purple"
     )
 
+    val seasonalTouches = userPreferencesRepository.seasonalTouches.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        true
+    )
+
     private val _dynamicAccentArgb = MutableStateFlow<Int?>(null)
     val dynamicAccentArgb: StateFlow<Int?> = _dynamicAccentArgb
     private val activeMediaId = MutableStateFlow<Long?>(null)

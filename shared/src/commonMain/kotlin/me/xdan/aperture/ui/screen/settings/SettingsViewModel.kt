@@ -56,6 +56,11 @@ class SettingsViewModel constructor(
         SharingStarted.WhileSubscribed(5_000),
         "purple"
     )
+    val seasonalTouches = userPreferencesRepository.seasonalTouches.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        true
+    )
     val showPresentationMode = userPreferencesRepository.showPresentationMode.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -213,6 +218,10 @@ class SettingsViewModel constructor(
 
     fun setTheme(themeId: String) {
         viewModelScope.launch { userPreferencesRepository.setThemeId(themeId) }
+    }
+
+    fun setSeasonalTouches(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setSeasonalTouches(enabled) }
     }
 
     fun setShowPresentationMode(mode: String) {

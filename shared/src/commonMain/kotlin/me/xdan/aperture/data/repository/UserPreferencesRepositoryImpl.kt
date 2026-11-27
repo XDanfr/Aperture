@@ -26,6 +26,7 @@ class UserPreferencesRepositoryImpl(
     private val HIDE_FINISHED_FROM_SPOTLIGHT = ProfileKey("hide_finished_from_spotlight", ::booleanPreferencesKey)
     private val FINISHED_SPOTLIGHT_EXCLUSION_DAYS = ProfileKey("finished_spotlight_exclusion_days", ::intPreferencesKey)
     private val ROUNDED_SPOTLIGHT = ProfileKey("rounded_spotlight", ::booleanPreferencesKey)
+    private val SEASONAL_TOUCHES = ProfileKey("seasonal_touches", ::booleanPreferencesKey)
     private val THEME_ID = ProfileKey("theme_id", ::stringPreferencesKey)
     private val TUTORIAL_REQUIRED = booleanPreferencesKey("tutorial_required")
     private val SHOW_PRESENTATION_MODE = ProfileKey("show_presentation_mode", ::stringPreferencesKey)
@@ -57,7 +58,7 @@ class UserPreferencesRepositoryImpl(
     private fun <T> Preferences.profileKey(key: ProfileKey<T>): Preferences.Key<T> = key.of(activeProfile())
 
     private val profileKeys = listOf(
-        HIDE_FINISHED_FROM_SPOTLIGHT, FINISHED_SPOTLIGHT_EXCLUSION_DAYS, ROUNDED_SPOTLIGHT, THEME_ID,
+        HIDE_FINISHED_FROM_SPOTLIGHT, FINISHED_SPOTLIGHT_EXCLUSION_DAYS, ROUNDED_SPOTLIGHT, SEASONAL_TOUCHES, THEME_ID,
         SHOW_PRESENTATION_MODE, SUBTITLE_TEXT_SCALE, SUBTITLE_COLOUR, SUBTITLE_BACKGROUND_OPACITY,
         CLASSIC_PLAYER_CONTROLS
     )
@@ -91,6 +92,9 @@ class UserPreferencesRepositoryImpl(
 
     override val hideFinishedFromSpotlight: Flow<Boolean> = dataStore.data
         .map { preferences -> preferences[preferences.profileKey(HIDE_FINISHED_FROM_SPOTLIGHT)] ?: true }
+
+    override val seasonalTouches: Flow<Boolean> = dataStore.data
+        .map { preferences -> preferences[preferences.profileKey(SEASONAL_TOUCHES)] ?: true }
 
     override val finishedSpotlightExclusionDays: Flow<Int> = dataStore.data
         .map { preferences -> preferences[preferences.profileKey(FINISHED_SPOTLIGHT_EXCLUSION_DAYS)] ?: 14 }
@@ -231,5 +235,9 @@ class UserPreferencesRepositoryImpl(
 
     override suspend fun setPlaybackEngine(engine: String) {
         dataStore.edit { it[PLAYBACK_ENGINE] = engine }
+    }
+
+    override suspend fun setSeasonalTouches(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[preferences.profileKey(SEASONAL_TOUCHES)] = enabled }
     }
 }

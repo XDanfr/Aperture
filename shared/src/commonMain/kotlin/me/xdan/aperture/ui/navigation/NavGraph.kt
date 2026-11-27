@@ -1,5 +1,7 @@
 package me.xdan.aperture.ui.navigation
 
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+
 import me.xdan.aperture.domain.model.MediaKey
 
 import androidx.tv.material3.pointerFocusRegion
@@ -411,7 +413,7 @@ fun NavGraph(
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
                                         // after the handoff. Automatic Enter must still not
-                                        // reopen the sidebar; Back or Left explicitly does :p
+                                        // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
                                             requestedFocusDirection == FocusDirection.Left
@@ -460,7 +462,7 @@ fun NavGraph(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        // exiting text stays composed while the rail narrows
+                                        // exiting text stays composed while the rail narrows :/
                                         // its measurement must never move the entries vertically
                                         .height(56.dp)
                                         .padding(bottom = 16.dp),
@@ -471,7 +473,8 @@ fun NavGraph(
                                     Box(
                                         modifier = Modifier
                                             .width(NavigationDrawerItemDefaults.CollapsedDrawerItemWidth)
-                                            .height(40.dp),
+                                            .height(40.dp)
+                                            .seasonalSnowCap(cornerInset = 8.dp, maxHeight = 5.4.dp, seedBias = 99, catchChance = 0.78f),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         ApertureBrandMark(
@@ -690,6 +693,9 @@ fun NavGraph(
                     )
                 }
                 if (!showDrawer) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        me.xdan.aperture.ui.theme.LocalSeasonalSnowState provides me.xdan.aperture.ui.theme.SeasonalSnowState.Disabled
+                    ) {
                     NavContent(
                         homeViewModel = homeViewModel,
                         onPlayJellyfin = playJellyfin,
@@ -736,6 +742,7 @@ fun NavGraph(
                             mediaActionsViewModel.load(media.id)
                         }
                     )
+                    }
                 }
             }
 

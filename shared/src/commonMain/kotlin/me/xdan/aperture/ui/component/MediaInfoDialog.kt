@@ -22,6 +22,7 @@ import me.xdan.aperture.domain.catalog.MediaInfo
 import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 
 /**
  * A title's file and stream details. [info] is null while loading; [error] shows instead when
@@ -42,7 +43,10 @@ fun MediaInfoDialog(title: String, info: MediaInfo?, error: String? = null, onDi
             }
         }
         Surface(
-            modifier = Modifier.width(720.dp).heightIn(max = 640.dp),
+            modifier = Modifier
+                .width(720.dp)
+                .heightIn(max = 640.dp)
+                .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.6.dp, seedBias = 51, catchChance = 0.56f),
             shape = ApertureTheme.shapes.dialog,
             colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
         ) {

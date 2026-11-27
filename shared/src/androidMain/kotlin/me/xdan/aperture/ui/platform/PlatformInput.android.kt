@@ -46,4 +46,8 @@ actual fun Dialog(
     onDismissRequest: () -> Unit,
     properties: androidx.compose.ui.window.DialogProperties,
     content: @Composable () -> Unit
-) = androidx.compose.ui.window.Dialog(onDismissRequest, properties, content)
+) = androidx.compose.ui.window.Dialog(onDismissRequest, properties) {
+    me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(flakeCount = 24) {
+        content()
+    }
+}
