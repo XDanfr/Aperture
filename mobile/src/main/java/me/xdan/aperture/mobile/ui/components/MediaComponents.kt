@@ -1,5 +1,8 @@
 package me.xdan.aperture.mobile.ui.components
 
+import androidx.compose.runtime.mutableIntStateOf
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -38,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -134,11 +138,13 @@ fun PosterCard(
     badge: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    var shed by remember { mutableIntStateOf(0) }
     Column(
         modifier
+            .seasonalSnowCap(cornerInset = 12.dp, maxHeight = 3.6.dp, shedVersion = shed, seedBias = title.hashCode(), catchChance = 0.42f)
             .pressScale(interactionSource)
             .clip(CompanionShapes.poster)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = { shed++; onClick() })
     ) {
         Box {
             Artwork(

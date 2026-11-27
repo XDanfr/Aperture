@@ -66,6 +66,9 @@ class CompanionSettings(context: Context) {
     private val _libraryOrder = MutableStateFlow(loadList(KEY_LIBRARY_ORDER))
     val libraryOrder: StateFlow<List<String>?> = _libraryOrder.asStateFlow()
 
+    private val _seasonalTouches = MutableStateFlow(prefs.getBoolean(KEY_SEASONAL_TOUCHES, true))
+    val seasonalTouches: StateFlow<Boolean> = _seasonalTouches.asStateFlow()
+
     fun savePairedTv(tv: PairedTv) {
         pairing.edit()
             .putString(KEY_TV_ID, tv.tvId)
@@ -142,6 +145,11 @@ class CompanionSettings(context: Context) {
         }
     }
 
+    fun setSeasonalTouches(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SEASONAL_TOUCHES, enabled).apply()
+        _seasonalTouches.value = enabled
+    }
+
     private fun loadList(key: String): List<String>? =
         prefs.getString(key, null)?.split("\n")?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
 
@@ -173,5 +181,6 @@ class CompanionSettings(context: Context) {
         const val KEY_NAV_BAR_STYLE = "nav_bar_style"
         const val KEY_NAV_TABS = "nav_tabs"
         const val KEY_LIBRARY_ORDER = "library_order"
+        const val KEY_SEASONAL_TOUCHES = "seasonal_touches"
     }
 }

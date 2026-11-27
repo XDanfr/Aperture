@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -103,6 +105,7 @@ import me.xdan.aperture.mobile.BuildConfig
 import me.xdan.aperture.mobile.R
 import me.xdan.aperture.mobile.data.ConnectionState
 import me.xdan.aperture.mobile.data.Library
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 import me.xdan.aperture.mobile.data.NavBarStyle
 import me.xdan.aperture.mobile.data.NavTabIds
 import me.xdan.aperture.mobile.data.ThemeChoice
@@ -428,6 +431,28 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    val seasonalTouches by viewModel.seasonalTouches.collectAsState()
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        headlineContent = { Text("Seasonal Touches") },
+                        supportingContent = { Text("Material snow and frosted button accents") },
+                        trailingContent = {
+                            Switch(
+                                checked = seasonalTouches,
+                                onCheckedChange = { enabled ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.setSeasonalTouches(enabled)
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.large)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setSeasonalTouches(!seasonalTouches)
+                            }
+                    )
                 }
             }
 
@@ -648,6 +673,7 @@ fun CustomizeTabsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(flakeCount = 20) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
@@ -753,6 +779,7 @@ fun CustomizeTabsSheet(
 
             item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
         }
+        }
     }
 }
 
@@ -807,6 +834,7 @@ fun CustomizeLibrarySheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(flakeCount = 20) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
@@ -863,6 +891,7 @@ fun CustomizeLibrarySheet(
 
             item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
         }
+        }
     }
 }
 
@@ -875,7 +904,11 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
         )
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.extraLarge) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.8.dp, seedBias = title.hashCode(), catchChance = 0.44f),
+        ) {
             Column { content() }
         }
     }
@@ -889,11 +922,13 @@ private fun ThemeRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    var shed by remember { mutableIntStateOf(0) }
     Surface(
-        onClick = onClick,
+        onClick = { shed++; onClick() },
         shape = MaterialTheme.shapes.large,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.2.dp, shedVersion = shed, seedBias = title.hashCode(), catchChance = 0.46f),
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null)
