@@ -66,4 +66,5 @@ val androidModule = module {
         if (AppBuild.SIDELOAD_UPDATES_ENABLED) GitHubApkUpdateManager(get(), androidContext()) else NoUpdateManager()
     }
     single<LegacyInstallMigration> { AndroidLegacyInstallMigration(androidContext()) }
+    single { me.xdan.aperture.data.watchnext.AndroidWatchNextPublisher(androidContext(), get()) }
 }
