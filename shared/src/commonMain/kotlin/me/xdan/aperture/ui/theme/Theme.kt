@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import me.xdan.aperture.companion.protocol.PhoneColors
 import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.MaterialTheme
@@ -96,7 +97,7 @@ private fun AnimatedApertureTheme(target: ColorScheme, isMaterialTv: Boolean, co
     // reading changed colour state need recomposition; spacing, motion and shape readers skip it
     val tokens = remember {
         ApertureTokens(
-            colorScheme = scheme.toApertureColorScheme(),
+            colorScheme = scheme.toApertureColorScheme(isMaterialTv),
             typography = ApertureTypography(Typography),
             shapes = ApertureShapes(),
             motion = motion,
@@ -107,7 +108,7 @@ private fun AnimatedApertureTheme(target: ColorScheme, isMaterialTv: Boolean, co
         )
     }
     SideEffect {
-        tokens.colorScheme.updateFromMaterial(scheme)
+        tokens.colorScheme.updateFromMaterial(scheme, isMaterialTv)
         tokens.brandAccent = if (isMaterialTv) Primary else primary
         tokens.isMaterialTv = isMaterialTv
     }
@@ -117,7 +118,7 @@ private fun AnimatedApertureTheme(target: ColorScheme, isMaterialTv: Boolean, co
 }
 
 /**
- * accessor for Aperture expressive tokens
+ * accessor for Aperture expressive tokens :p
  */
 object ApertureTheme {
     val colorScheme: ApertureColorScheme
@@ -162,24 +163,51 @@ object ApertureTheme {
 }
 
 /**
+ * real 5-step M3 tonal dark surface hierarchy subtly tinted toward the active primary accent
+ * (or neutral monochrome for Material TV / "classic")
+ */
+private data class TonalSurfaces(
+    val dim: Color,
+    val containerLowest: Color,
+    val containerLow: Color,
+    val container: Color,
+    val containerHigh: Color,
+    val containerHighest: Color,
+    val bright: Color,
+)
+
+private fun computeTonalSurfaces(surface: Color, primary: Color, isMaterialTv: Boolean): TonalSurfaces {
+    val neutral = if (isMaterialTv) Color(0xFF918E96) else primary
+    return TonalSurfaces(
+        dim = Color(0xFF0C0B0F),
+        containerLowest = Color(0xFF0B0A0D),
+        containerLow = lerp(Color(0xFF17151A), neutral, if (isMaterialTv) 0.015f else 0.025f),
+        container = lerp(Color(0xFF1D1B21), neutral, if (isMaterialTv) 0.02f else 0.035f),
+        containerHigh = lerp(Color(0xFF26232B), neutral, if (isMaterialTv) 0.025f else 0.05f),
+        containerHighest = lerp(Color(0xFF312E37), neutral, if (isMaterialTv) 0.03f else 0.065f),
+        bright = lerp(Color(0xFF3A3740), neutral, if (isMaterialTv) 0.03f else 0.05f),
+    )
+}
+
+/**
  * maps standard TV Material 3 color scheme to Aperture's expressive semantic roles
  */
-private fun ColorScheme.toApertureColorScheme(): ApertureColorScheme {
+private fun ColorScheme.toApertureColorScheme(isMaterialTv: Boolean): ApertureColorScheme {
+    val tonal = computeTonalSurfaces(surface, primary, isMaterialTv)
     return ApertureColorScheme(
-        // expressive base roles (approximated for Phase 1)
-        surfaceBright = surfaceVariant,
-        surfaceDim = surface,
-        surfaceContainer = surfaceVariant,
-        surfaceContainerLow = surface,
-        surfaceContainerHigh = surfaceVariant,
-        surfaceContainerHighest = surfaceVariant,
+        surfaceBright = tonal.bright,
+        surfaceDim = tonal.dim,
+        surfaceContainer = tonal.container,
+        surfaceContainerLow = tonal.containerLow,
+        surfaceContainerHigh = tonal.containerHigh,
+        surfaceContainerHighest = tonal.containerHighest,
 
         // semantic roles
-        mediaCardBackground = surfaceVariant,
+        mediaCardBackground = tonal.containerHigh,
         focusedMediaCardBackground = primaryContainer,
         heroBackground = surface,
         playbackOverlay = background.copy(alpha = 0.8f),
-        metadataBackground = surface.copy(alpha = 0.6f),
+        metadataBackground = tonal.containerLow.copy(alpha = 0.72f),
         shelfBackground = Color.Transparent,
 
         // core brand
@@ -234,18 +262,19 @@ internal fun apertureDarkColorScheme(
     }
 }
 
-private fun ApertureColorScheme.updateFromMaterial(scheme: ColorScheme) {
-    surfaceBright = scheme.surfaceVariant
-    surfaceDim = scheme.surface
-    surfaceContainer = scheme.surfaceVariant
-    surfaceContainerLow = scheme.surface
-    surfaceContainerHigh = scheme.surfaceVariant
-    surfaceContainerHighest = scheme.surfaceVariant
-    mediaCardBackground = scheme.surfaceVariant
+private fun ApertureColorScheme.updateFromMaterial(scheme: ColorScheme, isMaterialTv: Boolean) {
+    val tonal = computeTonalSurfaces(scheme.surface, scheme.primary, isMaterialTv)
+    surfaceBright = tonal.bright
+    surfaceDim = tonal.dim
+    surfaceContainer = tonal.container
+    surfaceContainerLow = tonal.containerLow
+    surfaceContainerHigh = tonal.containerHigh
+    surfaceContainerHighest = tonal.containerHighest
+    mediaCardBackground = tonal.containerHigh
     focusedMediaCardBackground = scheme.primaryContainer
     heroBackground = scheme.surface
     playbackOverlay = scheme.background.copy(alpha = 0.8f)
-    metadataBackground = scheme.surface.copy(alpha = 0.6f)
+    metadataBackground = tonal.containerLow.copy(alpha = 0.72f)
     shelfBackground = Color.Transparent
     primary = scheme.primary
     onPrimary = scheme.onPrimary

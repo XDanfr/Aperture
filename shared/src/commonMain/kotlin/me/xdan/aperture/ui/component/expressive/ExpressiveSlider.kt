@@ -1,7 +1,6 @@
 package me.xdan.aperture.ui.component.expressive
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -14,11 +13,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,8 +40,8 @@ import kotlin.math.sin
 /**
  * A TV-centric slider component with Material 3 Expressive aesthetics
  *
- * features a high-fidelity "Wavy" track that morphs to flat when unfocused
- * optimized for D-pad navigation with fluid physics-based transitions
+ * Uses [WavyProgressIndicatorDefaults] geometry and `drawWithCache` so the wavy active track
+ * animates smoothly without per-frame Path reallocations
  */
 @Composable
 fun ExpressiveSlider(
@@ -52,28 +54,28 @@ fun ExpressiveSlider(
     isFocused: Boolean = false
 ) {
     val rawProgress = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
-    
-    // animate progress for fluid D-pad interaction
+
     val animatedProgress by animateFloatAsState(
         targetValue = rawProgress,
-        animationSpec = ApertureTheme.motion.focus(),
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
         label = "sliderProgress"
     )
 
     val animatedScale by animateFloatAsState(
-        targetValue = if (isFocused) 1.05f else 1.0f,
-        animationSpec = ApertureTheme.motion.focus(),
+        targetValue = if (isFocused) 1.04f else 1.0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
         label = "sliderScale"
     )
 
     val animatedAmplitude by animateFloatAsState(
-        targetValue = if (isFocused) 3f else 0f,
-        animationSpec = ApertureTheme.motion.focus(),
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
         label = "wavyAmplitude"
     )
 
-    val trackColor = ApertureTheme.colorScheme.surfaceContainerHigh
+    val trackColor = ApertureTheme.colorScheme.surfaceContainerHighest
     val activeTrackColor = if (enabled) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    val thumbBorderColor = ApertureTheme.colorScheme.onPrimary
 
     BoxWithConstraints(
         modifier = modifier
@@ -105,57 +107,68 @@ fun ExpressiveSlider(
                 } else false
             }
             .focusable(enabled)
-            .padding(vertical = 16.dp),
+            .padding(vertical = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         val widthPx = constraints.maxWidth.toFloat()
         val thumbSize = 24.dp
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val centerY = size.height / 2f
-            val wavelength = 40.dp.toPx() // Wider waves for premium feel
-            
-            // draw Inactive Track (Full width)
-            val fullPath = Path().apply {
-                moveTo(0f, centerY)
-                var x = 0f
-                while (x < widthPx) {
-                    val relativeX = x / wavelength
-                    val y = centerY + animatedAmplitude.dp.toPx() * sin(relativeX * 2 * PI).toFloat()
-                    lineTo(x, y)
-                    x += 2f
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val activePath = Path()
+                    val strokePx = 6.dp.toPx()
+                    val wavelengthPx = WavyProgressIndicatorDefaults.LinearDeterminateWavelength.toPx()
+                    val maxAmpPx = 3.2.dp.toPx()
+                    val gapPx = WavyProgressIndicatorDefaults.LinearIndicatorTrackGapSize.toPx()
+                    onDrawBehind {
+                        val centerY = size.height / 2f
+                        val activeEnd = (size.width * animatedProgress).coerceIn(0f, size.width)
+                        val trackStart = (activeEnd + gapPx).coerceAtMost(size.width)
+                        if (trackStart < size.width) {
+                            drawLine(
+                                color = trackColor,
+                                start = Offset(trackStart, centerY),
+                                end = Offset(size.width, centerY),
+                                strokeWidth = strokePx,
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                        if (activeEnd > 0f) {
+                            activePath.reset()
+                            val amp = maxAmpPx * animatedAmplitude
+                            if (amp < 0.05f) {
+                                activePath.moveTo(0f, centerY)
+                                activePath.lineTo(activeEnd, centerY)
+                            } else {
+                                val step = 4f
+                                var x = 0f
+                                activePath.moveTo(0f, centerY)
+                                while (x < activeEnd) {
+                                    val y = centerY + amp * sin((x / wavelengthPx) * 2.0 * PI).toFloat()
+                                    activePath.lineTo(x, y)
+                                    x += step
+                                }
+                                activePath.lineTo(
+                                    activeEnd,
+                                    centerY + amp * sin((activeEnd / wavelengthPx) * 2.0 * PI).toFloat(),
+                                )
+                            }
+                            drawPath(
+                                path = activePath,
+                                color = activeTrackColor,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                            )
+                        }
+                    }
                 }
-            }
-            drawPath(
-                path = fullPath,
-                color = trackColor,
-                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-            )
+        )
 
-            // draw Active Track (Clipped by animated progress)
-            val activePath = Path().apply {
-                moveTo(0f, centerY)
-                var x = 0f
-                val activeWidth = widthPx * animatedProgress
-                while (x <= activeWidth) {
-                    val relativeX = x / wavelength
-                    val y = centerY + animatedAmplitude.dp.toPx() * sin(relativeX * 2 * PI).toFloat()
-                    lineTo(x, y)
-                    x += 2f
-                }
-            }
-            drawPath(
-                path = activePath,
-                color = activeTrackColor,
-                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-            )
-        }
-
-        // thumb - Locked vertically to center for cleaner look
         Box(
             modifier = Modifier
                 .offset {
-                    val xPos = (animatedProgress * (widthPx - thumbSize.toPx()))
+                    val xPos = (animatedProgress * (widthPx - thumbSize.toPx())).coerceAtLeast(0f)
                     IntOffset(xPos.roundToInt(), 0)
                 }
                 .size(thumbSize)
@@ -163,7 +176,7 @@ fun ExpressiveSlider(
                 .background(activeTrackColor)
                 .then(
                     if (isFocused) {
-                        Modifier.border(2.dp, ApertureTheme.colorScheme.onPrimary, CircleShape)
+                        Modifier.border(2.dp, thumbBorderColor, CircleShape)
                     } else {
                         Modifier
                     }

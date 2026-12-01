@@ -16,6 +16,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
+import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
+import me.xdan.aperture.mobile.ui.components.ExpressiveWatermarkShape
 import me.xdan.aperture.mobile.ui.components.deviceIcon
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Keyboard
@@ -136,30 +148,42 @@ fun PairingFlow(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Button(
+                    PairingOptionCard(
+                        title = "Scan the code on screen",
+                        subtitle = "Fastest · point your camera at the QR code",
+                        icon = Icons.Rounded.QrCodeScanner,
+                        shape = MaterialShapes.Cookie6Sided.toShape(),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        medallionColor = MaterialTheme.colorScheme.primary,
+                        medallionContentColor = MaterialTheme.colorScheme.onPrimary,
+                        enabled = !busy,
                         onClick = ::scanQr,
+                    )
+                    PairingOptionCard(
+                        title = "Find devices on this network",
+                        subtitle = "Discover Aperture automatically over Wi-Fi",
+                        icon = Icons.Rounded.WifiFind,
+                        shape = MaterialShapes.Clover4Leaf.toShape(),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        medallionColor = MaterialTheme.colorScheme.secondary,
+                        medallionContentColor = MaterialTheme.colorScheme.onSecondary,
                         enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
-                    ) {
-                        Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Scan the code on screen", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
-                    }
-                    FilledTonalButton(
                         onClick = { withLocalNetwork { step = PairStep.Discover } },
+                    )
+                    PairingOptionCard(
+                        title = "Enter its address",
+                        subtitle = "Type host, port, and 6-digit pairing code",
+                        icon = Icons.Rounded.Keyboard,
+                        shape = MaterialShapes.SoftBurst.toShape(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        medallionColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        medallionContentColor = MaterialTheme.colorScheme.onSurface,
                         enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
-                    ) {
-                        Icon(Icons.Rounded.WifiFind, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Find devices on this network")
-                    }
-                    TextButton(onClick = { withLocalNetwork { step = PairStep.Manual } }, enabled = !busy) {
-                        Icon(Icons.Rounded.Keyboard, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Enter its address")
-                    }
+                        onClick = { withLocalNetwork { step = PairStep.Manual } },
+                    )
                 }
 
                 PairStep.Discover -> DiscoverStep(
@@ -257,6 +281,70 @@ private fun DiscoverStep(
                     leadingContent = { Icon(deviceIcon(tv.deviceKind), contentDescription = null) },
                     headlineContent = { Text(tv.name) },
                     supportingContent = { Text(tv.host) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairingOptionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    shape: androidx.compose.ui.graphics.Shape,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    medallionColor: androidx.compose.ui.graphics.Color,
+    medallionContentColor: androidx.compose.ui.graphics.Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(26.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))) {
+            ExpressiveWatermarkShape(
+                shape = shape,
+                tint = contentColor.copy(alpha = 0.08f),
+                size = 96.dp,
+                rotationDegrees = 18f,
+                modifier = Modifier.align(Alignment.BottomEnd).graphicsLayer {
+                    translationX = 24.dp.toPx()
+                    translationY = 24.dp.toPx()
+                },
+            )
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                ExpressiveShapeMedallion(
+                    shape = shape,
+                    containerColor = medallionColor,
+                    contentColor = medallionContentColor,
+                    size = 46.dp,
+                ) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = CompanionEmphasizedType.titleMediumEmphasized)
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.78f),
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = contentColor.copy(alpha = 0.7f),
                 )
             }
         }

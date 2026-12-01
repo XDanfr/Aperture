@@ -58,7 +58,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.xdan.aperture.data.local.entity.MediaEntity
-import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import me.xdan.aperture.ui.platform.LocalIsFullscreen
+import me.xdan.aperture.ui.platform.LocalToggleFullscreen
+import androidx.compose.material3.LoadingIndicator
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -127,14 +133,50 @@ fun ClassicPlayerOsd(
             .background(Color.Black.copy(alpha = scrubBackgroundAlpha))
             .padding(48.dp)
     ) {
-        // desktop: an on-screen way out, where a TV remote would press Back
+        // desktop: on-screen Back button (top-start) plus Mute/Volume & Fullscreen controls (top-end)
         if (usesMouse) {
+            val volume by player.volume.collectAsState()
+            val isMuted by player.isMuted.collectAsState()
+            val isFullscreen = LocalIsFullscreen.current
+            val toggleFullscreen = LocalToggleFullscreen.current
             ClassicPlayerControlIconButton(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back",
                 onClick = onPlayerBack,
                 modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = scrubUiAlpha * entryAlpha }
             )
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = scrubUiAlpha * entryAlpha },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ClassicPlayerControlIconButton(
+                    icon = if (isMuted || volume <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = if (isMuted) "Unmute" else "Mute",
+                    onClick = {
+                        player.setMuted(!isMuted)
+                        onInteraction()
+                    },
+                )
+                androidx.compose.material3.Slider(
+                    value = if (isMuted) 0f else volume,
+                    onValueChange = {
+                        player.setVolume(it)
+                        onInteraction()
+                    },
+                    modifier = Modifier.width(120.dp),
+                )
+                if (toggleFullscreen != null) {
+                    ClassicPlayerControlIconButton(
+                        icon = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                        contentDescription = if (isFullscreen) "Exit fullscreen" else "Enter fullscreen",
+                        onClick = {
+                            toggleFullscreen()
+                            onInteraction()
+                        },
+                    )
+                }
+            }
         }
         Column(
             modifier = Modifier.align(Alignment.BottomStart)
@@ -536,9 +578,9 @@ private fun ClassicPlayerSeekProgress(
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            ExpressiveLoadingIndicator(
+                            LoadingIndicator(
                                 color = MaterialTheme.colorScheme.primary,
-                                size = 28.dp
+                                modifier = Modifier.size(28.dp),
                             )
                         }
                     }

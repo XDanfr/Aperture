@@ -662,7 +662,10 @@ private fun AssetPickerDialog(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator(size = 72.dp)
+                        androidx.compose.material3.LoadingIndicator(
+                            color = me.xdan.aperture.ui.theme.ApertureTheme.colorScheme.primary,
+                            modifier = Modifier.size(72.dp),
+                        )
                     }
                     candidates.isEmpty() -> Box(
                         modifier = Modifier

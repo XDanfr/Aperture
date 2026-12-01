@@ -31,7 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -319,7 +322,8 @@ fun StatusPill(
     }
 }
 
-/** centred empty or error state with an optional action */
+/** centred empty or error state with a sculpted M3E medallion and optional action */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EmptyState(
     title: String,
@@ -332,7 +336,20 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        ExpressiveShapeMedallion(
+            shape = MaterialShapes.SoftBurst.toShape(),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            size = 64.dp,
+            ambientSway = true,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.VideoLibrary,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Text(title, style = CompanionEmphasizedType.titleEmphasized)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         action?.invoke()
     }
@@ -349,5 +366,5 @@ fun DotSeparatedRow(parts: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-val PosterGridMinSize = 102.dp
+val PosterGridMinSize = 96.dp
 val IconSizeSmall = Modifier.size(18.dp)

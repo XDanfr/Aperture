@@ -75,7 +75,7 @@ import coil3.request.crossfade
 import me.xdan.aperture.data.local.entity.MediaEntity
 import me.xdan.aperture.data.subtitles.OpenSubtitlesSessionState
 import me.xdan.aperture.data.remote.api.TmdbApi
-import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import me.xdan.aperture.ui.theme.ApertureTheme
 import java.util.Locale
 
@@ -328,10 +328,23 @@ fun PlayerScreen(
                             true
                         }
                         Key.MediaPlay -> { player.play(); true }
-                        // desktop keyboards: Space plays and pauses wherever focus is
+                        // desktop keyboards: Space plays/pauses, F fullscreen, M mute, Up/Down volume, Left/Right seek
                         Key.Spacebar -> {
                             if (usesMouse && !isQuickMenuVisible) {
                                 if (keyEvent.repeatCountCompat == 0) togglePlayback()
+                                true
+                            } else false
+                        }
+                        Key.F -> {
+                            if (usesMouse && !isQuickMenuVisible && keyEvent.repeatCountCompat == 0) {
+                                toggleFullscreen?.invoke()
+                                true
+                            } else false
+                        }
+                        Key.M -> {
+                            if (usesMouse && !isQuickMenuVisible && keyEvent.repeatCountCompat == 0) {
+                                player.setMuted(!player.isMuted.value)
+                                viewModel.showOsdBriefly()
                                 true
                             } else false
                         }
@@ -345,21 +358,44 @@ fun PlayerScreen(
                             } else false
                         }
                         Key.DirectionLeft -> {
-                            if (!isQuickMenuVisible && !isOsdVisible) {
+                            if (usesMouse && !isQuickMenuVisible) {
+                                player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                                viewModel.showOsdBriefly()
+                                true
+                            } else if (!isQuickMenuVisible && !isOsdVisible) {
                                 pendingScrubDirection = -1
                                 viewModel.showOsdBriefly()
                                 true
                             } else false
                         }
                         Key.DirectionRight -> {
-                            if (!isQuickMenuVisible && !isOsdVisible) {
+                            if (usesMouse && !isQuickMenuVisible) {
+                                val max = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+                                player.seekTo((player.currentPosition + 10_000L).coerceAtMost(max))
+                                viewModel.showOsdBriefly()
+                                true
+                            } else if (!isQuickMenuVisible && !isOsdVisible) {
                                 pendingScrubDirection = 1
                                 viewModel.showOsdBriefly()
                                 true
                             } else false
                         }
-                        Key.DirectionUp, Key.DirectionDown -> {
-                            if (!isQuickMenuVisible && !isOsdVisible) {
+                        Key.DirectionUp -> {
+                            if (usesMouse && !isQuickMenuVisible) {
+                                player.setVolume((player.volume.value + 0.05f).coerceIn(0f, 1f))
+                                viewModel.showOsdBriefly()
+                                true
+                            } else if (!isQuickMenuVisible && !isOsdVisible) {
+                                viewModel.showOsdBriefly()
+                                true
+                            } else false
+                        }
+                        Key.DirectionDown -> {
+                            if (usesMouse && !isQuickMenuVisible) {
+                                player.setVolume((player.volume.value - 0.05f).coerceIn(0f, 1f))
+                                viewModel.showOsdBriefly()
+                                true
+                            } else if (!isQuickMenuVisible && !isOsdVisible) {
                                 viewModel.showOsdBriefly()
                                 true
                             } else false
@@ -503,7 +539,7 @@ private fun BufferingOverlay(media: MediaEntity?) {
         }
         Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
         Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            ExpressiveLoadingIndicator(color = MaterialTheme.colorScheme.primary, size = 52.dp)
+            LoadingIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
             Text(text = media?.title ?: "Preparing playback…", style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text(text = "Buffering…", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.8f))
         }
@@ -891,7 +927,7 @@ private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progr
             Surface(modifier = Modifier.width(previewWidth).wrapContentHeight().offset(x = previewX, y = -(previewHeight + 28.dp) / 2).align(Alignment.CenterStart), shape = RoundedCornerShape(24.dp), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)), tonalElevation = 6.dp) {
                 Column {
                     Box(modifier = Modifier.fillMaxWidth().height(previewHeight).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                        if (previewBitmap != null) Image(bitmap = previewBitmap!!, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else ExpressiveLoadingIndicator(color = MaterialTheme.colorScheme.primary, size = 28.dp)
+                        if (previewBitmap != null) Image(bitmap = previewBitmap!!, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else LoadingIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     }
                     Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                         Text(text = formatTime(previewTime), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)

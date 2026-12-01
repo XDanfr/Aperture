@@ -58,6 +58,12 @@ class ExoPlayerEngine(
     private val _videoOutput = MutableStateFlow<Any?>(exoPlayer)
     override val videoOutput: StateFlow<Any?> = _videoOutput.asStateFlow()
 
+    private val _volume = MutableStateFlow(exoPlayer.volume)
+    override val volume: StateFlow<Float> = _volume.asStateFlow()
+
+    private val _isMuted = MutableStateFlow(exoPlayer.volume == 0f)
+    override val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
     private val exoListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
@@ -185,6 +191,18 @@ class ExoPlayerEngine(
                     .setTunnelingEnabled(enabled)
             )
         }
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _volume.value = clamped
+        if (clamped > 0f && _isMuted.value) _isMuted.value = false
+        exoPlayer.volume = if (_isMuted.value) 0f else clamped
+    }
+
+    override fun setMuted(muted: Boolean) {
+        _isMuted.value = muted
+        exoPlayer.volume = if (muted) 0f else _volume.value
     }
 
     override fun addListener(listener: PlayerEngine.Listener) {

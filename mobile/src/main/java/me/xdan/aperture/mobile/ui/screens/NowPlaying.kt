@@ -59,7 +59,14 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
+import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -302,7 +309,7 @@ fun NowPlayingSheet(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -359,20 +366,30 @@ fun NowPlayingSheet(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    Text(
-                        "Playing on your ${LocalDeviceNoun.current}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ExpressiveShapeMedallion(
+                            shape = MaterialShapes.Sunny.toShape(),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            size = 18.dp,
+                            spinSlowly = np.isPlaying && !np.isBuffering,
+                        ) {}
+                        Text(
+                            "Playing on your ${LocalDeviceNoun.current}",
+                            style = CompanionEmphasizedType.labelEmphasized,
+                        )
+                    }
                 }
                 Text(
                     np.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = CompanionEmphasizedType.headlineSmallEmphasized,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -387,7 +404,7 @@ fun NowPlayingSheet(
                 }
             }
 
-            // scrubber with live delta while dragging
+            // scrubber with live delta while dragging :)
             val duration = np.durationMs.coerceAtLeast(1)
             val displayMs = if (scrubbing) (scrubValue * duration).toLong() else position
             val remainingMs = (np.durationMs - displayMs).coerceAtLeast(0L)
@@ -410,17 +427,55 @@ fun NowPlayingSheet(
                         }
                     }
                 }
-                Slider(
-                    value = if (scrubbing) scrubValue else progress.fraction.coerceIn(0f, 1f),
-                    onValueChange = { scrubbing = true; scrubValue = it },
-                    onValueChangeFinished = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCommand(CompanionCommand.SeekTo((scrubValue * duration).toLong()))
-                        progress.fraction = scrubValue
-                        scrubbing = false
-                    },
-                    enabled = np.durationMs > 0
+                val sheetWaveAmp by animateFloatAsState(
+                    targetValue = if (np.isPlaying && !np.isBuffering && !scrubbing) 1f else 0f,
+                    animationSpec = CompanionMotion.brandEffects(),
+                    label = "sheetWaveAmp",
                 )
+                val shownFraction = if (scrubbing) scrubValue else progress.fraction.coerceIn(0f, 1f)
+                var barWidthPx by remember { mutableFloatStateOf(1f) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                        .pointerInput(np.durationMs > 0) {
+                            if (np.durationMs <= 0) return@pointerInput
+                            detectTapGestures { offset ->
+                                val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCommand(CompanionCommand.SeekTo((f * duration).toLong()))
+                                progress.fraction = f
+                            }
+                        }
+                        .pointerInput(np.durationMs > 0) {
+                            if (np.durationMs <= 0) return@pointerInput
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    scrubbing = true
+                                    scrubValue = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    scrubValue = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                },
+                                onDragEnd = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onCommand(CompanionCommand.SeekTo((scrubValue * duration).toLong()))
+                                    progress.fraction = scrubValue
+                                    scrubbing = false
+                                },
+                                onDragCancel = { scrubbing = false },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LinearWavyProgressIndicator(
+                        progress = { shownFraction },
+                        amplitude = { sheetWaveAmp },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Row(Modifier.fillMaxWidth()) {
                     Text(
                         formatClock(displayMs),
@@ -438,9 +493,9 @@ fun NowPlayingSheet(
                 }
             }
 
-            // 5-button primary transport row: -30s, -10s, Play/Pause, +10s, +30s
+            // 5-button primary transport row tuned for 344dp Fold5 cover widths
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -450,9 +505,9 @@ fun NowPlayingSheet(
                         onCommand(CompanionCommand.SeekBy(-30_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    Icon(Icons.Rounded.Replay30, contentDescription = "Back 30 seconds", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Replay30, contentDescription = "Back 30 seconds", modifier = Modifier.size(19.dp))
                 }
                 FilledTonalIconButton(
                     onClick = {
@@ -460,9 +515,9 @@ fun NowPlayingSheet(
                         onCommand(CompanionCommand.SeekBy(-10_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", modifier = Modifier.size(24.dp))
+                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", modifier = Modifier.size(22.dp))
                 }
                 var playPauseShed by remember { mutableIntStateOf(0) }
                 FilledIconButton(
@@ -473,7 +528,7 @@ fun NowPlayingSheet(
                     },
                     shapes = IconButtonDefaults.shapes(),
                     modifier = Modifier
-                        .size(width = 88.dp, height = 64.dp)
+                        .size(width = 80.dp, height = 60.dp)
                         .seasonalSnowCap(cornerInset = 18.dp, maxHeight = 4.4.dp, shedVersion = playPauseShed, seedBias = 71, catchChance = 0.62f)
                 ) {
                     AnimatedContent(
@@ -487,7 +542,7 @@ fun NowPlayingSheet(
                         Icon(
                             if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (playing) "Pause" else "Play",
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                 }
@@ -497,9 +552,9 @@ fun NowPlayingSheet(
                         onCommand(CompanionCommand.SeekBy(10_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds", modifier = Modifier.size(24.dp))
+                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds", modifier = Modifier.size(22.dp))
                 }
                 FilledTonalIconButton(
                     onClick = {
@@ -507,9 +562,9 @@ fun NowPlayingSheet(
                         onCommand(CompanionCommand.SeekBy(30_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    Icon(Icons.Rounded.Forward30, contentDescription = "Forward 30 seconds", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Forward30, contentDescription = "Forward 30 seconds", modifier = Modifier.size(19.dp))
                 }
             }
 

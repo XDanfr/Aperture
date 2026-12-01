@@ -69,7 +69,7 @@ import me.xdan.aperture.domain.model.AmbientSettings
 import me.xdan.aperture.domain.model.AmbientModeType
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 import me.xdan.aperture.ui.component.ThemePickerDialog
-import me.xdan.aperture.ui.component.expressive.ExpressiveWavyProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -493,11 +493,17 @@ private fun PreparationPanel(
             )
             Spacer(Modifier.height(ApertureTheme.spacing.small))
             if (isDiscovering) {
-                ExpressiveWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(
+                    color = ApertureTheme.colorScheme.primary,
+                    trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
-                ExpressiveWavyProgressIndicator(
-                    progress = progress.totalProgress.coerceIn(0f, 1f),
-                    modifier = Modifier.fillMaxWidth()
+                LinearWavyProgressIndicator(
+                    progress = { progress.totalProgress.coerceIn(0f, 1f) },
+                    color = ApertureTheme.colorScheme.primary,
+                    trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -509,11 +515,17 @@ private fun PreparationPanel(
             )
             Spacer(Modifier.height(ApertureTheme.spacing.small))
             if (isMatching && !isComplete) {
-                ExpressiveWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(
+                    color = ApertureTheme.colorScheme.primary,
+                    trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
-                ExpressiveWavyProgressIndicator(
-                    progress = progress.currentItemProgress.coerceIn(0f, 1f),
-                    modifier = Modifier.fillMaxWidth()
+                LinearWavyProgressIndicator(
+                    progress = { progress.currentItemProgress.coerceIn(0f, 1f) },
+                    color = ApertureTheme.colorScheme.primary,
+                    trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 

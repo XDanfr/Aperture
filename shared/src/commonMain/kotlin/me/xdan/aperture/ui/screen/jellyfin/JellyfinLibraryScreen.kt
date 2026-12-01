@@ -34,7 +34,10 @@ import me.xdan.aperture.domain.catalog.LibraryQuery
 import me.xdan.aperture.ui.component.CatalogCard
 import me.xdan.aperture.ui.component.LetterRail
 import me.xdan.aperture.ui.component.LibraryControlsRow
-import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
+import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
+import me.xdan.aperture.ui.platform.desktopAdaptiveGridMinSizeDp
+import me.xdan.aperture.ui.platform.usesMouse
+import androidx.compose.material3.LoadingIndicator
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
 
@@ -104,7 +107,7 @@ fun JellyfinLibraryScreen(
 
             when {
                 items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ExpressiveLoadingIndicator(modifier = Modifier.size(48.dp))
+                    LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                 }
                 items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
@@ -115,10 +118,11 @@ fun JellyfinLibraryScreen(
                 else -> {
                     // only the first column hands Left to the sidebar; the rest move along the row
                     val columns = GRID_COLUMNS
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(GRID_COLUMNS),
-                    contentPadding = PaddingValues(top = ApertureTheme.spacing.large, bottom = ApertureTheme.spacing.large),
+                    columns = if (usesMouse) GridCells.Adaptive(desktopAdaptiveGridMinSizeDp().dp) else GridCells.Fixed(GRID_COLUMNS),
+                    contentPadding = PaddingValues(top = ApertureTheme.spacing.large, bottom = ApertureTheme.spacing.large, end = if (usesMouse) 12.dp else 0.dp),
                     horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large),
                     verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large),
                     // the grid is the entry point, so focus lands on a card that's on screen (the
@@ -152,6 +156,11 @@ fun JellyfinLibraryScreen(
                             )
                         }
                     }
+                }
+                PlatformVerticalScrollbar(
+                    state = gridState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 8.dp),
+                )
                 }
                 }
             }

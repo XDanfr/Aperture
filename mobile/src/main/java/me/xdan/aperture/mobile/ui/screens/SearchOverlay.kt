@@ -68,6 +68,7 @@ import me.xdan.aperture.mobile.data.Library
 import me.xdan.aperture.mobile.data.LibraryEntry
 import me.xdan.aperture.mobile.data.progressFraction
 import me.xdan.aperture.mobile.ui.components.EmptyState
+import me.xdan.aperture.mobile.ui.components.ExpressiveConnectedGroup
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
 import me.xdan.aperture.mobile.ui.components.PosterCard
 import me.xdan.aperture.mobile.ui.components.PosterGridMinSize
@@ -210,22 +211,14 @@ fun SearchOverlay(
                 val availableFilters = remember(library.hasDiscover) {
                     SearchFilter.entries.filter { it != SearchFilter.DISCOVER || library.hasDiscover }
                 }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 8.dp)
-                ) {
-                    items(availableFilters) { item ->
-                        FilterChip(
-                            selected = filter == item,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                filter = item
-                            },
-                            label = { Text(item.label) }
-                        )
-                    }
-                }
+                ExpressiveConnectedGroup(
+                    options = availableFilters,
+                    selectedOption = filter,
+                    onSelect = { filter = it },
+                    label = { it.label },
+                    minHeight = 40.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
             }
 
             when {

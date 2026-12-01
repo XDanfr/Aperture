@@ -13,7 +13,7 @@ val localProps = Properties().also { props ->
 
 android {
     namespace = "me.xdan.aperture"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     
     defaultConfig {
         applicationId = "cc.xdan.aperture"
@@ -68,6 +68,9 @@ android {
 
     buildTypes {
         release {
+            if (!System.getenv("PLAY_UPLOAD_STORE_FILE").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("playUpload")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
 

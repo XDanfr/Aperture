@@ -1,6 +1,15 @@
 package me.xdan.aperture.desktop
 
+import me.xdan.aperture.ui.platform.DesktopShortcutBridge
+import me.xdan.aperture.ui.platform.LocalDesktopShortcuts
+import me.xdan.aperture.ui.platform.LocalDesktopTitleBarInset
+import me.xdan.aperture.ui.platform.LocalIsFullscreen
 import me.xdan.aperture.ui.platform.LocalToggleFullscreen
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.window.WindowDraggableArea
+import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusDirection
@@ -8,7 +17,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,10 +44,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isBackPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.res.useResource
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -72,12 +78,40 @@ import me.xdan.aperture.ui.screen.player.PlaybackPlatform
 import me.xdan.aperture.ui.screen.player.PlayerEngine
 import org.koin.core.context.startKoin
 import java.awt.Dimension
+import java.util.prefs.Preferences
 
-/**
- * Aperture's layouts are designed for a 1080p TV, which Android presents as 960×540 dp. Scaling
- * density with the window width keeps every screen laid out exactly as on the TV, at any size
- */
-private const val TV_WIDTH_DP = 960f
+private object WindowBoundsPrefs {
+    private val prefs = Preferences.userNodeForPackage(WindowBoundsPrefs::class.java).node("window")
+
+    fun loadSize(): DpSize {
+        val w = prefs.getFloat("width", 1280f).coerceIn(720f, 3840f)
+        val h = prefs.getFloat("height", 800f).coerceIn(480f, 2160f)
+        return DpSize(w.dp, h.dp)
+    }
+
+    fun loadPosition(): WindowPosition {
+        val hasPos = prefs.getBoolean("hasPosition", false)
+        return if (hasPos) {
+            val x = prefs.getFloat("x", 0f)
+            val y = prefs.getFloat("y", 0f)
+            WindowPosition.Absolute(x.dp, y.dp)
+        } else {
+            WindowPosition(Alignment.Center)
+        }
+    }
+
+    fun save(size: DpSize, position: WindowPosition) {
+        if (size.width.value >= 720f && size.height.value >= 480f) {
+            prefs.putFloat("width", size.width.value)
+            prefs.putFloat("height", size.height.value)
+        }
+        if (position is WindowPosition.Absolute) {
+            prefs.putBoolean("hasPosition", true)
+            prefs.putFloat("x", position.x.value)
+            prefs.putFloat("y", position.y.value)
+        }
+    }
+}
 
 fun main(args: Array<String>) {
     // `--check-libmpv [file]`: report whether libmpv loads, then exit. The packaging scripts run it
@@ -108,11 +142,12 @@ fun main(args: Array<String>) {
     val appState = ApertureAppState(koin.get())
     val companionHub = koin.get<CompanionHub>()
     val backDispatcher = DesktopBackDispatcher()
+    val shortcuts = DesktopShortcutBridge()
 
     application {
         val windowState = rememberWindowState(
-            size = DpSize(1280.dp, 720.dp),
-            position = WindowPosition(Alignment.Center)
+            size = remember { WindowBoundsPrefs.loadSize() },
+            position = remember { WindowBoundsPrefs.loadPosition() },
         )
         var fullscreen by remember { mutableStateOf(false) }
         LaunchedEffect(fullscreen) {
@@ -125,10 +160,16 @@ fun main(args: Array<String>) {
         val icon = remember { BitmapPainter(useResource("aperture-icon.png", ::loadImageBitmap)) }
 
         fun quit() {
+            if (windowState.placement == WindowPlacement.Floating) {
+                WindowBoundsPrefs.save(windowState.size, windowState.position)
+            }
             companionHub.stop()
             koin.get<PlayerEngine>().release()
             exitApplication()
         }
+
+        val isMac = DarkTitleBar.isMac
+        val titleBarInsetDp = if (isMac && !fullscreen) 32 else 0
 
         Window(
             onCloseRequest = ::quit,
@@ -136,23 +177,74 @@ fun main(args: Array<String>) {
             title = "Aperture",
             icon = icon,
             onPreviewKeyEvent = { event ->
-                handleWindowKey(event, appState, backDispatcher) { fullscreen = !fullscreen }
+                handleWindowKey(event, appState, backDispatcher, shortcuts) { fullscreen = !fullscreen }
             },
             // compose Desktop only maps Tab to focus moves; arrows that no screen used move focus here,
             // after the screen had its chance, the way a D-pad does on Android
             onKeyEvent = { event -> moveFocusWithArrow(event) }
         ) {
+            MenuBar {
+                Menu("File") {
+                    Item(
+                        "Rescan Library",
+                        shortcut = KeyShortcut(Key.R, meta = isMac, ctrl = !isMac),
+                        onClick = { shortcuts.rescanLibrary?.invoke() },
+                    )
+                    Separator()
+                    Item(
+                        "Close Window",
+                        shortcut = KeyShortcut(Key.W, meta = isMac, ctrl = !isMac),
+                        onClick = ::quit,
+                    )
+                }
+                Menu("View") {
+                    Item(
+                        "Search",
+                        shortcut = KeyShortcut(Key.F, meta = isMac, ctrl = !isMac),
+                        onClick = { shortcuts.openSearch?.invoke() },
+                    )
+                    Item(
+                        "Toggle Sidebar",
+                        shortcut = KeyShortcut(Key.Backslash, meta = isMac, ctrl = !isMac),
+                        onClick = { shortcuts.toggleSidebar?.invoke() },
+                    )
+                    Separator()
+                    Item(
+                        if (fullscreen) "Exit Fullscreen" else "Enter Fullscreen",
+                        shortcut = if (isMac) KeyShortcut(Key.F, meta = true, ctrl = true) else KeyShortcut(Key.F11),
+                        onClick = { fullscreen = !fullscreen },
+                    )
+                }
+                Menu("Settings") {
+                    Item(
+                        "Preferences…",
+                        shortcut = KeyShortcut(Key.Comma, meta = isMac, ctrl = !isMac),
+                        onClick = { shortcuts.openSettings?.invoke() },
+                    )
+                }
+            }
             LaunchedEffect(Unit) {
-                window.minimumSize = Dimension(640, 360)
+                window.minimumSize = Dimension(720, 480)
                 DarkTitleBar.useDarkTitleBar(window)
             }
             WindowFocus.manager = LocalFocusManager.current
             CompositionLocalProvider(
                 LocalDesktopBackDispatcher provides backDispatcher,
-                LocalToggleFullscreen provides { fullscreen = !fullscreen }
+                LocalToggleFullscreen provides { fullscreen = !fullscreen },
+                LocalDesktopTitleBarInset provides titleBarInsetDp,
+                LocalIsFullscreen provides fullscreen,
+                LocalDesktopShortcuts provides shortcuts,
             ) {
-                TvScaled(onPointerActivity = appState::onPointerActivity, onBack = backDispatcher::dispatch) {
+                DesktopRoot(onPointerActivity = appState::onPointerActivity, onBack = backDispatcher::dispatch) {
                     ApertureApp(appState = appState, onExit = ::quit)
+                    if (isMac && !fullscreen) {
+                        WindowDraggableArea(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(titleBarInsetDp.dp)
+                                .align(Alignment.TopStart)
+                        )
+                    }
                     ToastHost(koin.get<PlaybackPlatform>() as DesktopPlaybackPlatform)
                 }
             }
@@ -199,35 +291,59 @@ private object WindowFocus {
 }
 
 /**
- * Browser-style Back: Alt+Left everywhere, ⌘[ on macOS. Not while typing, where Alt/Option+Left
- * moves the cursor by word
+ * Browser-style Back: Alt+Left everywhere, ⌘[ on macOS, or Backspace outside text fields
  */
 private fun KeyEvent.isBackShortcut(): Boolean = !PointerFocus.isTextInputFocused &&
-    ((key == Key.DirectionLeft && isAltPressed) || (key == Key.LeftBracket && isMetaPressed))
+    ((key == Key.DirectionLeft && isAltPressed) ||
+        (key == Key.LeftBracket && isMetaPressed) ||
+        (key == Key.Backspace && !isCtrlPressed && !isMetaPressed && !isAltPressed))
 
 /** the release of a key whose press only restored focus, so it doesn't also click */
 private var swallowedKeyUp: Key? = null
 
 /**
- * Window-wide keys, before any screen sees them: Escape, Alt+Left and ⌘[ are Back (released, as
- * Android dispatches it), F11 or Alt/⌘+Enter toggles fullscreen, keys that wake ambient mode are
- * swallowed, the first focus key after the mouse parked focus brings it back, and an arrow key
- * with nothing focused at all moves focus into the app, so the keyboard always does something
+ * Window-wide keys, before any screen sees them: Escape, Alt+Left, ⌘[, and Backspace are Back;
+ * F11 or Alt/⌘+Enter toggles fullscreen; ⌘/Ctrl+F opens Search, ⌘/Ctrl+, opens Settings,
+ * ⌘/Ctrl+\ toggles the sidebar, ⌘/Ctrl+R rescans; focus keys restore parked mouse focus
  */
 private fun handleWindowKey(
     event: KeyEvent,
     appState: ApertureAppState,
     backDispatcher: DesktopBackDispatcher,
+    shortcuts: DesktopShortcutBridge,
     toggleFullscreen: () -> Unit
 ): Boolean {
     DesktopKeyRepeat.track(event)
     val keyCode = event.key.keyCode
     val isBack = event.isBackKey() || event.isBackShortcut()
+    val primaryModifier = if (DarkTitleBar.isMac) event.isMetaPressed else event.isCtrlPressed
     when (event.type) {
         KeyEventType.KeyDown -> {
             if (event.key == Key.F11 || (event.key == Key.Enter && (event.isAltPressed || event.isMetaPressed))) {
                 toggleFullscreen()
                 return true
+            }
+            if (primaryModifier && !event.isAltPressed) {
+                when (event.key) {
+                    Key.F -> {
+                        if (DarkTitleBar.isMac && event.isCtrlPressed) toggleFullscreen()
+                        else shortcuts.openSearch?.invoke()
+                        return true
+                    }
+                    Key.Comma -> {
+                        shortcuts.openSettings?.invoke()
+                        return true
+                    }
+                    Key.Backslash -> {
+                        shortcuts.toggleSidebar?.invoke()
+                        return true
+                    }
+                    Key.R -> {
+                        shortcuts.rescanLibrary?.invoke()
+                        return true
+                    }
+                    else -> Unit
+                }
             }
             if (appState.onKeyDown(keyCode, isBack)) return true
             if (isBack) return true
@@ -258,10 +374,18 @@ private fun handleWindowKey(
     return false
 }
 
+/**
+ * native desktop root container (1.0x system DPI instead of TV density zoom): tracks focus,
+ * pointer activity, and mouse back button across the entire window
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun TvScaled(onPointerActivity: () -> Unit, onBack: () -> Unit, content: @Composable () -> Unit) {
-    BoxWithConstraints(
+private fun DesktopRoot(
+    onPointerActivity: () -> Unit,
+    onBack: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    Box(
         Modifier
             .fillMaxSize()
             .onFocusChanged {
@@ -272,13 +396,9 @@ private fun TvScaled(onPointerActivity: () -> Unit, onBack: () -> Unit, content:
             .onPointerEvent(PointerEventType.Press) { event ->
                 onPointerActivity()
                 if (event.buttons.isBackPressed) onBack()
-            }
-    ) {
-        val scale = constraints.maxWidth / TV_WIDTH_DP
-        CompositionLocalProvider(LocalDensity provides Density(density = scale, fontScale = 1f)) {
-            Box(Modifier.fillMaxSize()) { content() }
-        }
-    }
+            },
+        content = content,
+    )
 }
 
 /** Android-toast-style notices from the player */

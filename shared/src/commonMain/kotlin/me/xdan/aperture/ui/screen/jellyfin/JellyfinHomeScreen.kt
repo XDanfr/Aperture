@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.stateIn
 import me.xdan.aperture.data.jellyfin.JellyfinCatalog
 import me.xdan.aperture.domain.catalog.CatalogItem
 import me.xdan.aperture.ui.component.CatalogCard
-import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 class JellyfinHomeViewModel(
@@ -124,7 +124,7 @@ fun JellyfinHomeScreen(
     val roundedSpotlight by viewModel.roundedSpotlight.collectAsState()
     val rows = state.rows
     if (rows == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ExpressiveLoadingIndicator(Modifier.size(48.dp)) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp)) }
         return
     }
     if (rows.isEmpty()) {

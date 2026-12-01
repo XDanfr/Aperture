@@ -2,6 +2,7 @@ package me.xdan.aperture.ui.screen.player
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
@@ -45,17 +46,17 @@ internal fun NextEpisodePopup(
                     left = FocusRequester.Cancel
                     right = FocusRequester.Cancel
                 },
-            shape = ClickableSurfaceDefaults.shape(ApertureTheme.shapes.poster),
+            shape = ClickableSurfaceDefaults.shape(ApertureTheme.shapes.dialog),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                containerColor = ApertureTheme.colorScheme.surfaceContainerHigh,
+                focusedContainerColor = ApertureTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 focusedContentColor = MaterialTheme.colorScheme.onSurface
             ),
             border = ClickableSurfaceDefaults.border(
-                border = Border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), shape = ApertureTheme.shapes.poster),
-                focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = ApertureTheme.shapes.poster)
+                border = Border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), shape = ApertureTheme.shapes.dialog),
+                focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = ApertureTheme.shapes.dialog)
             )
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -80,6 +81,12 @@ internal fun NextEpisodePopup(
                     }
                 }
                 Text("Playing in $secondsRemaining…", style = MaterialTheme.typography.titleMedium)
+                LinearWavyProgressIndicator(
+                    progress = { (1f - (secondsRemaining / 10f)).coerceIn(0f, 1f) },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
         Spacer(Modifier.height(12.dp))

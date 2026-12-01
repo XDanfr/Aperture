@@ -83,12 +83,17 @@ import me.xdan.aperture.mobile.data.progressFraction
 import me.xdan.aperture.mobile.data.resolveLibraryCategories
 import me.xdan.aperture.mobile.ui.components.Artwork
 import me.xdan.aperture.mobile.ui.components.CollectionIcons
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
 import me.xdan.aperture.mobile.ui.components.CompanionShapes
 import me.xdan.aperture.mobile.ui.components.EmptyState
+import me.xdan.aperture.mobile.ui.components.ExpressiveConnectedGroup
+import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
+import me.xdan.aperture.mobile.ui.components.ExpressiveWatermarkShape
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
 import me.xdan.aperture.mobile.ui.components.PosterCard
 import me.xdan.aperture.mobile.ui.components.PosterGridMinSize
 import me.xdan.aperture.mobile.ui.components.ScreenHeader
+import me.xdan.aperture.mobile.ui.components.categoryExpressiveShape
 import me.xdan.aperture.mobile.ui.components.pressScale
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 
@@ -393,61 +398,91 @@ private fun CategoryPreviewCard(
     onOpenEntry: (LibraryEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val categoryShape = categoryExpressiveShape(category.id)
+    val watermarkTint = if (category.isMyList) {
+        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f)
+    } else if (category.isDiscover) {
+        MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)
+    }
+    val medallionBg = if (category.isMyList) {
+        MaterialTheme.colorScheme.tertiaryContainer
+    } else if (category.isDiscover) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val medallionFg = if (category.isMyList) {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    } else if (category.isDiscover) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
     Surface(
-        shape = CompanionShapes.card,
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         modifier = modifier
             .fillMaxWidth()
-            .seasonalSnowCap(cornerInset = 20.dp, maxHeight = 6.5.dp, seedBias = category.hashCode(), catchChance = 0.56f)
+            .seasonalSnowCap(cornerInset = 22.dp, maxHeight = 6.5.dp, seedBias = category.hashCode(), catchChance = 0.56f)
     ) {
-        Column(Modifier.padding(vertical = 12.dp)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenCategory)
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(40.dp)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
+            ExpressiveWatermarkShape(
+                shape = categoryShape,
+                tint = watermarkTint,
+                size = 116.dp,
+                rotationDegrees = 18f,
+                modifier = Modifier.align(Alignment.TopEnd).graphicsLayer {
+                    translationX = 28.dp.toPx()
+                    translationY = (-30).dp.toPx()
+                },
+            )
+            Column(Modifier.padding(vertical = 12.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenCategory)
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    ExpressiveShapeMedallion(
+                        shape = categoryShape,
+                        containerColor = medallionBg,
+                        contentColor = medallionFg,
+                        size = 44.dp,
+                    ) {
                         Icon(
                             CollectionIcons.forId(category.iconId),
                             contentDescription = null,
                             modifier = Modifier.size(22.dp)
                         )
                     }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        category.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            category.name,
+                            style = CompanionEmphasizedType.titleMediumEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            if (entries.size == 1) "1 title" else "${entries.size} titles",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Open ${category.name}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        if (entries.size == 1) "1 title" else "${entries.size} titles",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Open ${category.name}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
 
-            if (entries.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                val preview = remember(entries) { entries.take(10) }
+                if (entries.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    val preview = remember(entries) { entries.take(10) }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -529,6 +564,7 @@ private fun CategoryPreviewCard(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -640,47 +676,25 @@ private fun EntryGrid(
         onOpenSearch = onOpenSearch,
         header = if (!sortable || entries.isEmpty()) null else {
             {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp)
-                ) {
-                    items(MovieSort.entries) { option ->
-                        val selected = sort == option
-                        var chipShed by remember { mutableIntStateOf(0) }
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                chipShed++
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (selected) {
-                                    descending = !descending
-                                } else {
-                                    sort = option
-                                    descending = option.defaultDescending
-                                }
-                            },
-                            modifier = Modifier.seasonalSnowCap(
-                                cornerInset = 8.dp,
-                                maxHeight = 3.8.dp,
-                                shedVersion = chipShed,
-                                seedBias = option.ordinal + 31,
-                                catchChance = 0.54f,
-                                // M3 FilterChip is 32.dp visual height inside a 48.dp minimum touch target (8.dp top inset)
-                                topOffset = 8.dp,
-                            ),
-                            label = { Text(option.label) },
-                            trailingIcon = if (selected) {
-                                {
-                                    Icon(
-                                        if (descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
-                                        contentDescription = if (descending) "Descending" else "Ascending",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null
-                        )
-                    }
-                }
+                ExpressiveConnectedGroup(
+                    options = MovieSort.entries,
+                    selectedOption = sort,
+                    onSelect = { option ->
+                        if (sort == option) {
+                            descending = !descending
+                        } else {
+                            sort = option
+                            descending = option.defaultDescending
+                        }
+                    },
+                    label = { it.label },
+                    icon = { option ->
+                        if (sort == option) {
+                            if (descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward
+                        } else null
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
         }
     ) {

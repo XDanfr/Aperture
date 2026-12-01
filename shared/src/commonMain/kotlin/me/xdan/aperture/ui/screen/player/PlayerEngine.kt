@@ -19,12 +19,16 @@ interface PlayerEngine {
 
     /** Whatever the platform's [PlayerVideoSurface] draws from; null until an engine exists */
     val videoOutput: StateFlow<Any?>
+    val volume: StateFlow<Float>
+    val isMuted: StateFlow<Boolean>
 
     fun play()
     fun pause()
     fun stop()
     fun release()
     fun seekTo(positionMs: Long)
+    fun setVolume(volume: Float)
+    fun setMuted(muted: Boolean)
     fun setMedia(uri: String, subtitles: List<ExternalSubtitle>)
     fun setSubtitleDelay(delayMs: Long)
     fun selectTrack(track: PlayerTrack)

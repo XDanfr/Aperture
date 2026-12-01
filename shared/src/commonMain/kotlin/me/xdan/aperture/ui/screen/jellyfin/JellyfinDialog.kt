@@ -27,7 +27,7 @@ import me.xdan.aperture.data.jellyfin.JellyfinLibraryWatcher
 import me.xdan.aperture.data.local.entity.JellyfinAccountEntity
 import me.xdan.aperture.domain.model.LibraryMode
 import me.xdan.aperture.ui.component.TvTextField
-import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
 
@@ -158,7 +158,7 @@ private fun ColumnScope.FindServer(
         if (step.searching) {
             item(key = "searching") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                    ExpressiveLoadingIndicator(modifier = Modifier.size(28.dp))
+                    LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(ApertureTheme.spacing.medium))
                     Text("Looking for servers on your network…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -191,7 +191,7 @@ private fun ColumnScope.Busy(message: String, onCancel: () -> Unit) {
     val cancel = remember { FocusRequester() }
     FocusOnShow(cancel)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 24.dp)) {
-        ExpressiveLoadingIndicator(modifier = Modifier.size(40.dp))
+        LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.width(ApertureTheme.spacing.large))
         Text(message, style = MaterialTheme.typography.titleMedium)
     }
@@ -220,7 +220,7 @@ private fun ColumnScope.QuickConnect(
         modifier = Modifier.fillMaxWidth().padding(vertical = ApertureTheme.spacing.large)
     )
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-        ExpressiveLoadingIndicator(modifier = Modifier.size(24.dp))
+        LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(ApertureTheme.spacing.small))
         Text("Waiting for approval…", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -315,7 +315,7 @@ private fun ColumnScope.Preparing(account: JellyfinAccountEntity, sync: Jellyfin
         "Aperture is downloading your library's posters and backgrounds and picking each title's colours, so everything shows straight away."
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        ExpressiveLoadingIndicator(modifier = Modifier.size(40.dp))
+        LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.width(ApertureTheme.spacing.large))
         Column(Modifier.weight(1f)) {
             Text(

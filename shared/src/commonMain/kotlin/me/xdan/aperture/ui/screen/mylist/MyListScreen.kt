@@ -3,12 +3,17 @@ package me.xdan.aperture.ui.screen.mylist
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
+import me.xdan.aperture.ui.platform.desktopAdaptiveGridMinSizeDp
+import me.xdan.aperture.ui.platform.usesMouse
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -85,11 +90,13 @@ fun MyListScreen(
         return
     }
 
+    val gridState = rememberLazyGridState()
     Box(modifier = Modifier.fillMaxSize().graphicsLayer { clip = false }) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(5),
+            state = gridState,
+            columns = if (usesMouse) GridCells.Adaptive(desktopAdaptiveGridMinSizeDp().dp) else GridCells.Fixed(5),
             modifier = Modifier.fillMaxSize().graphicsLayer { clip = false },
-            contentPadding = PaddingValues(top = ApertureTheme.spacing.huge, bottom = ApertureTheme.spacing.large, start = 32.dp, end = 32.dp),
+            contentPadding = PaddingValues(top = ApertureTheme.spacing.huge, bottom = ApertureTheme.spacing.large, start = 32.dp, end = if (usesMouse) 28.dp else 32.dp),
             verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large),
             horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large)
         ) {
@@ -133,5 +140,9 @@ fun MyListScreen(
                 }
             }
         }
+        PlatformVerticalScrollbar(
+            state = gridState,
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 12.dp, horizontal = 6.dp),
+        )
     }
 }

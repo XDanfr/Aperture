@@ -77,10 +77,15 @@ import me.xdan.aperture.mobile.data.episodeLabel
 import me.xdan.aperture.mobile.data.isInProgress
 import me.xdan.aperture.mobile.data.progressFraction
 import me.xdan.aperture.mobile.ui.components.Artwork
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
 import me.xdan.aperture.mobile.ui.components.DotSeparatedRow
 import me.xdan.aperture.mobile.ui.components.EmptyState
+import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
 import me.xdan.aperture.mobile.ui.components.PosterRow
 import me.xdan.aperture.mobile.ui.components.SectionTitle
+import me.xdan.aperture.mobile.ui.components.companionTopProgressiveBlur
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 import me.xdan.aperture.mobile.ui.theme.brandPalette
 import me.xdan.aperture.ui.component.ApertureBrandArtwork
@@ -227,7 +232,13 @@ fun HomeScreen(
                 bottom = bottomPadding + 16.dp
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .companionTopProgressiveBlur(
+                    enabled = dismissed > 0.25f,
+                    blurHeight = headerHeight + 12.dp,
+                    maxRadius = 12.dp,
+                )
         ) {
             if (hasSpotlight) {
                 item(key = "spotlight") {
@@ -421,21 +432,31 @@ private fun SpotlightPage(
             newLabel(pick.addedAt, pick.fromJellyfin, LocalDeviceNoun.current)?.let {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ) {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ExpressiveShapeMedallion(
+                            shape = MaterialShapes.Sunny.toShape(),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            size = 18.dp,
+                        ) {}
+                        Text(
+                            it,
+                            style = CompanionEmphasizedType.labelEmphasized,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             Text(
                 pick.entry.title,
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.SemiBold,
+                style = CompanionEmphasizedType.displayEmphasized,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -474,10 +495,12 @@ private fun SpotlightPage(
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text(
                         when {
-                            pick.entry is LibraryEntry.Show -> pick.play.episodeLabel?.let { "${if (resume) "Resume" else "Play"} $it" } ?: "Play on ${LocalDeviceNoun.current}"
-                            resume -> "Resume on ${LocalDeviceNoun.current}"
-                            else -> "Play on ${LocalDeviceNoun.current}"
-                        }
+                            pick.entry is LibraryEntry.Show -> pick.play.episodeLabel?.let { "${if (resume) "Resume" else "Play"} $it" } ?: if (resume) "Resume" else "Play"
+                            resume -> "Resume"
+                            else -> "Play"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 FilledTonalButton(

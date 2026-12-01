@@ -21,7 +21,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import me.xdan.aperture.ui.platform.rememberScreenWidthDp
+import me.xdan.aperture.ui.platform.usesMouse
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -163,6 +167,7 @@ fun ArtworkCard(
     val opensToRight = remember { booleanArrayOf(true) }
     var snowShed by remember { mutableIntStateOf(0) }
 
+    val effectiveFocusScale = if (usesMouse) focusScale.coerceAtMost(1.03f) else focusScale
     Box(
         modifier = modifier
             .aspectRatio(aspectRatio)
@@ -180,10 +185,25 @@ fun ArtworkCard(
             },
             interactionSource = interactionSource,
             scale = ClickableSurfaceDefaults.scale(
-                focusedScale = focusScale
+                focusedScale = effectiveFocusScale
             ),
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (usesMouse && onLongClick != null) {
+                        Modifier.pointerInput(onLongClick) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                        event.changes.forEach { it.consume() }
+                                        onLongClick(cardFocusRequester, opensToRight[0])
+                                    }
+                                }
+                            }
+                        }
+                    } else Modifier
+                )
                 .onPreviewKeyEvent { event ->
                     if (onLongClick == null) return@onPreviewKeyEvent false
                     val isSelect = event.key == Key.DirectionCenter || event.key == Key.Enter

@@ -6,6 +6,8 @@ import me.xdan.aperture.domain.model.MediaKey
 
 import androidx.tv.material3.pointerFocusRegion
 import me.xdan.aperture.ui.platform.onMouseEnterExit
+import me.xdan.aperture.ui.platform.LocalDesktopShortcuts
+import me.xdan.aperture.ui.platform.LocalDesktopTitleBarInset
 import me.xdan.aperture.ui.platform.usesMouse
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -20,7 +22,11 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
@@ -31,6 +37,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -269,15 +276,28 @@ fun NavGraph(
             }
         }
     }
-    // desktop: the sidebar opens while the mouse is over it and closes when it leaves. The short
-    // delays keep a mouse that only crosses the edge from flicking it open
-    val drawerHoverJob = remember { arrayOfNulls<Job>(1) }
-    val onDrawerMouseEnter: () -> Unit = {
-        drawerHoverJob[0]?.cancel()
-        drawerHoverJob[0] = focusScope.launch {
-            delay(120.milliseconds)
-            if (drawerCanReceiveFocus && drawerState.currentValue == DrawerValue.Closed) openDrawer()
+    val desktopShortcuts = LocalDesktopShortcuts.current
+    val titleBarInsetDp = LocalDesktopTitleBarInset.current.dp
+    // desktop: persistent collapsible sidebar rail instead of hover-pop TV drawer
+    val toggleDesktopSidebar: () -> Unit = {
+        val next = if (drawerState.currentValue == DrawerValue.Open) DrawerValue.Closed else DrawerValue.Open
+        drawerState.setValue(next)
+    }
+    DisposableEffect(desktopShortcuts, currentDestination) {
+        desktopShortcuts?.openSearch = { navigateFromDrawer(Destination.Search) }
+        desktopShortcuts?.openSettings = { navigateFromDrawer(Destination.Settings) }
+        desktopShortcuts?.toggleSidebar = toggleDesktopSidebar
+        desktopShortcuts?.rescanLibrary = { homeViewModel.rescan() }
+        onDispose { }
+    }
+    // initialize desktop sidebar expanded on first frame for a native desktop feel
+    LaunchedEffect(usesMouse) {
+        if (usesMouse && drawerState.currentValue == DrawerValue.Closed) {
+            drawerState.setValue(DrawerValue.Open)
         }
+    }
+    val onDrawerMouseEnter: () -> Unit = {
+        // desktop uses an explicit persistent toggle (and Cmd/Ctrl+\) instead of hover auto-open
     }
     val closeDrawerAndRestoreFocus: () -> Unit = {
         drawerFocusHandoff = true
@@ -290,14 +310,14 @@ fun NavGraph(
     val selectDrawerDestination: (Destination) -> Unit = selectDestination@ { destination ->
         val destinationFocusKey = destination.focusKey()
         if (destinationFocusKey == currentFocusKey) {
-            closeDrawerAndRestoreFocus()
+            if (!usesMouse) closeDrawerAndRestoreFocus()
             return@selectDestination
         }
 
         drawerFocusHandoff = true
         drawerOpeningRequested = false
         requestFocusWhenReady(null)
-        drawerState.setValue(DrawerValue.Closed)
+        if (!usesMouse) drawerState.setValue(DrawerValue.Closed)
         navigateFromDrawer(destination)
         requestFocusWhenReady(destinationFocusKey?.let(contentEntryRequesters::get)) {
             drawerFocusHandoff = false
@@ -385,7 +405,10 @@ fun NavGraph(
     } else if (isOnboardingCompleted == null) {
         // loading state, show nothing or a splash screen
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator()
+            androidx.compose.material3.LoadingIndicator(
+                color = ApertureTheme.colorScheme.primary,
+                modifier = Modifier.size(64.dp),
+            )
         }
     } else if (isOnboardingCompleted == false) {
         OnboardingScreen(
@@ -424,19 +447,9 @@ fun NavGraph(
                                 }
                                 .onFocusChanged { drawerHasFocus = it.hasFocus }
                                 .then(if (usesMouse) Modifier.pointerFocusRegion() else Modifier)
-                                .onMouseEnterExit(
-                                    onEnter = onDrawerMouseEnter,
-                                    onExit = {
-                                        drawerHoverJob[0]?.cancel()
-                                        drawerHoverJob[0] = focusScope.launch {
-                                            delay(80.milliseconds)
-                                            if (drawerState.currentValue == DrawerValue.Open) closeDrawerAndRestoreFocus()
-                                        }
-                                    }
-                                )
                                 .focusGroup(),
                             colors = SurfaceDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.surface,
+                                containerColor = ApertureTheme.colorScheme.surfaceContainerLow,
                                 contentColor = MaterialTheme.colorScheme.onSurface
                             )
                         ) {
@@ -456,16 +469,21 @@ fun NavGraph(
                                 )
                                 Column(
                                     modifier = Modifier
-                                        .padding(16.dp)
+                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp + titleBarInsetDp, bottom = 16.dp)
                                         .fillMaxHeight(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        // exiting text stays composed while the rail narrows :/
+                                        // exiting text stays composed while the rail narrows
                                         // its measurement must never move the entries vertically
                                         .height(56.dp)
-                                        .padding(bottom = 16.dp),
+                                        .padding(bottom = 16.dp)
+                                        .then(
+                                            if (usesMouse) {
+                                                Modifier.clickable { toggleDesktopSidebar() }
+                                            } else Modifier
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     // Keep the original 40dp mark, centered on the entry icons
@@ -484,12 +502,12 @@ fun NavGraph(
                                     }
                                     AnimatedVisibility(
                                         visible = drawerValue == DrawerValue.Open,
-                                        enter = fadeIn(ApertureTheme.motion.enter()) +
-                                            slideInHorizontally(ApertureTheme.motion.enter()) { -it / 4 } +
-                                            expandHorizontally(ApertureTheme.motion.enter(), expandFrom = Alignment.Start),
-                                        exit = fadeOut(ApertureTheme.motion.exit()) +
-                                            slideOutHorizontally(ApertureTheme.motion.exit()) { -it / 4 } +
-                                            shrinkHorizontally(ApertureTheme.motion.exit(), shrinkTowards = Alignment.Start)
+                                        enter = fadeIn(ApertureTheme.motion.brandEffects()) +
+                                            slideInHorizontally(ApertureTheme.motion.brandSpatial()) { -it / 4 } +
+                                            expandHorizontally(ApertureTheme.motion.brandSpatial(), expandFrom = Alignment.Start),
+                                        exit = fadeOut(ApertureTheme.motion.brandFastEffects()) +
+                                            slideOutHorizontally(ApertureTheme.motion.brandFastSpatial()) { -it / 4 } +
+                                            shrinkHorizontally(ApertureTheme.motion.brandFastSpatial(), shrinkTowards = Alignment.Start)
                                     ) {
                                         Text(
                                             "Aperture",
@@ -644,6 +662,28 @@ fun NavGraph(
                         }
                     }
                 ) {
+                    val containerShape = RoundedCornerShape(if (usesMouse) 24.dp else 28.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(ApertureTheme.colorScheme.surfaceContainerLow)
+                            .padding(
+                                top = if (usesMouse) titleBarInsetDp + 8.dp else 12.dp,
+                                end = if (usesMouse) 10.dp else 12.dp,
+                                bottom = if (usesMouse) 10.dp else 12.dp,
+                            )
+                            .clip(containerShape)
+                            .background(ApertureTheme.colorScheme.surface)
+                            .then(
+                                if (usesMouse) {
+                                    Modifier.border(
+                                        width = 1.dp,
+                                        color = ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.22f),
+                                        shape = containerShape,
+                                    )
+                                } else Modifier
+                            )
+                    ) {
                     NavContent(
                         homeViewModel = homeViewModel,
                         onPlayJellyfin = playJellyfin,
@@ -691,6 +731,7 @@ fun NavGraph(
                             mediaActionsViewModel.load(media.id)
                         }
                     )
+                    }
                 }
                 if (!showDrawer) {
                     androidx.compose.runtime.CompositionLocalProvider(

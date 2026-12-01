@@ -113,7 +113,16 @@ import me.xdan.aperture.mobile.data.availableTabOptions
 import me.xdan.aperture.mobile.data.resolveLibraryCategories
 import me.xdan.aperture.mobile.data.resolveTabs
 import me.xdan.aperture.mobile.ui.CompanionViewModel
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import me.xdan.aperture.mobile.ui.components.CollectionIcons
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
+import me.xdan.aperture.mobile.ui.components.ExpressiveConnectedGroup
+import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
+import me.xdan.aperture.mobile.ui.components.ExpressiveWatermarkShape
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
 import me.xdan.aperture.mobile.ui.components.ScreenHeader
 import me.xdan.aperture.mobile.ui.components.deviceIcon
@@ -161,20 +170,50 @@ fun OnboardingScreen(viewModel: CompanionViewModel) {
             AnimatedContent(targetState = page, label = "onboarding") { current ->
                 if (current == 0) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        BrandHero(Modifier.size(160.dp))
-                        Text("Aperture Companion", style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
-                        Text(
-                            "Browse the library on your TV or computer, start something playing, and control playback from your phone. " +
-                                "Your videos stay where they are; only details and artwork come to your phone.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(32.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))) {
+                                ExpressiveWatermarkShape(
+                                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                    size = 160.dp,
+                                    rotationDegrees = 14f,
+                                    modifier = Modifier.align(Alignment.TopEnd).graphicsLayer {
+                                        translationX = 40.dp.toPx()
+                                        translationY = (-40).dp.toPx()
+                                    },
+                                )
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                                ) {
+                                    BrandHero(Modifier.size(148.dp))
+                                    Text(
+                                        "Aperture Companion",
+                                        style = CompanionEmphasizedType.displayEmphasized,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Text(
+                                        "Browse the library on your TV or computer, start something playing, and control playback from your phone. " +
+                                            "Your videos stay where they are; only details and artwork come to your phone.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                         Button(
                             onClick = { page = 1 },
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
                             contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
-                        ) { Text("Get started", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight)) }
+                        ) { Text("Get started", style = CompanionEmphasizedType.titleMediumEmphasized) }
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -214,6 +253,7 @@ fun NotPairedPrompt(onPair: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: CompanionViewModel,
@@ -261,15 +301,29 @@ fun SettingsScreen(
                 if (current == null) {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = { Icon(Icons.Rounded.Tv, null) },
-                        headlineContent = { Text("Nothing paired") },
+                        leadingContent = {
+                            ExpressiveShapeMedallion(
+                                shape = MaterialShapes.Cookie6Sided.toShape(),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                size = 40.dp,
+                            ) { Icon(Icons.Rounded.Tv, null, modifier = Modifier.size(20.dp)) }
+                        },
+                        headlineContent = { Text("Nothing paired", style = CompanionEmphasizedType.titleMediumEmphasized) },
                         trailingContent = { Button(onClick = onPair) { Text("Pair") } }
                     )
                 } else {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = { Icon(deviceIcon(tvState?.deviceKind ?: current.deviceKind), null) },
-                        headlineContent = { Text(tvState?.tvName ?: current.name) },
+                        leadingContent = {
+                            ExpressiveShapeMedallion(
+                                shape = MaterialShapes.Cookie6Sided.toShape(),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                size = 40.dp,
+                            ) { Icon(deviceIcon(tvState?.deviceKind ?: current.deviceKind), null, modifier = Modifier.size(20.dp)) }
+                        },
+                        headlineContent = { Text(tvState?.tvName ?: current.name, style = CompanionEmphasizedType.titleMediumEmphasized) },
                         supportingContent = {
                             Text(
                                 when (val c = connection) {
@@ -297,47 +351,29 @@ fun SettingsScreen(
 
             SettingsSection("Navigation & Library") {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Bottom bar style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NavBarStyle.entries.forEach { style ->
-                            val selected = navBarStyle == style
-                            Surface(
-                                onClick = {
-                                    if (!selected) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.setNavBarStyle(style)
-                                    }
-                                },
-                                shape = MaterialTheme.shapes.large,
-                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        if (style == NavBarStyle.FLOATING) Icons.Rounded.ViewCarousel else Icons.Rounded.WebAsset,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(style.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                    if (selected) {
-                                        Spacer(Modifier.weight(1f))
-                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Text("Bottom bar style", style = CompanionEmphasizedType.labelEmphasized)
+                    ExpressiveConnectedGroup(
+                        options = NavBarStyle.entries,
+                        selectedOption = navBarStyle,
+                        onSelect = { viewModel.setNavBarStyle(it) },
+                        label = { it.label },
+                        icon = { style ->
+                            if (style == NavBarStyle.FLOATING) Icons.Rounded.ViewCarousel else Icons.Rounded.WebAsset
+                        },
+                    )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(Icons.Rounded.SwapVert, contentDescription = null) },
-                    headlineContent = { Text("Navigation tabs") },
+                    leadingContent = {
+                        ExpressiveShapeMedallion(
+                            shape = MaterialShapes.Clover4Leaf.toShape(),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            size = 40.dp,
+                        ) { Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                    },
+                    headlineContent = { Text("Navigation tabs", style = CompanionEmphasizedType.titleMediumEmphasized) },
                     supportingContent = {
                         Text("${activeTabs.joinToString(" · ") { it.label }} (${activeTabs.size}/${NavTabIds.MAX_TABS})")
                     },
@@ -345,11 +381,18 @@ fun SettingsScreen(
                         m.selectable(selected = false, onClick = { customizeTabsOpen = true })
                     }
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(Icons.Rounded.SwapVert, contentDescription = null) },
-                    headlineContent = { Text("Library order") },
+                    leadingContent = {
+                        ExpressiveShapeMedallion(
+                            shape = MaterialShapes.SoftBurst.toShape(),
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            size = 40.dp,
+                        ) { Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                    },
+                    headlineContent = { Text("Library order", style = CompanionEmphasizedType.titleMediumEmphasized) },
                     supportingContent = { Text("Reorder categories shown on the Library tab") },
                     modifier = Modifier.clip(MaterialTheme.shapes.medium).let { m ->
                         m.selectable(selected = false, enabled = library != null, onClick = onCustomizeLibrary)
@@ -431,37 +474,65 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    val seasonalTouches by viewModel.seasonalTouches.collectAsState()
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text("Seasonal Touches") },
-                        supportingContent = { Text("Material snow and frosted button accents") },
-                        trailingContent = {
-                            Switch(
-                                checked = seasonalTouches,
-                                onCheckedChange = { enabled ->
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.setSeasonalTouches(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.large)
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.setSeasonalTouches(!seasonalTouches)
-                            }
-                    )
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                val seasonalTouches by viewModel.seasonalTouches.collectAsState()
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        ExpressiveShapeMedallion(
+                            shape = MaterialShapes.Flower.toShape(),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            size = 40.dp,
+                        ) { Icon(Icons.Rounded.AcUnit, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                    },
+                    headlineContent = { Text("Seasonal Touches", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                    supportingContent = { Text("Material snow and frosted button accents") },
+                    trailingContent = {
+                        Switch(
+                            checked = seasonalTouches,
+                            onCheckedChange = { enabled ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setSeasonalTouches(enabled)
+                            }
+                        )
+                    },
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setSeasonalTouches(!seasonalTouches)
+                        }
+                )
             }
 
             SettingsSection("About") {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text("Aperture Companion ${BuildConfig.VERSION_NAME}") },
-                    supportingContent = { Text("Companion remote for Aperture") }
-                )
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
+                    ExpressiveWatermarkShape(
+                        shape = MaterialShapes.Cookie12Sided.toShape(),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
+                        size = 92.dp,
+                        rotationDegrees = 16f,
+                        modifier = Modifier.align(Alignment.BottomEnd).graphicsLayer {
+                            translationX = 24.dp.toPx()
+                            translationY = 26.dp.toPx()
+                        },
+                    )
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            ExpressiveShapeMedallion(
+                                shape = MaterialShapes.Cookie9Sided.toShape(),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                size = 40.dp,
+                            ) { Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                        },
+                        headlineContent = { Text("Aperture Companion ${BuildConfig.VERSION_NAME}", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                        supportingContent = { Text("Companion remote for Aperture") }
+                    )
+                }
             }
 
             val uriHandler = LocalUriHandler.current
@@ -900,13 +971,14 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     Column {
         Text(
             title,
-            style = MaterialTheme.typography.titleSmall,
+            style = CompanionEmphasizedType.labelEmphasized,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
         )
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(28.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
             modifier = Modifier.seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.8.dp, seedBias = title.hashCode(), catchChance = 0.44f),
         ) {
             Column { content() }

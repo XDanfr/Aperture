@@ -19,14 +19,20 @@ import javax.swing.RootPaneContainer
  * the desktop theme, so there's nothing to do there
  */
 object DarkTitleBar {
+    val isMac: Boolean get() = Platform.isMac()
+
     fun preferDarkWindowAppearance() {
         if (Platform.isMac()) System.setProperty("apple.awt.application.appearance", MAC_DARK_APPEARANCE)
     }
 
     fun useDarkTitleBar(window: Window) {
         when {
-            Platform.isMac() -> (window as? RootPaneContainer)?.rootPane
-                ?.putClientProperty("apple.awt.windowAppearance", MAC_DARK_APPEARANCE)
+            Platform.isMac() -> (window as? RootPaneContainer)?.rootPane?.apply {
+                putClientProperty("apple.awt.windowAppearance", MAC_DARK_APPEARANCE)
+                putClientProperty("apple.awt.fullWindowContent", true)
+                putClientProperty("apple.awt.transparentTitleBar", true)
+                putClientProperty("apple.awt.windowTitleVisible", false)
+            }
             Platform.isWindows() -> {
                 if (window.isDisplayable) setWindowsDarkMode(window)
                 else window.addWindowListener(object : WindowAdapter() {

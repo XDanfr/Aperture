@@ -47,6 +47,7 @@ fun ExpressiveToggle(
         } else {
             ApertureTheme.colorScheme.surfaceContainerHigh
         },
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
         label = "trackColor"
     )
 
@@ -54,27 +55,34 @@ fun ExpressiveToggle(
         targetValue = if (checked) {
             ApertureTheme.colorScheme.onPrimary
         } else {
-            ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isFocused) 0.85f else 0.55f)
         },
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
         label = "thumbColor"
     )
 
     val thumbSize by animateDpAsState(
         targetValue = if (checked) 24.dp else 16.dp,
-        animationSpec = ApertureTheme.motion.focus(),
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
         label = "thumbSize"
     )
 
     val thumbOffset by animateFloatAsState(
         targetValue = if (checked) 20f else 0f,
-        animationSpec = ApertureTheme.motion.focus(),
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
         label = "thumbOffset"
     )
 
     val animatedScale by animateFloatAsState(
-        targetValue = if (isFocused) 1.1f else 1.0f,
-        animationSpec = ApertureTheme.motion.focus(),
+        targetValue = if (isFocused) 1.08f else 1.0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
         label = "toggleScale"
+    )
+
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) ApertureTheme.colorScheme.onSurface else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.45f),
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
+        label = "toggleBorder"
     )
 
     Box(
@@ -97,13 +105,7 @@ fun ExpressiveToggle(
                     )
                 } else Modifier
             )
-            .then(
-                if (isFocused) {
-                    Modifier.border(2.dp, ApertureTheme.colorScheme.border, CircleShape)
-                } else {
-                    Modifier
-                }
-            )
+            .border(if (isFocused) 2.dp else 1.dp, borderColor, CircleShape)
             .padding(4.dp),
         contentAlignment = Alignment.CenterStart
     ) {

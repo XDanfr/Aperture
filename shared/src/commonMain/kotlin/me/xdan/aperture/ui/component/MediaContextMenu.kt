@@ -22,6 +22,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import kotlinx.coroutines.delay
 import me.xdan.aperture.ui.screen.actions.MediaActionState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import me.xdan.aperture.ui.platform.usesMouse
+import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.seasonalSnowCap
 
 /** one entry in a title's long-press menu */
@@ -99,30 +102,37 @@ fun TitleContextMenu(
                     if (event.type == KeyEventType.KeyUp) waitingForOpeningKeyRelease = false
                     true
                 }
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.58f)),
-            contentAlignment = if (opensToRight) Alignment.CenterEnd else Alignment.CenterStart
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = if (usesMouse) 0.42f else 0.58f)),
+            contentAlignment = if (usesMouse) Alignment.Center else if (opensToRight) Alignment.CenterEnd else Alignment.CenterStart
         ) {
             Surface(
                 modifier = Modifier
-                    .width(390.dp)
+                    .width(if (usesMouse) 300.dp else 390.dp)
                     .padding(
-                        start = if (opensToRight) 0.dp else 42.dp,
-                        end = if (opensToRight) 42.dp else 0.dp
+                        start = if (usesMouse || opensToRight) 0.dp else 42.dp,
+                        end = if (usesMouse || !opensToRight) 0.dp else 42.dp
                     )
                     .seasonalSnowCap(cornerInset = 22.dp, maxHeight = 4.6.dp, seedBias = 53, catchChance = 0.58f),
-                shape = if (opensToRight) {
-                    androidx.compose.foundation.shape.RoundedCornerShape(28.dp, 4.dp, 28.dp, 28.dp)
+                shape = if (usesMouse) {
+                    RoundedCornerShape(22.dp)
+                } else if (opensToRight) {
+                    RoundedCornerShape(28.dp, 4.dp, 28.dp, 28.dp)
                 } else {
-                    androidx.compose.foundation.shape.RoundedCornerShape(4.dp, 28.dp, 28.dp, 28.dp)
+                    RoundedCornerShape(4.dp, 28.dp, 28.dp, 28.dp)
                 },
-                colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerHigh)
             ) {
                 Column(
-                    Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.padding(if (usesMouse) 14.dp else 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (usesMouse) 4.dp else 8.dp)
                 ) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
-                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        title,
+                        style = if (usesMouse) ApertureTheme.typography.titleMediumEmphasized else MaterialTheme.typography.headlineSmall,
+                        maxLines = 2,
+                        modifier = if (usesMouse) Modifier.padding(horizontal = 8.dp, vertical = 4.dp) else Modifier,
+                    )
+                    Spacer(Modifier.height(if (usesMouse) 2.dp else 4.dp))
                     actions.forEachIndexed { index, action ->
                         ContextAction(action.label, action.icon, action.onClick, if (index == 0) Modifier.focusRequester(firstRequester) else Modifier)
                     }

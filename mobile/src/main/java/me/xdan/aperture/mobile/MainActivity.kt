@@ -24,6 +24,23 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
+import me.xdan.aperture.mobile.ui.components.BottomChromeScrim
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
+import me.xdan.aperture.mobile.ui.components.CompanionFeedbackHost
+import me.xdan.aperture.mobile.ui.components.companionBottomProgressiveBlur
+import me.xdan.aperture.mobile.ui.components.navTabBloomShape
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -266,6 +283,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     val navBarStyle by viewModel.navBarStyle.collectAsState()
     val savedTabs by viewModel.navTabs.collectAsState()
     val libraryOrder by viewModel.libraryOrder.collectAsState()
+    val feedback by viewModel.feedback.collectAsState()
 
     val canControl = connection == ConnectionState.Connected
     val visibleTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
@@ -289,6 +307,10 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     }
 
     val hasPopupOverlay = searchOpen || openEntry != null || nowPlayingExpanded || customizeLibraryOpen
+    val isFloatingNav = navBarStyle == NavBarStyle.FLOATING
+    val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val floatingNavHeight = 90.dp + navBarInsetBottom
+    val floatingBottomPadding = if (nowPlaying != null) floatingNavHeight + 78.dp else floatingNavHeight
 
     Box(Modifier.fillMaxSize()) {
         val parentSnow = me.xdan.aperture.ui.theme.LocalSeasonalSnowState.current
@@ -298,61 +320,46 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         Scaffold(
             topBar = { ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true }) },
             bottomBar = {
-                Column(Modifier.fillMaxWidth()) {
-                    AnimatedVisibility(
-                        visible = nowPlaying != null,
-                        enter = expandVertically(CompanionMotion.brandSpatial()) + fadeIn(CompanionMotion.brandEffects()),
-                        exit = shrinkVertically(CompanionMotion.brandFastSpatial()) + fadeOut(CompanionMotion.brandFastEffects())
-                    ) {
-                        nowPlaying?.let { live ->
-                            NowPlayingBar(
-                                live = live,
-                                onExpand = { nowPlayingExpanded = true },
-                                onCommand = viewModel::send
-                            )
+                if (!isFloatingNav) {
+                    Column(Modifier.fillMaxWidth()) {
+                        AnimatedVisibility(
+                            visible = nowPlaying != null,
+                            enter = expandVertically(CompanionMotion.brandSpatial()) + fadeIn(CompanionMotion.brandEffects()),
+                            exit = shrinkVertically(CompanionMotion.brandFastSpatial()) + fadeOut(CompanionMotion.brandFastEffects())
+                        ) {
+                            nowPlaying?.let { live ->
+                                NowPlayingBar(
+                                    live = live,
+                                    onExpand = { nowPlayingExpanded = true },
+                                    onCommand = viewModel::send
+                                )
+                            }
                         }
-                    }
-                    AnimatedContent(
-                        targetState = navBarStyle,
-                        transitionSpec = {
-                            fadeIn(CompanionMotion.brandFastEffects()) togetherWith fadeOut(CompanionMotion.brandFastEffects())
-                        },
-                        label = "navBarStyle"
-                    ) { style ->
-                        when (style) {
-                            NavBarStyle.FLOATING -> FloatingNavBar(
-                                tabs = visibleTabs,
-                                selectedId = activeTab.id,
-                                onSelect = { tabId = it }
-                            )
-                            NavBarStyle.DOCKED -> {
-                                val haptics = LocalHapticFeedback.current
-                                ShortNavigationBar {
-                                    visibleTabs.forEach { item ->
-                                        ShortNavigationBarItem(
-                                            selected = activeTab.id == item.id,
-                                            onClick = {
-                                                if (activeTab.id != item.id) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    tabId = item.id
-                                                }
-                                            },
-                                            icon = {
-                                                Icon(
-                                                    if (activeTab.id == item.id) item.selectedIcon else item.icon,
-                                                    contentDescription = null
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    item.label,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
+                        val haptics = LocalHapticFeedback.current
+                        ShortNavigationBar {
+                            visibleTabs.forEach { item ->
+                                ShortNavigationBarItem(
+                                    selected = activeTab.id == item.id,
+                                    onClick = {
+                                        if (activeTab.id != item.id) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            tabId = item.id
+                                        }
+                                    },
+                                    icon = {
+                                        Icon(
+                                            if (activeTab.id == item.id) item.selectedIcon else item.icon,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            item.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -362,7 +369,18 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         ) { padding ->
             val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val topInset = if (connectionMessage(connection, LocalDeviceNoun.current) == null) statusBar else 0.dp
-            val contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding())
+            val effectiveBottomPadding = if (isFloatingNav) floatingBottomPadding else padding.calculateBottomPadding()
+            val contentPadding = PaddingValues(top = 8.dp, bottom = effectiveBottomPadding)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding())
+                    .companionBottomProgressiveBlur(
+                        enabled = isFloatingNav && !searchOpen,
+                        blurHeight = if (nowPlaying != null) 186.dp else 132.dp,
+                        maxRadius = 18.dp,
+                    )
+            ) {
             AnimatedContent(
                 targetState = activeTab,
                 transitionSpec = {
@@ -381,7 +399,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                         ) + fadeOut(CompanionMotion.brandFastEffects()))
                 },
                 label = "tab",
-                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
+                modifier = Modifier.fillMaxSize()
             ) { current ->
                 val tabParentSnow = me.xdan.aperture.ui.theme.LocalSeasonalSnowState.current
                 // immediately detach outgoing tab snow surfaces on frame 0 of a tab transition
@@ -396,7 +414,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                     HomeScreen(
                         library = lib,
                         topInset = topInset,
-                        bottomPadding = padding.calculateBottomPadding(),
+                        bottomPadding = effectiveBottomPadding,
                         canPlay = canControl,
                         onOpen = onOpen,
                         onPlay = { media -> viewModel.playOnTv(media.id) },
@@ -464,8 +482,59 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                 }
                 }
             }
+            }
         }
         }
+
+        // Tempo-matched floating bottom chrome: scrim + mini player + floating pill nav bar
+        if (isFloatingNav && !searchOpen) {
+            AnimatedVisibility(
+                visible = true,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(CompanionMotion.brandFastEffects()),
+                exit = fadeOut(CompanionMotion.brandFastEffects()),
+            ) {
+                BottomChromeScrim(height = if (nowPlaying != null) 196.dp else 128.dp)
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            ) {
+                AnimatedVisibility(
+                    visible = nowPlaying != null,
+                    enter = expandVertically(CompanionMotion.brandSpatial()) + fadeIn(CompanionMotion.brandEffects()),
+                    exit = shrinkVertically(CompanionMotion.brandFastSpatial()) + fadeOut(CompanionMotion.brandFastEffects()),
+                ) {
+                    nowPlaying?.let { live ->
+                        NowPlayingBar(
+                            live = live,
+                            onExpand = { nowPlayingExpanded = true },
+                            onCommand = viewModel::send,
+                        )
+                    }
+                }
+                FloatingNavBar(
+                    tabs = visibleTabs,
+                    selectedId = activeTab.id,
+                    onSelect = { tabId = it },
+                )
+            }
+        }
+
+        // floating M3 Expressive pill snackbar directly above the bottom chrome
+        CompanionFeedbackHost(
+            feedback = feedback,
+            onDismiss = viewModel::dismissFeedback,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(bottom = when {
+                    isFloatingNav && nowPlaying != null -> 160.dp
+                    isFloatingNav -> 82.dp
+                    nowPlaying != null -> 150.dp
+                    else -> 80.dp
+                }),
+        )
 
         // global search overlay accessible from every screen, with predictive back
         AnimatedVisibility(
@@ -535,6 +604,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FloatingNavBar(
     tabs: List<ResolvedTab>,
@@ -554,7 +624,7 @@ private fun FloatingNavBar(
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
-    // expressive squash-and-stretch + corner-radius morph pulse on every tab snap
+    // expressive squash-and-stretch + corner-radius morph pulse on every tab snap (matches Tempo)
     val snapPulse = remember { Animatable(0f) }
     val firstSelection = remember { booleanArrayOf(true) }
     LaunchedEffect(selectedIndex) {
@@ -564,13 +634,13 @@ private fun FloatingNavBar(
             snapPulse.snapTo(1f)
             snapPulse.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.70f, stiffness = 440f)
+                animationSpec = spring(dampingRatio = 0.65f, stiffness = 440f)
             )
         }
     }
 
     val pillColor by animateColorAsState(
-        targetValue = if (isScrubbing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        targetValue = if (isScrubbing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
         animationSpec = CompanionMotion.brandFastEffects(),
         label = "pillColor"
     )
@@ -592,7 +662,7 @@ private fun FloatingNavBar(
 
     val pulse = snapPulse.value
     val morph = (abs(pulse) + if (isScrubbing) 0.4f else 0f).coerceIn(0f, 1f)
-    val pillCorner = (27f - 8f * morph).dp
+    val pillCorner = (29f - 9f * morph).dp
     val pillScaleX = (baseScaleX + 0.08f * pulse).coerceIn(0.92f, 1.14f)
     val pillScaleY = (baseScaleY - 0.09f * pulse).coerceIn(0.88f, 1.16f)
 
@@ -605,9 +675,9 @@ private fun FloatingNavBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 6.dp,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)),
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
@@ -654,7 +724,7 @@ private fun FloatingNavBar(
                     modifier = Modifier
                         .offset { IntOffset(x = animatedOffsetPx.roundToInt(), y = 0) }
                         .width(slotWidth)
-                        .height(54.dp)
+                        .height(58.dp)
                         .graphicsLayer {
                             scaleX = pillScaleX
                             scaleY = pillScaleY
@@ -664,7 +734,7 @@ private fun FloatingNavBar(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(58.dp)
                         .pointerInput(count) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -729,49 +799,89 @@ private fun FloatingNavBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEach { tab ->
-                        val selected = tab.id == selectedId
+                        val isSelected = tab.id == selectedId
                         val activeContent = if (isScrubbing) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
+                            MaterialTheme.colorScheme.onPrimaryContainer
                         }
                         val contentColor by animateColorAsState(
-                            targetValue = if (selected) activeContent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (isSelected) activeContent else MaterialTheme.colorScheme.onSurfaceVariant,
                             animationSpec = CompanionMotion.brandFastEffects(),
                             label = "navContent"
                         )
                         val iconScale by animateFloatAsState(
                             targetValue = when {
-                                selected && isScrubbing -> 1.16f
-                                selected -> 1.08f
+                                isSelected && isScrubbing -> 1.15f
+                                isSelected -> 1.06f
                                 else -> 1f
                             },
                             animationSpec = CompanionMotion.brandFastSpatial(),
                             label = "navIconScale"
                         )
+                        val bloomScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1f else 0.4f,
+                            animationSpec = CompanionMotion.brandFastSpatial(),
+                            label = "navBloom"
+                        )
+                        val bloomShape = navTabBloomShape(tab.id)
+                        val bloomColor = if (isScrubbing) {
+                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f)
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        }
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp)
-                                    .padding(horizontal = 4.dp)
-                            ) {
-                                Icon(
-                                    if (selected) tab.selectedIcon else tab.icon,
-                                    contentDescription = tab.label,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
+                                    .height(58.dp)
+                                    .padding(horizontal = 2.dp)
+                                    .semantics(mergeDescendants = true) {
+                                        selected = isSelected
+                                        role = Role.Tab
+                                        onClick {
+                                            if (!isSelected) currentOnSelect(tab.id)
+                                            true
                                         }
-                                )
+                                    }
+                            ) {
+                                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                                    if (isSelected) {
+                                        Box(
+                                            Modifier
+                                                .size(30.dp)
+                                                .graphicsLayer {
+                                                    scaleX = bloomScale
+                                                    scaleY = bloomScale
+                                                    rotationZ = pulse * 24f
+                                                }
+                                                .clip(bloomShape)
+                                                .background(bloomColor)
+                                        )
+                                    }
+                                    Icon(
+                                        if (isSelected) tab.selectedIcon else tab.icon,
+                                        contentDescription = tab.label,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                    )
+                                }
                                 Text(
                                     tab.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    style = if (isSelected) {
+                                        CompanionEmphasizedType.labelEmphasized.copy(
+                                            fontSize = TextUnit(11f, TextUnitType.Sp),
+                                            lineHeight = TextUnit(14f, TextUnitType.Sp),
+                                        )
+                                    } else {
+                                        MaterialTheme.typography.labelSmall
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

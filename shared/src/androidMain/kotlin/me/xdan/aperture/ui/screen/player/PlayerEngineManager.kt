@@ -52,6 +52,12 @@ class PlayerEngineManager(
     private val _nativePlayer = MutableStateFlow<Any?>(null)
     override val videoOutput: StateFlow<Any?> = _nativePlayer.asStateFlow()
 
+    private val _volume = MutableStateFlow(1f)
+    override val volume: StateFlow<Float> = _volume.asStateFlow()
+
+    private val _isMuted = MutableStateFlow(false)
+    override val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
     private var lastMediaUri: String? = null
     private var lastSubtitles: List<ExternalSubtitle> = emptyList()
     private var autoFallbackEnabled = true
@@ -209,6 +215,26 @@ class PlayerEngineManager(
         scope.launch {
             commandMutex.withLock {
                 ensureEngineLocked().setMedia(uri, subtitles)
+            }
+        }
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _volume.value = clamped
+        if (clamped > 0f && _isMuted.value) _isMuted.value = false
+        scope.launch {
+            commandMutex.withLock {
+                currentEngine?.setVolume(clamped)
+            }
+        }
+    }
+
+    override fun setMuted(muted: Boolean) {
+        _isMuted.value = muted
+        scope.launch {
+            commandMutex.withLock {
+                currentEngine?.setMuted(muted)
             }
         }
     }

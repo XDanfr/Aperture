@@ -89,8 +89,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import me.xdan.aperture.data.update.UpdateCheckState
 import me.xdan.aperture.data.subtitles.OpenSubtitlesSessionState
-import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
-import me.xdan.aperture.ui.component.expressive.ExpressiveProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import me.xdan.aperture.ui.component.expressive.ExpressiveSlider
 import me.xdan.aperture.ui.component.expressive.ExpressiveToggle
 import me.xdan.aperture.ui.theme.ApertureTheme
@@ -1595,12 +1594,19 @@ fun UpdateDialog(
                 )
                 if (state is UpdateCheckState.Checking || state == UpdateCheckState.Idle) {
                     Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                    me.xdan.aperture.ui.component.expressive.ExpressiveWavyProgressIndicator()
+                    LinearWavyProgressIndicator(
+                        color = ApertureTheme.colorScheme.primary,
+                        trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 if (state is UpdateCheckState.Downloading) {
                     Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                    me.xdan.aperture.ui.component.expressive.ExpressiveWavyProgressIndicator(
-                        progress = state.progress.coerceIn(0f, 1f)
+                    LinearWavyProgressIndicator(
+                        progress = { state.progress.coerceIn(0f, 1f) },
+                        color = ApertureTheme.colorScheme.primary,
+                        trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Spacer(Modifier.height(ApertureTheme.spacing.large))

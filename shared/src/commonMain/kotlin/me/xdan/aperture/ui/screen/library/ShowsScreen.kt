@@ -1,5 +1,8 @@
 package me.xdan.aperture.ui.screen.library
 
+import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
+import me.xdan.aperture.ui.platform.desktopAdaptiveGridMinSizeDp
+import me.xdan.aperture.ui.platform.usesMouse
 import androidx.compose.ui.focus.focusProperties
 
 import androidx.compose.ui.focus.focusRequester
@@ -116,9 +119,9 @@ private fun GroupedShowsGrid(
             Box(Modifier.weight(1f).graphicsLayer { clip = false }) {
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(5),
+                    columns = if (usesMouse) GridCells.Adaptive(desktopAdaptiveGridMinSizeDp().dp) else GridCells.Fixed(5),
                     modifier = Modifier.fillMaxSize().graphicsLayer { clip = false },
-                    contentPadding = PaddingValues(top = ApertureTheme.spacing.large, bottom = ApertureTheme.spacing.large),
+                    contentPadding = PaddingValues(top = ApertureTheme.spacing.large, bottom = ApertureTheme.spacing.large, end = if (usesMouse) 12.dp else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large),
                     horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large)
                 ) {
@@ -167,6 +170,10 @@ private fun GroupedShowsGrid(
                         }
                     }
                 }
+                PlatformVerticalScrollbar(
+                    state = gridState,
+                    modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 8.dp),
+                )
             }
         }
         if (grid.letters.size > 1 && groups.isNotEmpty()) {

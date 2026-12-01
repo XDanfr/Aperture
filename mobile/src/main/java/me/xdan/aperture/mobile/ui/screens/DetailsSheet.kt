@@ -27,6 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
+import me.xdan.aperture.mobile.ui.components.bentoGroupShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Cast
@@ -269,7 +275,7 @@ private fun MovieDetails(
     ) {
         Backdrop(media.backdropPath, media.posterPath, media.title)
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(media.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text(media.title, style = CompanionEmphasizedType.headlineEmphasized)
             DotSeparatedRow(listOfNotNull(media.year?.toString(), media.durationMs?.let(::formatRuntime), sourceLabel(media.source)))
         }
         if (media.isInProgress) {
@@ -302,7 +308,7 @@ private fun ShowDetails(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Backdrop(show.backdropPath, show.posterPath, show.title)
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(show.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    Text(show.title, style = CompanionEmphasizedType.headlineEmphasized)
                     DotSeparatedRow(
                         listOfNotNull(
                             show.year?.toString(),
@@ -356,53 +362,79 @@ private fun ShowDetails(
                 }
             }
         }
-        items(seasons[selectedSeason].orEmpty(), key = { it.id }) { episode ->
-            EpisodeRow(episode, canControlTv, onPlay)
+        val seasonEpisodes = seasons[selectedSeason].orEmpty()
+        itemsIndexed(seasonEpisodes, key = { _, ep -> ep.id }) { index, episode ->
+            EpisodeRow(
+                episode = episode,
+                index = index,
+                count = seasonEpisodes.size,
+                canControlTv = canControlTv,
+                onPlay = onPlay,
+            )
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun EpisodeRow(episode: CompanionMedia, canControlTv: Boolean, onPlay: (CompanionMedia, Boolean) -> Unit) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = {
-            Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)) {
-                Artwork(episode.stillPath ?: episode.backdropPath, size = "w300", modifier = Modifier.matchParentSize())
-                if (episode.isInProgress) {
-                    LinearWavyProgressIndicator(
-                        progress = { episode.progressFraction },
-                        waveSpeed = 0.dp,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)
-                    )
-                }
-            }
-        },
-        overlineContent = { episode.episodeLabel?.let { Text(it) } },
-        headlineContent = {
-            Text(episode.episodeTitle ?: "Episode ${episode.episodeNumber ?: ""}", maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        supportingContent = {
-            when {
-                episode.completed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Watched")
-                }
-                episode.durationMs?.let(::formatRuntime) != null -> Text(formatRuntime(episode.durationMs!!)!!)
-            }
-        },
-        trailingContent = {
-            androidx.compose.material3.IconButton(onClick = { onPlay(episode, false) }, enabled = canControlTv) {
-                Icon(Icons.Rounded.Cast, contentDescription = "Play on ${LocalDeviceNoun.current}")
-            }
-        },
+private fun EpisodeRow(
+    episode: CompanionMedia,
+    index: Int,
+    count: Int,
+    canControlTv: Boolean,
+    onPlay: (CompanionMedia, Boolean) -> Unit,
+) {
+    val shape = bentoGroupShape(index = index, count = count, outer = 22.dp, inner = 6.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)),
         modifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(enabled = canControlTv) { onPlay(episode, false) }
-            .padding(horizontal = 4.dp)
-    )
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 1.dp)
+            .clip(shape)
+            .clickable(enabled = canControlTv) { onPlay(episode, false) },
+    ) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = {
+                Box(Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+                    Artwork(episode.stillPath ?: episode.backdropPath, size = "w300", modifier = Modifier.matchParentSize())
+                    if (episode.isInProgress) {
+                        LinearWavyProgressIndicator(
+                            progress = { episode.progressFraction },
+                            waveSpeed = 0.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)
+                        )
+                    }
+                }
+            },
+            overlineContent = { episode.episodeLabel?.let { Text(it) } },
+            headlineContent = {
+                Text(
+                    episode.episodeTitle ?: "Episode ${episode.episodeNumber ?: ""}",
+                    style = CompanionEmphasizedType.titleMediumEmphasized,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = {
+                when {
+                    episode.completed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Watched")
+                    }
+                    episode.durationMs?.let(::formatRuntime) != null -> Text(formatRuntime(episode.durationMs!!)!!)
+                }
+            },
+            trailingContent = {
+                androidx.compose.material3.IconButton(onClick = { onPlay(episode, false) }, enabled = canControlTv) {
+                    Icon(Icons.Rounded.Cast, contentDescription = "Play on ${LocalDeviceNoun.current}")
+                }
+            },
+        )
+    }
 }
 
 fun formatRuntime(ms: Long): String? {

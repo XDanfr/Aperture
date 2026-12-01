@@ -77,7 +77,21 @@ fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         when (val s = displayedState) {
             HomeState.Loading -> {
-                Text("Scanning library...", modifier = Modifier.align(Alignment.Center))
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    androidx.compose.material3.LoadingIndicator(
+                        color = ApertureTheme.colorScheme.primary,
+                        modifier = Modifier.size(64.dp),
+                    )
+                    Text(
+                        "Scanning library…",
+                        style = ApertureTheme.typography.mediaTitle,
+                        color = ApertureTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             HomeState.Empty -> {
                 Column(

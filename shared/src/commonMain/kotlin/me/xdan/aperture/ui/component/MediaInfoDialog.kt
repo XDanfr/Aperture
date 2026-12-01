@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import me.xdan.aperture.domain.catalog.MediaInfo
-import me.xdan.aperture.ui.component.expressive.ExpressiveLoadingIndicator
+import androidx.compose.material3.LoadingIndicator
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.seasonalSnowCap
@@ -57,7 +57,7 @@ fun MediaInfoDialog(title: String, info: MediaInfo?, error: String? = null, onDi
                 when {
                     error != null -> Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     info == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-                        ExpressiveLoadingIndicator(Modifier.size(40.dp))
+                        LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
                     }
                     else -> LazyColumn(
                         modifier = Modifier.weight(1f, fill = false),

@@ -1,5 +1,10 @@
 package me.xdan.aperture.ui.screen.profiles
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -58,25 +63,35 @@ fun nextProfileColor(profiles: List<ProfileEntity>): String {
     return (suggestions.firstOrNull { it.id !in used } ?: suggestions.first()).id
 }
 
-/** A profile's initial on its colour */
+/** A profile's initial on its colour, optionally sculpted with a [MaterialShapes] polygon */
 @Composable
-fun ProfileAvatar(name: String, colorId: String, size: Dp, modifier: Modifier = Modifier) {
+fun ProfileAvatar(
+    name: String,
+    colorId: String,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    shape: Shape = CircleShape,
+) {
     val option = colorOption(colorId)
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(shape)
             .background(option.primary),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = name.trim().firstOrNull()?.uppercase() ?: "?",
-            color = Color(0xFF1C1B1F),
-            fontWeight = FontWeight.SemiBold,
+            color = ApertureTheme.colorScheme.surfaceDim,
+            fontWeight = FontWeight.Bold,
             fontSize = (size.value * 0.42f).sp
         )
     }
 }
+
+@Composable
+private fun profileFocusShape(focused: Boolean): Shape =
+    if (focused) MaterialShapes.Cookie9Sided.toShape() else CircleShape
 
 /** Focus [requester] once the window (a dialog's, when there is one) has focus */
 @Composable
@@ -227,14 +242,26 @@ fun ProfilePickerScreen(
 @Composable
 private fun ProfileTile(profile: ProfileEntity, editing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val avatarShape = profileFocusShape(focused)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(172.dp)) {
-        TileCircle(onClick = onClick, modifier = modifier, onFocusChanged = { focused = it }) {
+        TileCircle(
+            onClick = onClick,
+            modifier = modifier,
+            borderShape = avatarShape,
+            onFocusChanged = { focused = it },
+        ) {
             Box(contentAlignment = Alignment.Center) {
-                ProfileAvatar(profile.name, profile.colorId, 148.dp, Modifier.padding(10.dp))
+                ProfileAvatar(
+                    profile.name,
+                    profile.colorId,
+                    148.dp,
+                    modifier = Modifier.padding(10.dp),
+                    shape = avatarShape,
+                )
                 if (editing) {
                     // A dimmed avatar with a pencil, so it's clear what pressing it will do
                     Box(
-                        Modifier.size(148.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.62f)),
+                        Modifier.size(148.dp).clip(avatarShape).background(Color.Black.copy(alpha = 0.62f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.Edit, contentDescription = "Edit ${profile.name}", tint = Color.White, modifier = Modifier.size(44.dp))
@@ -269,13 +296,14 @@ private fun AddProfileTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun TileCircle(
     onClick: () -> Unit,
     modifier: Modifier,
+    borderShape: Shape = CircleShape,
     onFocusChanged: (Boolean) -> Unit,
     content: @Composable () -> Unit
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier.onFocusChanged { onFocusChanged(it.isFocused) },
-        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        shape = ClickableSurfaceDefaults.shape(borderShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
             focusedContainerColor = Color.Transparent
@@ -285,7 +313,7 @@ private fun TileCircle(
             focusedBorder = Border(
                 border = BorderStroke(4.dp, MaterialTheme.colorScheme.onSurface),
                 inset = 6.dp,
-                shape = CircleShape
+                shape = borderShape
             )
         )
     ) { content() }

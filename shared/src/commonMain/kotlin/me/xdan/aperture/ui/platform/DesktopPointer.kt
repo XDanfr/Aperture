@@ -23,6 +23,25 @@ val usesMouse: Boolean get() = AppBuild.PLATFORM.isDesktop
 /** toggles the desktop window between fullscreen and windowed; null where there's no window */
 val LocalToggleFullscreen = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** top safe-area height reserved when the macOS titlebar is integrated into the window content */
+val LocalDesktopTitleBarInset = staticCompositionLocalOf { 0 }
+
+/** whether the desktop window is currently in fullscreen placement */
+val LocalIsFullscreen = staticCompositionLocalOf { false }
+
+/** navigation actions wired from desktop MenuBar / global shortcuts into NavGraph */
+class DesktopShortcutBridge {
+    var openSearch: (() -> Unit)? = null
+    var openSettings: (() -> Unit)? = null
+    var toggleSidebar: (() -> Unit)? = null
+    var rescanLibrary: (() -> Unit)? = null
+}
+
+val LocalDesktopShortcuts = staticCompositionLocalOf<DesktopShortcutBridge?> { null }
+
+/** responsive desktop grid helper: adaptive columns on desktop, fixed 5 columns on TV */
+fun desktopAdaptiveGridMinSizeDp(): Int = 156
+
 /** A cursor that shows nothing, for hiding the pointer over playing video */
 expect fun hiddenPointerIcon(): PointerIcon
 

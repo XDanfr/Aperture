@@ -3,8 +3,12 @@ package me.xdan.aperture.mobile.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -18,6 +22,14 @@ import me.xdan.aperture.mobile.data.Library
 import me.xdan.aperture.mobile.data.NavBarStyle
 import me.xdan.aperture.mobile.data.PairingResult
 import me.xdan.aperture.mobile.ui.theme.resolvePaletteId
+
+/** transient feedback displayed in the floating M3E pill snackbar above the bottom bar */
+data class CompanionFeedback(
+    val message: String,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+    val isError: Boolean = false,
+)
 
 class CompanionViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as CompanionApplication
@@ -54,13 +66,68 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     suspend fun pairWithCode(host: String, port: Int, code: String, tvId: String = "", tvName: String = ""): PairingResult =
         repository.pair(host, port, code, tvId, tvName)
 
-    fun send(command: CompanionCommand) {
-        viewModelScope.launch { repository.send(command) }
+    private val _feedback = MutableStateFlow<CompanionFeedback?>(null)
+    val feedback: StateFlow<CompanionFeedback?> = _feedback.asStateFlow()
+    private var feedbackJob: Job? = null
+
+    fun showFeedback(
+        message: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+        isError: Boolean = false,
+    ) {
+        feedbackJob?.cancel()
+        _feedback.value = CompanionFeedback(message, actionLabel, onAction, isError)
+        feedbackJob = viewModelScope.launch {
+            delay(3_500L)
+            _feedback.value = null
+        }
     }
 
-    fun playOnTv(mediaId: Long, fromStart: Boolean = false) = send(CompanionCommand.PlayMedia(mediaId, fromStart))
+    fun dismissFeedback() {
+        feedbackJob?.cancel()
+        _feedback.value = null
+    }
 
-    fun setFavourite(mediaId: Long, favourite: Boolean) = send(CompanionCommand.SetFavorite(mediaId, favourite))
+    fun send(command: CompanionCommand) {
+        viewModelScope.launch {
+            runCatching { repository.send(command) }
+                .onFailure { showFeedback("Couldn't reach your TV", isError = true) }
+        }
+    }
+
+    fun playOnTv(mediaId: Long, fromStart: Boolean = false) {
+        viewModelScope.launch {
+            val title = library.value?.items?.firstOrNull { it.id == mediaId }?.title
+            runCatching { repository.send(CompanionCommand.PlayMedia(mediaId, fromStart)) }
+                .onSuccess {
+                    showFeedback(
+                        if (title != null) "Playing $title" else "Starting playback on TV"
+                    )
+                }
+                .onFailure { showFeedback("Couldn't start playback", isError = true) }
+        }
+    }
+
+    fun setFavourite(mediaId: Long, favourite: Boolean) {
+        viewModelScope.launch {
+            val title = library.value?.items?.firstOrNull { it.id == mediaId }?.title
+            runCatching { repository.send(CompanionCommand.SetFavorite(mediaId, favourite)) }
+                .onSuccess {
+                    val label = if (favourite) {
+                        if (title != null) "Added $title to My List" else "Added to My List"
+                    } else {
+                        if (title != null) "Removed $title from My List" else "Removed from My List"
+                    }
+                    showFeedback(
+                        message = label,
+                        actionLabel = "Undo",
+                        onAction = { setFavourite(mediaId, !favourite) },
+                    )
+                }
+                .onFailure { showFeedback("Couldn't update My List", isError = true) }
+        }
+    }
 
     fun setThemeChoice(choice: String) = settings.setThemeChoice(choice)
 
@@ -81,7 +148,10 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun reconnect() = repository.reconnectNow()
 
     fun forgetTv() {
-        viewModelScope.launch { repository.forgetTv() }
+        viewModelScope.launch {
+            repository.forgetTv()
+            showFeedback("Unpaired from TV")
+        }
     }
 
     fun onForeground() = repository.onForeground()

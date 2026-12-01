@@ -54,6 +54,12 @@ class MpvPlayerEngine : PlayerEngine {
     private val _videoOutput = MutableStateFlow<Any?>(null)
     override val videoOutput: StateFlow<Any?> = _videoOutput.asStateFlow()
 
+    private val _volume = MutableStateFlow(1f)
+    override val volume: StateFlow<Float> = _volume.asStateFlow()
+
+    private val _isMuted = MutableStateFlow(false)
+    override val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
     // session state, written on the event thread and read anywhere
     @Volatile private var session: Session? = null
     @Volatile private var positionSeconds = 0.0
@@ -185,12 +191,27 @@ class MpvPlayerEngine : PlayerEngine {
     override fun seekTo(positionMs: Long) {
         val s = session
         if (s == null || !fileLoaded) {
-            // applied once the file has loaded, before playback starts
+            // applied once the file has loaded, before playback starts :p
             pendingSeekMs = positionMs.coerceAtLeast(0L)
             return
         }
         eofReached = false
         s.command("seek", seconds(positionMs), "absolute+exact")
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _volume.value = clamped
+        if (clamped > 0f && _isMuted.value) {
+            _isMuted.value = false
+            session?.set("mute", "no")
+        }
+        session?.set("volume", (clamped * 100f).toInt().toString())
+    }
+
+    override fun setMuted(muted: Boolean) {
+        _isMuted.value = muted
+        session?.set("mute", if (muted) "yes" else "no")
     }
 
     override fun setSubtitleDelay(delayMs: Long) {
