@@ -240,7 +240,7 @@ class AndroidWatchNextPublisher(
             episodeNumber = if (isEpisode) item.episodeNumber else null,
             overview = item.overview,
             posterUri = item.poster,
-            thumbUri = item.thumb ?: item.backdrop ?: item.poster,
+            thumbUri = item.backdrop ?: item.thumb ?: item.poster,
             positionMs = positionMs,
             durationMs = durationMs,
             lastEngagementMs = fallbackTimestamp,
