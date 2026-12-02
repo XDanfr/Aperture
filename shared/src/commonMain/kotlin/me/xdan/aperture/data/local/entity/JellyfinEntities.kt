@@ -86,6 +86,9 @@ data class RemoteItemEntity(
     val backdropImageTag: String? = null,
     /** where the backdrop comes from when the item has none of its own (an episode's series) */
     val backdropItemId: String? = null,
+    val logoImageTag: String? = null,
+    /** where the logo comes from when the item has none of its own (an episode's series) */
+    val logoItemId: String? = null,
     val thumbImageTag: String? = null,
     val seriesPrimaryImageTag: String? = null,
     val width: Int? = null,

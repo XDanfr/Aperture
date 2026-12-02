@@ -1,5 +1,6 @@
 package me.xdan.aperture.data.remote.api
 
+import me.xdan.aperture.data.remote.dto.TmdbImagesResponse
 import me.xdan.aperture.data.remote.dto.TmdbSearchResponse
 import retrofit2.http.GET
 import retrofit2.http.Query
@@ -28,6 +29,20 @@ interface TmdbApi {
         @Path("episodeNumber") episodeNumber: Int,
         @Query("api_key") apiKey: String
     ): TmdbEpisodeResult
+
+    @GET("movie/{movieId}/images")
+    suspend fun getMovieImages(
+        @Path("movieId") movieId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("include_image_language") includeImageLanguage: String = "en,null"
+    ): TmdbImagesResponse
+
+    @GET("tv/{seriesId}/images")
+    suspend fun getTvImages(
+        @Path("seriesId") seriesId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("include_image_language") includeImageLanguage: String = "en,null"
+    ): TmdbImagesResponse
     
     companion object {
         const val BASE_URL = "https://api.themoviedb.org/3/"

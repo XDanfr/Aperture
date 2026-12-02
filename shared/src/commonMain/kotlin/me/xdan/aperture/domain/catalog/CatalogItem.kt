@@ -15,6 +15,7 @@ data class CatalogItem(
     val overview: String? = null,
     val poster: String? = null,
     val backdrop: String? = null,
+    val logo: String? = null,
     val thumb: String? = null,
     val seriesTitle: String? = null,
     /** The episode's own name; [title] is the show's for episodes, so rows read by show */
@@ -61,6 +62,7 @@ class JellyfinImages(private val baseUrl: String) {
         val poster = image(entity.itemId, "Primary", entity.primaryImageTag, POSTER_WIDTH)
             ?: entity.seriesId?.let { image(it, "Primary", entity.seriesPrimaryImageTag, POSTER_WIDTH) }
         val backdrop = image(entity.backdropItemId ?: entity.itemId, "Backdrop", entity.backdropImageTag, BACKDROP_WIDTH)
+        val logo = image(entity.logoItemId ?: entity.itemId, "Logo", entity.logoImageTag, LOGO_WIDTH)
         val runtime = entity.runtimeMs
         val progress = if (!entity.played && runtime != null && runtime > 0 && entity.playbackPositionMs > 0) {
             (entity.playbackPositionMs.toFloat() / runtime).coerceIn(0f, 1f)
@@ -73,6 +75,7 @@ class JellyfinImages(private val baseUrl: String) {
             overview = entity.overview,
             poster = poster,
             backdrop = backdrop,
+            logo = logo,
             thumb = image(entity.itemId, if (kind == CatalogItem.Kind.EPISODE) "Primary" else "Thumb",
                 if (kind == CatalogItem.Kind.EPISODE) entity.primaryImageTag else entity.thumbImageTag, BACKDROP_WIDTH),
             seriesTitle = entity.seriesName,
@@ -95,5 +98,6 @@ class JellyfinImages(private val baseUrl: String) {
     private companion object {
         const val POSTER_WIDTH = 500
         const val BACKDROP_WIDTH = 1280
+        const val LOGO_WIDTH = 600
     }
 }

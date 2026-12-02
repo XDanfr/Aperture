@@ -4,7 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Glow
 import me.xdan.aperture.ui.theme.ApertureTheme
@@ -33,8 +35,11 @@ fun rememberFocusGlow(isFocused: Boolean): Glow {
 }
 
 @Composable
-internal fun Modifier.focusGlow(isFocused: Boolean): Modifier {
-    val progress by animateFloatAsState(
+internal fun Modifier.focusGlow(
+    isFocused: Boolean,
+    shape: Shape = ApertureTheme.shapes.poster
+): Modifier {
+    val progress = animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
         animationSpec = if (isFocused) {
             ApertureTheme.motion.focusGlowEnter()
@@ -43,16 +48,20 @@ internal fun Modifier.focusGlow(isFocused: Boolean): Modifier {
         },
         label = "focusGlowProgress"
     )
+    val primaryColor = ApertureTheme.colorScheme.primary
+    val elevationPx = with(LocalDensity.current) { FocusGlowElevation.toPx() }
 
-    val glowColor = ApertureTheme.colorScheme.primary.copy(
-        alpha = FocusGlowAlpha * progress
-    )
-
-    return shadow(
-        elevation = FocusGlowElevation * progress,
-        shape = ApertureTheme.shapes.poster,
-        clip = false,
-        ambientColor = glowColor,
-        spotColor = glowColor
-    )
+    return graphicsLayer {
+        val p = progress.value
+        clip = false
+        if (p <= 0.01f) {
+            shadowElevation = 0f
+        } else {
+            shadowElevation = elevationPx * p
+            this.shape = shape
+            val glowColor = primaryColor.copy(alpha = FocusGlowAlpha * p)
+            ambientShadowColor = glowColor
+            spotShadowColor = glowColor
+        }
+    }
 }

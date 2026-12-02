@@ -13,7 +13,8 @@ data class AmbientArtwork(
     val title: String,
     val year: Int? = null,
     val backdrop: String? = null,
-    val poster: String? = null
+    val poster: String? = null,
+    val logo: String? = null
 ) {
     /** which way the cinematic artwork drifts */
     val driftsRight: Boolean get() = id.hashCode() and 1 == 0
@@ -26,7 +27,8 @@ fun MediaEntity.toAmbientArtwork() = AmbientArtwork(
     title = title,
     year = year,
     backdrop = backdropPath?.takeIf { it.isNotBlank() },
-    poster = posterPath?.takeIf { it.isNotBlank() }
+    poster = posterPath?.takeIf { it.isNotBlank() },
+    logo = logoPath?.takeIf { it.isNotBlank() }
 )
 
 fun CatalogItem.toAmbientArtwork() = AmbientArtwork(
@@ -34,5 +36,6 @@ fun CatalogItem.toAmbientArtwork() = AmbientArtwork(
     title = title,
     year = year,
     backdrop = backdrop,
-    poster = poster
+    poster = poster,
+    logo = logo
 )

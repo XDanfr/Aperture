@@ -329,9 +329,24 @@ fun NowPlayingSheet(
                     Modifier
                         .matchParentSize()
                         .background(
-                            Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.42f to Color.Black.copy(alpha = if (!np.logoPath.isNullOrBlank()) 0.30f else 0f),
+                                1.0f to Color.Black.copy(alpha = if (!np.logoPath.isNullOrBlank()) 0.84f else 0.55f)
+                            )
                         )
                 )
+                if (!np.logoPath.isNullOrBlank()) {
+                    me.xdan.aperture.mobile.ui.components.TitleLogo(
+                        logoPathOrUrl = np.logoPath,
+                        title = np.title,
+                        maxHeight = 56.dp,
+                        maxWidth = 220.dp,
+                        alignment = Alignment.BottomStart,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(14.dp),
+                        fallback = {}
+                    )
+                }
                 Surface(
                     shape = CircleShape,
                     color = Color.Black.copy(alpha = 0.62f),
@@ -404,7 +419,7 @@ fun NowPlayingSheet(
                 }
             }
 
-            // scrubber with live delta while dragging :)
+            // scrubber with live delta while dragging
             val duration = np.durationMs.coerceAtLeast(1)
             val displayMs = if (scrubbing) (scrubValue * duration).toLong() else position
             val remainingMs = (np.durationMs - displayMs).coerceAtLeast(0L)

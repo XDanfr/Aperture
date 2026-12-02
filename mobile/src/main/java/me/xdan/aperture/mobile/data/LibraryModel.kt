@@ -11,6 +11,7 @@ data class ShowGroup(val title: String, val episodes: List<CompanionMedia>) {
     val representative: CompanionMedia get() = episodes.first()
     val posterPath: String? get() = episodes.firstNotNullOfOrNull { it.posterPath }
     val backdropPath: String? get() = episodes.firstNotNullOfOrNull { it.backdropPath }
+    val logoPath: String? get() = episodes.firstNotNullOfOrNull { it.logoPath?.takeIf(String::isNotBlank) }
     val overview: String? get() = episodes.firstNotNullOfOrNull { it.overview?.takeIf(String::isNotBlank) }
     val year: Int? get() = episodes.mapNotNull { it.year }.minOrNull()
     val seasons: Map<Int, List<CompanionMedia>> get() = episodes.groupBy { it.seasonNumber ?: 0 }.toSortedMap()
@@ -160,7 +161,7 @@ data class Library(
         if (media.type == CompanionMediaType.EPISODE) showByTitle[media.title]?.let(LibraryEntry::Show) ?: LibraryEntry.Movie(media)
         else LibraryEntry.Movie(media)
 
-    /** in-progress titles, one card per show, most recent first */
+    /** in-progress titles, one card per show, most recent first :/ */
     val continueWatching: List<CompanionMedia> = watchable.filter { it.isInProgress }
         .sortedByDescending { it.lastWatchedAt ?: 0 }
         .distinctBy { if (it.type == CompanionMediaType.EPISODE) "show:${it.title}" else "media:${it.id}" }

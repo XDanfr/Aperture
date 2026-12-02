@@ -897,6 +897,7 @@ private fun jellyfinDisplay(baseUrl: String, item: RemoteItemEntity): MediaEntit
         // the show's poster for an episode, as the phone shows it
         posterPath = JellyfinImages(baseUrl).titlePoster(item) ?: catalog.poster,
         backdropPath = catalog.backdrop,
+        logoPath = catalog.logo,
         overview = item.overview,
         type = if (episode) "EPISODE" else "MOVIE",
         seasonNumber = item.seasonNumber,

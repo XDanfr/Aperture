@@ -67,6 +67,7 @@ import me.xdan.aperture.ui.component.ApertureBrandPalette
 import me.xdan.aperture.ui.component.artworkApertureBrandPalette
 import me.xdan.aperture.ui.component.currentApertureBrandPalette
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 import me.xdan.aperture.util.BackdropImageUsage
 import me.xdan.aperture.util.backdropImageSpec
 import me.xdan.aperture.util.backdropImageUrl
@@ -253,22 +254,45 @@ private fun CinematicArtwork(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0f to Color.Black.copy(alpha = 0.04f),
-                            0.55f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.74f)
+                            0.50f to Color.Transparent,
+                            0.78f to Color.Black.copy(alpha = 0.48f),
+                            1f to Color.Black.copy(alpha = 0.80f)
                         )
                     )
                 )
         )
-        Text(
-            text = media.title,
-            style = MaterialTheme.typography.displayMedium,
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Black.copy(alpha = 0.36f),
+                            0.5f to Color.Transparent,
+                            1f to Color.Transparent
+                        )
+                    )
+                )
+        )
+        me.xdan.aperture.ui.component.TitleLogo(
+            logoPathOrUrl = media.logo,
+            title = media.title,
+            maxHeight = 108.dp,
+            maxWidth = 440.dp,
+            alignment = Alignment.BottomStart,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(0.72f)
-                .padding(start = 54.dp, end = 32.dp, bottom = 48.dp)
+                .padding(start = 54.dp, end = 32.dp, bottom = 48.dp),
+            fallback = {
+                Text(
+                    text = media.title,
+                    style = MaterialTheme.typography.displayMedium,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         )
     }
 }
@@ -357,6 +381,12 @@ private fun PosterWallAmbientMode(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(248.dp)
+                    .seasonalSnowCap(
+                        cornerInset = 56.dp,
+                        maxHeight = 7.dp,
+                        seedBias = 201,
+                        catchChance = 0.68f,
+                    )
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ApertureBrandMark(
@@ -466,7 +496,12 @@ private fun BrandChip(
         accent = palette.play,
         shape = RoundedCornerShape(28.dp),
         contentPadding = PaddingValues(start = 14.dp, top = 10.dp, end = 24.dp, bottom = 10.dp),
-        modifier = modifier
+        modifier = modifier.seasonalSnowCap(
+            cornerInset = 22.dp,
+            maxHeight = 5.8.dp,
+            seedBias = 202,
+            catchChance = 0.65f,
+        )
     ) {
         ApertureBrandMark(
             modifier = Modifier.size(46.dp),
@@ -502,7 +537,12 @@ private fun AmbientClock(
         accent = accent,
         shape = RoundedCornerShape(24.dp),
         contentPadding = PaddingValues(horizontal = 21.dp, vertical = 10.dp),
-        modifier = modifier
+        modifier = modifier.seasonalSnowCap(
+            cornerInset = 20.dp,
+            maxHeight = 5.4.dp,
+            seedBias = 203,
+            catchChance = 0.62f,
+        )
     ) {
         Text(
             text = time,

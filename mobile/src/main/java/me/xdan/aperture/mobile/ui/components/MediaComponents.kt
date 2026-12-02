@@ -3,7 +3,12 @@ package me.xdan.aperture.mobile.ui.components
 import androidx.compose.runtime.mutableIntStateOf
 import me.xdan.aperture.ui.theme.seasonalSnowCap
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,9 +26,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -43,23 +50,36 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import me.xdan.aperture.companion.protocol.tmdbImageUrl
 import me.xdan.aperture.mobile.data.LibraryEntry
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
+import me.xdan.aperture.ui.artwork.LOGO_CONTRAST_SAMPLE_SIZE
+import me.xdan.aperture.ui.artwork.isVeryDarkLogoPixels
+import me.xdan.aperture.ui.artwork.isVeryLightLogoPixels
 
 /** M3 corner scale steps used across the companion */
 object CompanionShapes {
@@ -368,3 +388,115 @@ fun DotSeparatedRow(parts: List<String>, modifier: Modifier = Modifier) {
 
 val PosterGridMinSize = 96.dp
 val IconSizeSmall = Modifier.size(18.dp)
+
+/**
+ * renders a film or TV clearlogo (from a TMDB path or Jellyfin URL) in the companion app
+ * Falls back to [fallback] while loading or when unavailable/failed, and tints overwhelmingly
+ * dark logos crisp white so they stay legible over dark scrims
+ */
+@Composable
+fun TitleLogo(
+    logoPathOrUrl: String?,
+    title: String,
+    modifier: Modifier = Modifier,
+    maxHeight: Dp = 72.dp,
+    maxWidth: Dp = 280.dp,
+    alignment: Alignment = Alignment.BottomStart,
+    backdropGlow: Boolean = true,
+    onDarkBackground: Boolean = true,
+    fallback: @Composable () -> Unit
+) {
+    val url = remember(logoPathOrUrl) { tmdbImageUrl(logoPathOrUrl, "w500") }
+    if (url == null) {
+        Box(modifier = modifier, contentAlignment = alignment) { fallback() }
+        return
+    }
+    var loaded by remember(url) { mutableStateOf(false) }
+    var failed by remember(url) { mutableStateOf(false) }
+    var tintColor by remember(url, onDarkBackground) { mutableStateOf<Color?>(null) }
+    val context = LocalContext.current
+    val request = remember(url, context) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .allowHardware(false)
+            .crossfade(false)
+            .build()
+    }
+    val logoAlpha by animateFloatAsState(
+        targetValue = if (loaded && !failed) 1f else 0f,
+        animationSpec = tween(220),
+        label = "mobileTitleLogoAlpha"
+    )
+    val glowModifier = if (backdropGlow && onDarkBackground && loaded && !failed) {
+        Modifier.drawBehind {
+            val radius = maxOf(size.width, size.height) * 0.68f
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.28f),
+                        Color.Black.copy(alpha = 0.10f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.5f, size.height * 0.52f),
+                    radius = radius.coerceAtLeast(1f)
+                )
+            )
+        }
+    } else Modifier
+
+    Box(modifier = modifier, contentAlignment = alignment) {
+        if (!loaded || failed) {
+            fallback()
+        }
+        if (!failed) {
+            AsyncImage(
+                model = request,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                alignment = alignment,
+                colorFilter = tintColor?.let { ColorFilter.tint(it, BlendMode.SrcIn) },
+                onSuccess = { state ->
+                    val pixels = runCatching { state.result.drawable.sampleLogoPixels() }.getOrNull()
+                    tintColor = if (pixels == null) null else when {
+                        onDarkBackground && isVeryDarkLogoPixels(pixels) -> Color.White
+                        !onDarkBackground && isVeryLightLogoPixels(pixels) -> Color(0xFF111014)
+                        else -> null
+                    }
+                    loaded = true
+                },
+                onError = { failed = true },
+                modifier = Modifier
+                    .widthIn(max = maxWidth)
+                    .heightIn(max = maxHeight)
+                    .then(glowModifier)
+                    .padding(horizontal = if (backdropGlow && onDarkBackground) 4.dp else 0.dp, vertical = if (backdropGlow && onDarkBackground) 2.dp else 0.dp)
+                    .alpha(logoAlpha)
+            )
+        }
+    }
+}
+
+private fun Drawable.sampleLogoPixels(): IntArray? {
+    val source = (this as? BitmapDrawable)?.bitmap ?: run {
+        val w = intrinsicWidth.coerceIn(1, LOGO_CONTRAST_SAMPLE_SIZE)
+        val h = intrinsicHeight.coerceIn(1, LOGO_CONTRAST_SAMPLE_SIZE)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        setBounds(0, 0, w, h)
+        draw(canvas)
+        bmp
+    }
+    val scaled = Bitmap.createScaledBitmap(source, LOGO_CONTRAST_SAMPLE_SIZE, LOGO_CONTRAST_SAMPLE_SIZE, true)
+    val readable = if (scaled.config == Bitmap.Config.HARDWARE) {
+        scaled.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+    } else scaled
+    return try {
+        val pixels = IntArray(readable.width * readable.height)
+        readable.getPixels(pixels, 0, readable.width, 0, 0, readable.width, readable.height)
+        pixels
+    } finally {
+        if (readable !== scaled && readable !== source) readable.recycle()
+        if (scaled !== source) scaled.recycle()
+        if (this !is BitmapDrawable) source.recycle()
+    }
+}

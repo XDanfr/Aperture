@@ -42,7 +42,7 @@ class ApertureAppState(stores: KeyValueStores) {
     var lastInteractionTime by mutableLongStateOf(System.currentTimeMillis())
     var isAmbientActive by mutableStateOf(false)
     var isPlayerActive by mutableStateOf(false)
-    var pendingWatchMediaId by mutableStateOf<Long?>(null)
+    var pendingWatchKey by mutableStateOf<me.xdan.aperture.domain.model.MediaKey?>(null)
     private val ambientDismissKeys = mutableSetOf<Long>()
 
     /** this launch's number, for the sponsor prompt interval */
@@ -234,15 +234,15 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                 ) {
 
                     // Deep-links from Android TV Watch Next cards (e.g. Hearth / Google TV).
-                    LaunchedEffect(backstack, appState.pendingWatchMediaId, onboardingCompleted, legacyCleanupRequired, choosingProfile) {
-                        val mediaId = appState.pendingWatchMediaId ?: return@LaunchedEffect
+                    LaunchedEffect(backstack, appState.pendingWatchKey, onboardingCompleted, legacyCleanupRequired, choosingProfile) {
+                        val key = appState.pendingWatchKey ?: return@LaunchedEffect
                         if (onboardingCompleted != true || legacyCleanupRequired || choosingProfile) return@LaunchedEffect
-                        appState.pendingWatchMediaId = null
+                        appState.pendingWatchKey = null
                         appState.lastInteractionTime = System.currentTimeMillis()
                         appState.isAmbientActive = false
                         if (backstack.lastOrNull() is Destination.Player) backstack.removeAt(backstack.lastIndex)
                         appState.isPlayerActive = true
-                        backstack.add(Destination.Player(me.xdan.aperture.domain.model.MediaKey.Local(mediaId), false))
+                        backstack.add(Destination.Player(key, false))
                     }
 
                     // paired phones can start playback and leave the player

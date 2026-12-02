@@ -99,6 +99,7 @@ private data class SpotlightPick(
     val play: CompanionMedia,
     val posterPath: String?,
     val backdropPath: String?,
+    val logoPath: String? = null,
     val meta: List<String>,
     val overview: String?,
     /** when the title arrived (local: found by the TV; Jellyfin: added to the server) */
@@ -130,6 +131,7 @@ private fun spotlightPicks(library: Library): List<SpotlightPick> =
                     play = media,
                     posterPath = media.posterPath,
                     backdropPath = media.backdropPath,
+                    logoPath = media.logoPath,
                     meta = listOfNotNull(media.year?.toString(), media.durationMs?.let(::formatRuntime), "Movie"),
                     overview = media.overview,
                     addedAt = media.dateAdded,
@@ -144,6 +146,7 @@ private fun spotlightPicks(library: Library): List<SpotlightPick> =
                     play = group.nextUp,
                     posterPath = group.posterPath,
                     backdropPath = group.backdropPath,
+                    logoPath = group.logoPath,
                     meta = listOfNotNull(
                         group.year?.toString(),
                         if (seasons > 1) "$seasons seasons" else null,
@@ -418,8 +421,9 @@ private fun SpotlightPage(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0.35f to Color.Transparent,
-                    0.72f to background.copy(alpha = 0.82f),
+                    0.28f to Color.Transparent,
+                    0.62f to background.copy(alpha = 0.68f),
+                    0.82f to background.copy(alpha = 0.90f),
                     1f to background
                 )
             )
@@ -454,11 +458,22 @@ private fun SpotlightPage(
                     }
                 }
             }
-            Text(
-                pick.entry.title,
-                style = CompanionEmphasizedType.displayEmphasized,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+            val bgLum = 0.2126f * background.red + 0.7152f * background.green + 0.0722f * background.blue
+            me.xdan.aperture.mobile.ui.components.TitleLogo(
+                logoPathOrUrl = pick.logoPath,
+                title = pick.entry.title,
+                maxHeight = if (landscape) 78.dp else 72.dp,
+                maxWidth = 300.dp,
+                alignment = Alignment.BottomStart,
+                onDarkBackground = bgLum < 0.5f,
+                fallback = {
+                    Text(
+                        pick.entry.title,
+                        style = CompanionEmphasizedType.displayEmphasized,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             )
             if (pick.meta.isNotEmpty()) DotSeparatedRow(pick.meta)
             pick.overview?.takeIf(String::isNotBlank)?.let {

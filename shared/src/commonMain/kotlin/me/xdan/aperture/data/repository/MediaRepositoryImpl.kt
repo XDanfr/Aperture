@@ -30,8 +30,10 @@ import me.xdan.aperture.data.library.MediaLibrarySource
 import me.xdan.aperture.data.library.VideoFiles
 import me.xdan.aperture.platform.KeyValueStores
 import me.xdan.aperture.data.remote.dto.TmdbResult
+import me.xdan.aperture.data.remote.dto.selectBestTmdbLogo
 import retrofit2.HttpException
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 class MediaRepositoryImpl constructor(
@@ -52,6 +54,7 @@ class MediaRepositoryImpl constructor(
 
     private val scanMutex = Mutex()
     private val showMatchCache = ConcurrentHashMap<String, TmdbResult>()
+    private val logoCache = ConcurrentHashMap<Pair<String, Int>, String>()
     private val _preparationProgress = MutableStateFlow(LibraryPreparationProgress())
     override val preparationProgress: StateFlow<LibraryPreparationProgress> = _preparationProgress
     private val folderPreferences = stores.open(MEDIA_FOLDER_PREFERENCES)
@@ -251,6 +254,7 @@ class MediaRepositoryImpl constructor(
                     tmdbId = null,
                     posterPath = null,
                     backdropPath = null,
+                    logoPath = null,
                     overview = null,
                     metadataAttemptedAt = null
                 )
@@ -373,6 +377,7 @@ class MediaRepositoryImpl constructor(
 
             // warm backdrops while the library is being prepared so Home and Ambient can reuse the same cached asset.
             artworkPrefetcher.prefetchBackdrop(updated.backdropPath)
+            artworkPrefetcher.prefetchLogo(updated.logoPath)
 
             val posters = (_preparationProgress.value.posterPaths + listOfNotNull(updated.posterPath))
                 .distinct()
@@ -413,6 +418,14 @@ class MediaRepositoryImpl constructor(
             } ?: return@forEach
             mediaDao.updateMedia(record.copy(genres = match.genreNames ?: "", rating = match.rating))
         }
+        // backfill clearlogos for already-matched titles ("" marks titles with no TMDB logo)
+        mediaDao.getAllMediaOnce().filter { it.tmdbId != null && it.logoPath == null }.forEach { record ->
+            val tmdbId = record.tmdbId ?: return@forEach
+            val isMovie = record.type == "MOVIE"
+            val logo = fetchLogoPath(isMovie, tmdbId) ?: return@forEach
+            mediaDao.updateMedia(record.copy(logoPath = logo))
+            artworkPrefetcher.prefetchLogo(logo)
+        }
     }
 
     private fun updateCurrentItem(title: String, progress: Float) {
@@ -443,6 +456,7 @@ class MediaRepositoryImpl constructor(
     override suspend fun applyMetadataCandidate(mediaId: Long, candidate: TmdbResult) {
         val media = mediaDao.getRecordById(mediaId)?.toEntity() ?: return
         val showTitle = candidate.title ?: candidate.name ?: media.title
+        val logoPath = fetchLogoPath(media.type == "MOVIE", candidate.id)
         var updated = media.copy(
             tmdbId = candidate.id,
             genres = candidate.genreNames ?: media.genres,
@@ -450,6 +464,7 @@ class MediaRepositoryImpl constructor(
             title = showTitle,
             posterPath = candidate.posterPath,
             backdropPath = candidate.backdropPath,
+            logoPath = logoPath,
             overview = candidate.overview,
             year = (candidate.releaseDate ?: candidate.firstAirDate)
                 ?.take(4)?.toIntOrNull() ?: media.year,
@@ -470,6 +485,7 @@ class MediaRepositoryImpl constructor(
                                 rating = candidate.rating ?: sibling.rating,
                                 posterPath = candidate.posterPath,
                                 backdropPath = candidate.backdropPath,
+                                logoPath = logoPath,
                                 overview = candidate.overview,
                                 year = (candidate.firstAirDate ?: candidate.releaseDate)
                                     ?.take(4)?.toIntOrNull() ?: sibling.year,
@@ -481,6 +497,7 @@ class MediaRepositoryImpl constructor(
         }
         mediaDao.updateMedia(updated.toRecord())
         artworkPrefetcher.prefetchBackdrop(updated.backdropPath)
+        artworkPrefetcher.prefetchLogo(updated.logoPath)
     }
 
     private suspend fun syncMetadataInternal(
@@ -491,11 +508,14 @@ class MediaRepositoryImpl constructor(
 
         if (media.type == "EPISODE" && media.tmdbId != null) {
             onProgress(0.45f)
+            val resolvedLogo = media.logoPath ?: fetchLogoPath(isMovie = false, tmdbId = media.tmdbId)
             val updated = attachEpisodeMetadata(media).copy(
+                logoPath = resolvedLogo,
                 metadataAttemptedAt = System.currentTimeMillis()
             )
             mediaDao.updateMedia(updated.toRecord())
             artworkPrefetcher.prefetchBackdrop(updated.backdropPath)
+            artworkPrefetcher.prefetchLogo(updated.logoPath)
             onProgress(0.95f)
             return updated
         }
@@ -512,12 +532,14 @@ class MediaRepositoryImpl constructor(
         var updatedMedia = if (result == null) {
             media.copy(metadataAttemptedAt = System.currentTimeMillis())
         } else {
+            val logoPath = fetchLogoPath(isMovie = media.type == "MOVIE", tmdbId = result.id)
             media.copy(
                 tmdbId = result.id,
                 genres = result.genreNames ?: media.genres,
                 rating = result.rating ?: media.rating,
                 posterPath = result.posterPath,
                 backdropPath = result.backdropPath,
+                logoPath = logoPath ?: media.logoPath,
                 overview = result.overview,
                 title = result.title ?: result.name ?: media.title,
                 year = (result.releaseDate ?: result.firstAirDate)
@@ -530,6 +552,7 @@ class MediaRepositoryImpl constructor(
         }
         mediaDao.updateMedia(updatedMedia.toRecord())
         artworkPrefetcher.prefetchBackdrop(updatedMedia.backdropPath)
+        artworkPrefetcher.prefetchLogo(updatedMedia.logoPath)
         onProgress(0.95f)
         return updatedMedia
     }
@@ -571,6 +594,29 @@ class MediaRepositoryImpl constructor(
         tmdbApi.searchMovie(media.title, media.year, AppBuild.TMDB_API_KEY)
     } else {
         tmdbApi.searchTvShow(media.title, media.year, AppBuild.TMDB_API_KEY)
+    }
+
+    /**
+     * Fetches the best clearlogo path from TMDB for a movie or show. Returns `""` when TMDB
+     * responded cleanly with no logo (so backfill doesn't re-ask every scan), or `null` on error
+     */
+    private suspend fun fetchLogoPath(isMovie: Boolean, tmdbId: Int): String? {
+        if (AppBuild.TMDB_API_KEY.isBlank()) return null
+        val kind = if (isMovie) "movie" else "tv"
+        val cacheKey = kind to tmdbId
+        logoCache[cacheKey]?.let { return it }
+        val preferredLang = Locale.getDefault().language.takeIf { it.isNotBlank() }?.lowercase() ?: "en"
+        val languages = if (preferredLang == "en") "en,null" else "$preferredLang,en,null"
+        val response = runCatching {
+            if (isMovie) {
+                tmdbApi.getMovieImages(tmdbId, AppBuild.TMDB_API_KEY, languages)
+            } else {
+                tmdbApi.getTvImages(tmdbId, AppBuild.TMDB_API_KEY, languages)
+            }
+        }.getOrNull() ?: return null
+        val logo = selectBestTmdbLogo(response.logos, preferredLang).orEmpty()
+        logoCache[cacheKey] = logo
+        return logo
     }
 
     private suspend fun attachEpisodeMetadata(media: MediaEntity): MediaEntity {

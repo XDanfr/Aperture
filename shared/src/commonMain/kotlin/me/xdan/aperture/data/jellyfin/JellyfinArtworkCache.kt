@@ -41,7 +41,7 @@ class JellyfinArtworkCache(
         val total: Int = 0,
         val done: Int = 0,
         val currentTitle: String? = null,
-        /** posters seen so far, for the onboarding step to show :) */
+        /** posters seen so far, for the onboarding step to show */
         val recentPosters: List<String> = emptyList(),
         val finishedAt: Long? = null
     ) {
@@ -121,7 +121,7 @@ class JellyfinArtworkCache(
         val themeArtwork = item.backdrop ?: item.poster ?: return
         // A saved colour means this title's artwork was fetched before
         if (palettes.hasSeed(themeArtwork)) return
-        listOfNotNull(item.poster, item.backdrop, item.thumb).distinct().forEach { download(it) }
+        listOfNotNull(item.poster, item.backdrop, item.thumb, item.logo).distinct().forEach { download(it) }
         try {
             palettes.seed(themeArtwork)
         } catch (e: CancellationException) {

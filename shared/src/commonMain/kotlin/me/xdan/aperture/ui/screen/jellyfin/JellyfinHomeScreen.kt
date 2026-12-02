@@ -36,6 +36,8 @@ import me.xdan.aperture.data.jellyfin.JellyfinCatalog
 import me.xdan.aperture.domain.catalog.CatalogItem
 import me.xdan.aperture.ui.component.CatalogCard
 import androidx.compose.material3.LoadingIndicator
+import me.xdan.aperture.ui.component.HeroScrimOverlay
+import me.xdan.aperture.ui.component.TitleLogo
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 class JellyfinHomeViewModel(
@@ -271,26 +273,25 @@ private fun SpotlightCarousel(
                 } else {
                     me.xdan.aperture.ui.component.ArtworkFallback(title = item.title, isFocused = false, modifier = Modifier.fillMaxSize())
                 }
-                Box(
-                    Modifier.fillMaxSize().background(
-                        if (rounded) {
-                            Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.22f), androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.22f)))
-                        } else {
-                            Brush.verticalGradient(
-                                listOf(me.xdan.aperture.ui.theme.HeroGradientStart, me.xdan.aperture.ui.theme.HeroGradientEnd)
+                HeroScrimOverlay(rounded = rounded)
+                Column(Modifier.align(Alignment.BottomStart).padding(32.dp).fillMaxWidth(0.62f)) {
+                    TitleLogo(
+                        logoPathOrUrl = item.logo,
+                        title = item.title,
+                        maxHeight = 96.dp,
+                        maxWidth = 380.dp,
+                        alignment = Alignment.BottomStart,
+                        fallback = {
+                            Text(
+                                item.title,
+                                style = MaterialTheme.typography.displayMedium,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     )
-                )
-                Column(Modifier.align(Alignment.BottomStart).padding(32.dp).fillMaxWidth(0.6f)) {
-                    Text(
-                        item.title,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = androidx.compose.ui.graphics.Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(14.dp))
                     androidx.tv.material3.Button(
                         onClick = { onOpen(item, requester) },
                         modifier = Modifier

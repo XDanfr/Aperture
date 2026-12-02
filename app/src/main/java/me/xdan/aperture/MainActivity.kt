@@ -36,8 +36,10 @@ class MainActivity : ComponentActivity() {
     private fun handleWatchIntent(intent: Intent?) {
         val data = intent?.data ?: return
         if (data.scheme == "aperture" && data.host == "watch") {
-            data.getQueryParameter("mediaId")?.toLongOrNull()?.let { mediaId ->
-                appState.pendingWatchMediaId = mediaId
+            val key = data.getQueryParameter("key")?.let(me.xdan.aperture.domain.model.MediaKey::parse)
+                ?: data.getQueryParameter("mediaId")?.toLongOrNull()?.let(me.xdan.aperture.domain.model.MediaKey::Local)
+            if (key != null) {
+                appState.pendingWatchKey = key
             }
         }
     }

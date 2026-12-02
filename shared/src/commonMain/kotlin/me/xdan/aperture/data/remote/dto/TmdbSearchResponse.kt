@@ -49,3 +49,55 @@ data class TmdbEpisodeResult(
     @Json(name = "still_path") val stillPath: String?,
     @Json(name = "air_date") val airDate: String?
 )
+
+@JsonClass(generateAdapter = true)
+data class TmdbImagesResponse(
+    @Json(name = "logos") val logos: List<TmdbImage> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbImage(
+    @Json(name = "file_path") val filePath: String,
+    @Json(name = "iso_639_1") val iso6391: String? = null,
+    @Json(name = "aspect_ratio") val aspectRatio: Double = 0.0,
+    @Json(name = "width") val width: Int = 0,
+    @Json(name = "height") val height: Int = 0,
+    @Json(name = "vote_average") val voteAverage: Double = 0.0,
+    @Json(name = "vote_count") val voteCount: Int = 0
+)
+
+/**
+ * Picks the clearest title logo from TMDB's images response, preferring [preferredLanguage],
+ * then English, then language-neutral art. Vector `.svg` paths are rewritten to `.png` so Coil
+ * can decode them without an SVG plugin
+ */
+fun selectBestTmdbLogo(
+    logos: List<TmdbImage>,
+    preferredLanguage: String? = "en"
+): String? {
+    val cleanPref = preferredLanguage?.takeIf { it.isNotBlank() }?.lowercase()
+    val best = logos
+        .filter { it.filePath.isNotBlank() }
+        .minWithOrNull(
+            compareBy<TmdbImage> { img ->
+                val lang = img.iso6391?.takeIf { it.isNotBlank() }?.lowercase()
+                when {
+                    cleanPref != null && lang == cleanPref -> 0
+                    lang == "en" -> 1
+                    lang == null -> 2
+                    else -> 3
+                }
+            }
+                .thenBy { if (it.filePath.endsWith(".svg", ignoreCase = true)) 1 else 0 }
+                .thenBy { if (it.aspectRatio >= 1.2) 0 else 1 }
+                .thenByDescending { it.voteAverage }
+                .thenByDescending { it.voteCount }
+                .thenByDescending { it.width }
+        ) ?: return null
+    val path = if (best.filePath.startsWith("/")) best.filePath else "/${best.filePath}"
+    return if (path.endsWith(".svg", ignoreCase = true)) {
+        path.dropLast(4) + ".png"
+    } else {
+        path
+    }
+}

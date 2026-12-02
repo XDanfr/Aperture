@@ -48,6 +48,7 @@ class HomeViewModel constructor(
                 if (it is HomeState.Success) {
                     it.featured.forEach { media ->
                         artworkPrefetcher.prefetchBackdrop(media.backdropPath, keepInMemory = true)
+                        artworkPrefetcher.prefetchLogo(media.logoPath, keepInMemory = true)
                     }
                 }
             }

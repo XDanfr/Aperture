@@ -44,6 +44,7 @@ import me.xdan.aperture.domain.catalog.CatalogItem
 import me.xdan.aperture.data.jellyfin.isDiscover
 import me.xdan.aperture.ui.component.ArtworkFallback
 import me.xdan.aperture.ui.component.MediaInfoDialog
+import me.xdan.aperture.ui.component.TitleLogo
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.platform.edgeToEdgeDialogProperties
 import me.xdan.aperture.ui.platform.onBackgroundClick
@@ -110,7 +111,13 @@ fun JellyfinDetailsDialog(
                     Column(Modifier.fillMaxSize().padding(32.dp)) {
                         val isShow = shown.kind == CatalogItem.Kind.SHOW
                         val artwork = if (shown.kind == CatalogItem.Kind.EPISODE) shown.thumb ?: shown.backdrop else shown.backdrop
-                        val artworkHeight = if (isShow) 120.dp else 160.dp
+                        val showBannerLogo = shown.kind != CatalogItem.Kind.EPISODE && artwork != null && !shown.logo.isNullOrBlank()
+                        val artworkHeight = when {
+                            showBannerLogo && isShow -> 160.dp
+                            showBannerLogo -> 196.dp
+                            isShow -> 120.dp
+                            else -> 160.dp
+                        }
                         if (artwork == null) {
                             ArtworkFallback(
                                 title = shown.title,
@@ -118,21 +125,62 @@ fun JellyfinDetailsDialog(
                                 modifier = Modifier.fillMaxWidth().height(artworkHeight).clip(RoundedCornerShape(12.dp))
                             )
                         } else {
-                            AsyncImage(
-                                model = artwork,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                            Box(
                                 modifier = Modifier.fillMaxWidth().height(artworkHeight).clip(RoundedCornerShape(12.dp))
-                            )
+                            ) {
+                                AsyncImage(
+                                    model = artwork,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                if (showBannerLogo) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    colorStops = arrayOf(
+                                                        0.0f to Color.Transparent,
+                                                        0.38f to Color.Black.copy(alpha = 0.25f),
+                                                        1.0f to Color.Black.copy(alpha = 0.84f)
+                                                    )
+                                                )
+                                            )
+                                    )
+                                    TitleLogo(
+                                        logoPathOrUrl = shown.logo,
+                                        title = shown.title,
+                                        maxHeight = 68.dp,
+                                        maxWidth = 320.dp,
+                                        alignment = Alignment.BottomStart,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(16.dp),
+                                        fallback = {
+                                            Text(
+                                                shown.title,
+                                                style = MaterialTheme.typography.headlineLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text(
-                            shown.episodeTitle ?: shown.title,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (!showBannerLogo) {
+                            Text(
+                                shown.episodeTitle ?: shown.title,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(subheading(shown), style = MaterialTheme.typography.bodyLarge, color = Color.Gray, maxLines = 1)
                         if (shown.genres.isNotEmpty()) {
                             Text(shown.genres.take(4).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = Color.Gray, maxLines = 1)

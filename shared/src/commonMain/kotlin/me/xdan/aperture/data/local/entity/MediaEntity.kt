@@ -19,6 +19,7 @@ data class MediaRecord(
     val tmdbId: Int? = null,
     val posterPath: String? = null,
     val backdropPath: String? = null,
+    val logoPath: String? = null,
     val overview: String? = null,
     val metadataAttemptedAt: Long? = null,
     val type: String, // "MOVIE", "TV_SHOW", "EPISODE"
@@ -39,7 +40,7 @@ data class MediaRecord(
     val missingSince: Long? = null,
     val dateAdded: Long = System.currentTimeMillis()
 ) {
-    /** as a profile with nothing saved for it would see it */
+    /** as a profile with nothing saved for it would see it :p */
     fun toEntity() = MediaEntity(
         id = id,
         filePath = filePath,
@@ -50,6 +51,7 @@ data class MediaRecord(
         tmdbId = tmdbId,
         posterPath = posterPath,
         backdropPath = backdropPath,
+        logoPath = logoPath,
         overview = overview,
         metadataAttemptedAt = metadataAttemptedAt,
         type = type,
@@ -82,6 +84,7 @@ data class MediaEntity(
     val tmdbId: Int? = null,
     val posterPath: String? = null,
     val backdropPath: String? = null,
+    val logoPath: String? = null,
     val overview: String? = null,
     val metadataAttemptedAt: Long? = null,
     val type: String, // "MOVIE", "TV_SHOW", "EPISODE"
@@ -112,6 +115,7 @@ data class MediaEntity(
         tmdbId = tmdbId,
         posterPath = posterPath,
         backdropPath = backdropPath,
+        logoPath = logoPath,
         overview = overview,
         metadataAttemptedAt = metadataAttemptedAt,
         type = type,

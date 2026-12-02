@@ -540,7 +540,21 @@ private fun BufferingOverlay(media: MediaEntity?) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
         Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             LoadingIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
-            Text(text = media?.title ?: "Preparing playback…", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            if (media != null && !media.logoPath.isNullOrBlank()) {
+                me.xdan.aperture.ui.component.TitleLogo(
+                    logoPathOrUrl = media.logoPath,
+                    title = media.title,
+                    maxHeight = 76.dp,
+                    maxWidth = 340.dp,
+                    alignment = Alignment.Center,
+                    backdropGlow = false,
+                    fallback = {
+                        Text(text = media.title, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    }
+                )
+            } else {
+                Text(text = media?.title ?: "Preparing playback…", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            }
             Text(text = "Buffering…", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.8f))
         }
     }

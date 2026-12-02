@@ -110,7 +110,8 @@ fun DetailsSheet(
 }
 
 @Composable
-private fun Backdrop(path: String?, poster: String?, title: String) {
+private fun Backdrop(path: String?, poster: String?, title: String, logoPath: String? = null) {
+    val showLogo = !logoPath.isNullOrBlank()
     Box(
         Modifier
             .padding(horizontal = 16.dp)
@@ -122,9 +123,37 @@ private fun Backdrop(path: String?, poster: String?, title: String) {
         Artwork(path ?: poster, size = "w780", contentDescription = title, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Box(
             Modifier.matchParentSize().background(
-                Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
+                if (showLogo) {
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.40f to Color.Black.copy(alpha = 0.28f),
+                        1.0f to Color.Black.copy(alpha = 0.84f)
+                    )
+                } else {
+                    Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
+                }
             )
         )
+        if (showLogo) {
+            me.xdan.aperture.mobile.ui.components.TitleLogo(
+                logoPathOrUrl = logoPath,
+                title = title,
+                maxHeight = 64.dp,
+                maxWidth = 260.dp,
+                alignment = Alignment.BottomStart,
+                modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                fallback = {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            )
+        }
     }
 }
 
@@ -273,9 +302,11 @@ private fun MovieDetails(
         Modifier.navigationBarsPadding().padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Backdrop(media.backdropPath, media.posterPath, media.title)
+        Backdrop(media.backdropPath, media.posterPath, media.title, media.logoPath)
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(media.title, style = CompanionEmphasizedType.headlineEmphasized)
+            if (media.logoPath.isNullOrBlank()) {
+                Text(media.title, style = CompanionEmphasizedType.headlineEmphasized)
+            }
             DotSeparatedRow(listOfNotNull(media.year?.toString(), media.durationMs?.let(::formatRuntime), sourceLabel(media.source)))
         }
         if (media.isInProgress) {
@@ -306,9 +337,11 @@ private fun ShowDetails(
     LazyColumn(Modifier.navigationBarsPadding()) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Backdrop(show.backdropPath, show.posterPath, show.title)
+                Backdrop(show.backdropPath, show.posterPath, show.title, show.logoPath)
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(show.title, style = CompanionEmphasizedType.headlineEmphasized)
+                    if (show.logoPath.isNullOrBlank()) {
+                        Text(show.title, style = CompanionEmphasizedType.headlineEmphasized)
+                    }
                     DotSeparatedRow(
                         listOfNotNull(
                             show.year?.toString(),

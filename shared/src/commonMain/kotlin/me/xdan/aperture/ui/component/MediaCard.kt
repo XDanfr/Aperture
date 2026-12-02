@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.key.Key
@@ -164,7 +165,15 @@ fun ArtworkCard(
     val screenWidthDp = rememberScreenWidthDp()
     val density = LocalDensity.current
     val screenWidthPx = with(density) { screenWidthDp.dp.toPx() }
-    val opensToRight = remember { booleanArrayOf(true) }
+    val cardCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val platformContext = LocalPlatformContext.current
+    val imageRequest = remember(artwork, platformContext) {
+        if (artwork.isNullOrBlank()) null
+        else ImageRequest.Builder(platformContext)
+            .data(artwork)
+            .crossfade(false)
+            .build()
+    }
     var snowShed by remember { mutableIntStateOf(0) }
 
     val effectiveFocusScale = if (usesMouse) focusScale.coerceAtMost(1.03f) else focusScale
@@ -172,11 +181,10 @@ fun ArtworkCard(
         modifier = modifier
             .aspectRatio(aspectRatio)
             .onGloballyPositioned { coordinates ->
-                opensToRight[0] = coordinates.boundsInWindow().center.x < screenWidthPx / 2f
+                cardCoords[0] = if (coordinates.isAttached) coordinates else null
             }
             .zIndex(if (isFocused) 1f else 0f)
             .focusGlow(isFocused)
-            .graphicsLayer { clip = false }
     ) {
         Surface(
             onClick = {
@@ -215,7 +223,10 @@ fun ArtworkCard(
                                 holdJob = scope.launch {
                                     delay(550)
                                     longClickTriggered = true
-                                    onLongClick(cardFocusRequester, opensToRight[0])
+                                    val opensToRight = cardCoords[0]?.takeIf { it.isAttached }?.let {
+                                        it.boundsInWindow().center.x < screenWidthPx / 2f
+                                    } ?: true
+                                    onLongClick(cardFocusRequester, opensToRight)
                                 }
                             }
                             longClickTriggered
@@ -241,8 +252,7 @@ fun ArtworkCard(
                 .onFocusChanged {
                     isFocused = it.isFocused
                     if (it.isFocused) onFocused(cardFocusRequester)
-                }
-                .graphicsLayer { clip = false },
+                },
             shape = ClickableSurfaceDefaults.shape(ApertureTheme.shapes.poster),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = ApertureTheme.colorScheme.mediaCardBackground,
@@ -266,17 +276,14 @@ fun ArtworkCard(
                         catchChance = 0.42f,
                     )
             ) {
-                if (artwork.isNullOrBlank()) {
+                if (imageRequest == null) {
                     ArtworkFallback(
                         title = fallbackTitle,
                         isFocused = isFocused
                     )
                 } else {
                     AsyncImage(
-                        model = ImageRequest.Builder(LocalPlatformContext.current)
-                            .data(artwork)
-                            .crossfade(false)
-                            .build(),
+                        model = imageRequest,
                         contentDescription = fallbackTitle,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop

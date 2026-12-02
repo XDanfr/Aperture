@@ -1,7 +1,5 @@
 package me.xdan.aperture.ui.navigation
 
-import me.xdan.aperture.ui.theme.seasonalSnowCap
-
 import me.xdan.aperture.domain.model.MediaKey
 
 import androidx.tv.material3.pointerFocusRegion
@@ -491,8 +489,7 @@ fun NavGraph(
                                     Box(
                                         modifier = Modifier
                                             .width(NavigationDrawerItemDefaults.CollapsedDrawerItemWidth)
-                                            .height(40.dp)
-                                            .seasonalSnowCap(cornerInset = 8.dp, maxHeight = 5.4.dp, seedBias = 99, catchChance = 0.78f),
+                                            .height(40.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         ApertureBrandMark(

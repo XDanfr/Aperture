@@ -66,6 +66,7 @@ import me.xdan.aperture.data.local.entity.MediaEntity
 import me.xdan.aperture.data.remote.api.TmdbApi
 import me.xdan.aperture.data.remote.dto.TmdbResult
 import me.xdan.aperture.ui.component.ArtworkFallback
+import me.xdan.aperture.ui.component.TitleLogo
 import me.xdan.aperture.ui.theme.GlassBackground
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -223,7 +224,13 @@ fun MediaDetailsModal(
                             } else {
                                 m.year?.toString().orEmpty()
                             }
-                            val artworkHeight = if (showEpisodeSelector) 120.dp else 160.dp
+                            val showBannerLogo = !episodeOnly && !artworkPath.isNullOrBlank() && !m.logoPath.isNullOrBlank()
+                            val artworkHeight = when {
+                                showBannerLogo && showEpisodeSelector -> 160.dp
+                                showBannerLogo -> 196.dp
+                                showEpisodeSelector -> 120.dp
+                                else -> 160.dp
+                            }
                             // desktop: an on-screen close button, where a TV remote would press Back
                             if (usesMouse) {
                                 DetailsCloseButton(
@@ -255,26 +262,67 @@ fun MediaDetailsModal(
                                                 .clip(RoundedCornerShape(12.dp))
                                         )
                                     } else {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(LocalPlatformContext.current)
-                                                .data(TmdbApi.IMAGE_BASE_URL + "w780" + artworkPath)
-                                                .crossfade(false)
-                                                .build(),
-                                            contentDescription = null,
+                                        Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(artworkHeight)
-                                                .clip(RoundedCornerShape(12.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
+                                                .clip(RoundedCornerShape(12.dp))
+                                        ) {
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(LocalPlatformContext.current)
+                                                    .data(TmdbApi.IMAGE_BASE_URL + "w780" + artworkPath)
+                                                    .crossfade(false)
+                                                    .build(),
+                                                contentDescription = null,
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                            if (showBannerLogo) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(
+                                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                                colorStops = arrayOf(
+                                                                    0.0f to Color.Transparent,
+                                                                    0.38f to Color.Black.copy(alpha = 0.25f),
+                                                                    1.0f to Color.Black.copy(alpha = 0.84f)
+                                                                )
+                                                            )
+                                                        )
+                                                )
+                                                TitleLogo(
+                                                    logoPathOrUrl = m.logoPath,
+                                                    title = heading,
+                                                    maxHeight = 68.dp,
+                                                    maxWidth = 320.dp,
+                                                    alignment = Alignment.BottomStart,
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomStart)
+                                                        .padding(16.dp),
+                                                    fallback = {
+                                                        Text(
+                                                            text = heading,
+                                                            style = MaterialTheme.typography.headlineLarge,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.White,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
 
                                     Spacer(modifier = Modifier.height(14.dp))
-                                    Text(
-                                        text = heading,
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    if (!showBannerLogo) {
+                                        Text(
+                                            text = heading,
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                     Text(
                                         text = subheading,
                                         style = MaterialTheme.typography.bodyLarge,

@@ -11,3 +11,6 @@ internal expect fun Image.sampledArtworkAccent(): Int?
 
 /** ask for a software bitmap whose pixels can be read back (Android hardware bitmaps can't) */
 internal expect fun ImageRequest.Builder.readablePixels(): ImageRequest.Builder
+
+/** true when a decoded logo's opaque pixels are overwhelmingly dark */
+internal expect fun Image.isVeryDarkLogo(): Boolean

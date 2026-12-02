@@ -24,7 +24,7 @@ internal object RemoteItemMapping {
         ItemFields.HEIGHT,
     )
 
-    val imageTypes = listOf(ImageType.PRIMARY, ImageType.BACKDROP, ImageType.THUMB)
+    val imageTypes = listOf(ImageType.PRIMARY, ImageType.BACKDROP, ImageType.THUMB, ImageType.LOGO)
 
     fun typeOf(kind: BaseItemKind): String? = when (kind) {
         BaseItemKind.MOVIE -> TYPE_MOVIE
@@ -39,6 +39,7 @@ internal object RemoteItemMapping {
         val providers = item.providerIds.orEmpty()
         val userData = item.userData
         val ownBackdrop = item.backdropImageTags?.firstOrNull()
+        val ownLogo = item.imageTags?.get(ImageType.LOGO)
         return RemoteItemEntity(
             accountId = accountId,
             itemId = JellyfinIds.of(item.id),
@@ -65,6 +66,8 @@ internal object RemoteItemMapping {
             primaryImageTag = item.imageTags?.get(ImageType.PRIMARY),
             backdropImageTag = ownBackdrop ?: item.parentBackdropImageTags?.firstOrNull(),
             backdropItemId = if (ownBackdrop != null) null else item.parentBackdropItemId?.let(JellyfinIds::of),
+            logoImageTag = ownLogo ?: item.parentLogoImageTag,
+            logoItemId = if (ownLogo != null) null else item.parentLogoItemId?.let(JellyfinIds::of),
             thumbImageTag = item.imageTags?.get(ImageType.THUMB) ?: item.parentThumbImageTag,
             seriesPrimaryImageTag = item.seriesPrimaryImageTag,
             width = item.width,

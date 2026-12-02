@@ -30,5 +30,11 @@ object DesktopMigrations {
         }
     }
 
-    val ALL_MIGRATIONS = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+    val MIGRATION_12_13 = object : Migration(LogoMigration.FROM, LogoMigration.TO) {
+        override fun migrate(connection: SQLiteConnection) {
+            LogoMigration.statements.forEach(connection::execSQL)
+        }
+    }
+
+    val ALL_MIGRATIONS = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
 }

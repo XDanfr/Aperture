@@ -44,7 +44,9 @@ import kotlinx.coroutines.delay
 import me.xdan.aperture.data.local.entity.MediaEntity
 import me.xdan.aperture.ui.component.MediaCard
 import me.xdan.aperture.ui.component.ArtworkFallback
-import me.xdan.aperture.ui.component.rememberFocusGlow
+import me.xdan.aperture.ui.component.HeroScrimOverlay
+import me.xdan.aperture.ui.component.TitleLogo
+import me.xdan.aperture.ui.component.focusGlow
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.HeroGradientEnd
 import me.xdan.aperture.ui.theme.HeroGradientStart
@@ -297,7 +299,6 @@ private fun FeaturedCarousel(
     }
     var focusActiveSpotlight by remember { mutableStateOf(false) }
     val spotlightShape = RoundedCornerShape(if (roundedSpotlight) 32.dp else 0.dp)
-    val spotlightGlow = rememberFocusGlow(focusActiveSpotlight)
     val screenMetrics = org.koin.compose.koinInject<me.xdan.aperture.util.ScreenMetrics>()
     val backdropSpec = remember(screenMetrics) {
         backdropImageSpec(screenMetrics, BackdropImageUsage.HOME)
@@ -337,7 +338,8 @@ private fun FeaturedCarousel(
         modifier = Modifier
             .fillMaxWidth()
             .height(400.dp)
-            .padding(16.dp),
+            .padding(16.dp)
+            .focusGlow(focusActiveSpotlight, shape = spotlightShape),
         shape = spotlightShape,
         colors = SurfaceDefaults.colors(containerColor = Color.Transparent),
         border = if (roundedSpotlight) {
@@ -355,7 +357,7 @@ private fun FeaturedCarousel(
         } else {
             Border.None
         },
-        glow = spotlightGlow
+        glow = Glow.None
     ) {
         Carousel(
             itemCount = featured.size,
@@ -384,48 +386,45 @@ private fun FeaturedCarousel(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalPlatformContext.current)
+                    val platformContext = LocalPlatformContext.current
+                    val backdropRequest = remember(media.backdropPath, backdropSpec, platformContext) {
+                        ImageRequest.Builder(platformContext)
                             .data(backdropImageUrl(media.backdropPath!!, backdropSpec))
                             .size(backdropSpec.widthPx, backdropSpec.heightPx)
                             .crossfade(false)
-                            .build(),
+                            .build()
+                    }
+                    AsyncImage(
+                        model = backdropRequest,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            if (roundedSpotlight) {
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.22f),
-                                        Color.Black.copy(alpha = 0.22f)
-                                    )
-                                )
-                            } else {
-                                Brush.verticalGradient(
-                                    colors = listOf(HeroGradientStart, HeroGradientEnd),
-                                    startY = 0f,
-                                    endY = Float.POSITIVE_INFINITY
-                                )
-                            }
-                        )
-                )
+                HeroScrimOverlay(rounded = roundedSpotlight)
                 Column(
                     modifier = Modifier
                         .padding(32.dp)
+                        .fillMaxWidth(0.62f)
                         .align(Alignment.BottomStart)
                 ) {
-                    Text(
-                        text = media.title,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = Color.White
+                    TitleLogo(
+                        logoPathOrUrl = media.logoPath,
+                        title = media.title,
+                        maxHeight = 96.dp,
+                        maxWidth = 380.dp,
+                        alignment = Alignment.BottomStart,
+                        fallback = {
+                            Text(
+                                text = media.title,
+                                style = MaterialTheme.typography.displayMedium,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = {
                             onMediaClick(

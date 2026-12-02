@@ -55,7 +55,7 @@ data class PairingSession(
     val pairedDeviceName: String? = null
 )
 
-/** commands for the active PlayerViewModel */
+/** commands for the active PlayerViewModel :/ */
 sealed interface CompanionPlayerCommand {
     data object Toggle : CompanionPlayerCommand
     data class SeekTo(val positionMs: Long) : CompanionPlayerCommand
@@ -285,6 +285,7 @@ class CompanionHub(
             subtitle = subtitle,
             posterPath = media.posterPath,
             backdropPath = (if (isEpisode) media.stillPath else null) ?: media.backdropPath,
+            logoPath = media.logoPath?.takeIf { it.isNotBlank() },
             isPlaying = player.isPlaying.value,
             isBuffering = player.playbackState.value == me.xdan.aperture.ui.screen.player.PlaybackStates.BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0),
@@ -482,6 +483,7 @@ class CompanionHub(
                     overview = if (episode) entity.seriesId?.let(showOverviews::get) else entity.overview,
                     posterPath = images.titlePoster(entity) ?: catalog.poster,
                     backdropPath = catalog.backdrop,
+                    logoPath = catalog.logo,
                     stillPath = if (episode) catalog.thumb else null,
                     seasonNumber = entity.seasonNumber,
                     episodeNumber = entity.episodeNumber,
@@ -559,6 +561,7 @@ class CompanionHub(
                 overview = entity.overview,
                 posterPath = entity.posterPath,
                 backdropPath = entity.backdropPath,
+                logoPath = entity.logoPath?.takeIf { it.isNotBlank() },
                 stillPath = entity.stillPath,
                 seasonNumber = entity.seasonNumber,
                 episodeNumber = entity.episodeNumber,
