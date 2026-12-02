@@ -17,56 +17,40 @@
 package androidx.tv.material3
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.pointer.PointerEvent
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 
-/**
- * Where the mouse last was, in window coordinates. Content that scrolls under a still pointer
- * produces synthetic move and exit events; comparing window positions ignores those, so focus only
- * follows the mouse when the mouse itself moves (otherwise a row could chase its own scrolling).
- */
-private object PointerTracker {
-    var lastWindowPosition: Offset = Offset.Unspecified
-
-    /** Bumped whenever the mouse focuses an item, so a pending park can tell it's out of date. */
-    var focusGeneration = 0L
+private class PointerHoverState {
+    var hoverInteraction: HoverInteraction.Enter? = null
 }
 
 /**
- * How long the mouse may be off an item before its focus is parked. Crossing the gap between two
- * neighbouring items is quicker than this, so focus doesn't flicker off and back on.
+ * Desktop pointer interaction for TV Material surfaces.
+ *
+ * Hover emits [HoverInteraction] so surfaces, buttons, and cards show visual hover feedback
+ * **without** calling [FocusRequester.requestFocus] — which would trigger Compose's
+ * BringIntoView / TV pivot scrolling and jump the viewport under a resting or moving mouse.
+ * Explicit clicks move focus normally so keyboard navigation stays in sync and text fields
+ * relinquish focus when a button is clicked.
  */
-private const val PARK_DELAY_MS = 120L
-
-private class PointerFocusState {
-    var coordinates: LayoutCoordinates? = null
-    var isFocused = false
-    /** True while this item's focus came from the mouse, so the mouse leaving should park it. */
-    var focusedByPointer = false
-    var parkJob: Job? = null
-}
-
 @OptIn(ExperimentalComposeUiApi::class)
 internal actual fun Modifier.pointerInteraction(
     enabled: Boolean,
@@ -78,56 +62,43 @@ internal actual fun Modifier.pointerInteraction(
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val currentEnabled by rememberUpdatedState(enabled)
-    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val state = remember { PointerFocusState() }
+    val state = remember { PointerHoverState() }
 
-    fun focusFromPointer() {
-        PointerTracker.focusGeneration++
-        state.parkJob?.cancel()
-        state.focusedByPointer = true
+    fun emitHoverEnter() {
+        if (state.hoverInteraction != null) return
+        val enter = HoverInteraction.Enter()
+        state.hoverInteraction = enter
+        scope.launch { interactionSource.emit(enter) }
+    }
+
+    fun emitHoverExit() {
+        val enter = state.hoverInteraction ?: return
+        state.hoverInteraction = null
+        scope.launch { interactionSource.emit(HoverInteraction.Exit(enter)) }
+    }
+
+    DisposableEffect(interactionSource) {
+        onDispose {
+            state.hoverInteraction?.let { enter ->
+                state.hoverInteraction = null
+                interactionSource.tryEmit(HoverInteraction.Exit(enter))
+            }
+        }
+    }
+
+    fun focusFromClick() {
         PointerFocus.onFocusTaken()
         runCatching { focusRequester.requestFocus() }
     }
 
-    /** The pointer's window position if the mouse itself moved, or null for a synthetic event. */
-    fun movedTo(event: PointerEvent): Offset? {
-        val local = event.changes.firstOrNull()?.position ?: return null
-        val window = state.coordinates?.takeIf { it.isAttached }?.localToWindow(local) ?: return null
-        if (window == PointerTracker.lastWindowPosition) return null
-        PointerTracker.lastWindowPosition = window
-        return window
-    }
-
     this.focusRequester(focusRequester)
-        .onFocusChanged { focus ->
-            state.isFocused = focus.isFocused
-            if (!focus.isFocused) {
-                state.focusedByPointer = false
-                state.parkJob?.cancel()
-            }
+        .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+        .onPointerEvent(PointerEventType.Enter) {
+            emitHoverEnter()
         }
-        .onGloballyPositioned { state.coordinates = it }
-        .onPointerEvent(PointerEventType.Move) { event ->
-            // A focused text field keeps focus under a hovering mouse; only a click moves it.
-            if (movedTo(event) != null && !PointerFocus.isTextInputFocused) focusFromPointer()
-        }
-        .onPointerEvent(PointerEventType.Enter) { event ->
-            // The mouse arriving counts too (unless content scrolled under a still pointer).
-            if (movedTo(event) != null && !PointerFocus.isTextInputFocused) focusFromPointer()
-        }
-        .onPointerEvent(PointerEventType.Exit) { event ->
-            if (movedTo(event) == null || !state.focusedByPointer || !state.isFocused) return@onPointerEvent
-            val generation = PointerTracker.focusGeneration
-            state.parkJob?.cancel()
-            state.parkJob = scope.launch {
-                delay(PARK_DELAY_MS)
-                if (generation != PointerTracker.focusGeneration || !state.isFocused) return@launch
-                if (PointerFocus.regionsUnderPointer > 0) return@launch
-                // Park before clearing, so screens that pull focus back see why it went.
-                PointerFocus.park(focusRequester)
-                focusManager.clearFocus()
-            }
+        .onPointerEvent(PointerEventType.Exit) {
+            emitHoverExit()
         }
         .pointerInput(interactionSource) {
             detectTapGestures(
@@ -141,11 +112,11 @@ internal actual fun Modifier.pointerInteraction(
                     )
                 },
                 onTap = {
-                    focusFromPointer()
+                    focusFromClick()
                     if (currentEnabled) currentOnClick?.invoke()
                 },
                 onLongPress = {
-                    focusFromPointer()
+                    focusFromClick()
                     if (currentEnabled) currentOnLongClick?.invoke()
                 },
             )
@@ -166,7 +137,7 @@ internal actual fun Modifier.absorbPointerClicks(): Modifier = pointerInput(Unit
 @OptIn(ExperimentalComposeUiApi::class)
 actual fun Modifier.pointerFocusRegion(): Modifier = composed {
     val inside = remember { booleanArrayOf(false) }
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    DisposableEffect(Unit) {
         onDispose { if (inside[0]) PointerFocus.regionsUnderPointer-- }
     }
     this.onPointerEvent(PointerEventType.Enter) {
@@ -178,7 +149,7 @@ actual fun Modifier.pointerFocusRegion(): Modifier = composed {
 
 actual fun Modifier.textInputFocusTracking(): Modifier = composed {
     val focused = remember { booleanArrayOf(false) }
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    DisposableEffect(Unit) {
         onDispose { if (focused[0]) PointerFocus.onTextInputFocusChanged(false) }
     }
     this.onFocusChanged {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +62,8 @@ object WideButtonDefaults {
     /** Default background for a [WideButton] */
     @Composable
     fun Background(enabled: Boolean, interactionSource: MutableInteractionSource) {
-        val isFocused = interactionSource.collectIsFocusedAsState().value
+        val isFocused = interactionSource.collectIsFocusedAsState().value ||
+            interactionSource.collectIsHoveredAsState().value
         val isPressed = interactionSource.collectIsPressedAsState().value
 
         val backgroundColor =

@@ -143,7 +143,7 @@ class DesktopMouseTest {
     }
 
     @Test
-    fun hoverFocusParksWhenTheMouseLeavesAndRegionsHoldIt() {
+    fun hoverDoesNotMoveFocusOrJumpScrollContainer() {
         rule.setContent {
             Row(Modifier.fillMaxSize().testTag("root"), horizontalArrangement = Arrangement.spacedBy(80.dp)) {
                 Button(onClick = {}, modifier = Modifier.padding(40.dp).testTag("loose")) { Text("Loose") }
@@ -153,25 +153,21 @@ class DesktopMouseTest {
                 }
             }
         }
+        // hovering shows visual hover state via HoverInteraction without moving Compose focus
         rule.onNodeWithTag("loose").performMouseInput { moveTo(center) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("loose").assertIsNotFocused()
+
+        // clicking explicitly moves focus
+        rule.onNodeWithTag("loose").performMouseInput { click(center) }
         rule.waitForIdle()
         rule.onNodeWithTag("loose").assertIsFocused()
 
-        rule.onNodeWithTag("root").performMouseInput { moveTo(Offset(2f, 2f)) }
-        rule.mainClock.advanceTimeBy(500)
-        rule.waitForIdle()
-        rule.onNodeWithTag("loose").assertIsNotFocused()
-        assertTrue(PointerFocus.isParked, "leaving an item parks focus")
-
+        // hovering another button does not steal focus away from the clicked button
         rule.onNodeWithTag("menuItem").performMouseInput { moveTo(center) }
         rule.waitForIdle()
-        rule.onNodeWithTag("menuItem").assertIsFocused()
-        assertFalse(PointerFocus.isParked)
-        // into the gap between items, still inside the menu region
-        rule.onNodeWithTag("menuItem").performMouseInput { moveTo(Offset(center.x, height + 20f)) }
-        rule.mainClock.advanceTimeBy(500)
-        rule.waitForIdle()
-        rule.onNodeWithTag("menuItem").assertIsFocused()
+        rule.onNodeWithTag("loose").assertIsFocused()
+        rule.onNodeWithTag("menuItem").assertIsNotFocused()
     }
 
     @Test

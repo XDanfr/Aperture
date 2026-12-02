@@ -20,6 +20,7 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -54,8 +55,8 @@ private fun defaultScaleAnimationSpec(interaction: Interaction): TweenSpec<Float
     tween(
         durationMillis =
             when (interaction) {
-                is FocusInteraction.Focus -> SurfaceScaleTokens.focusDuration
-                is FocusInteraction.Unfocus -> SurfaceScaleTokens.unFocusDuration
+                is FocusInteraction.Focus, is HoverInteraction.Enter -> SurfaceScaleTokens.focusDuration
+                is FocusInteraction.Unfocus, is HoverInteraction.Exit -> SurfaceScaleTokens.unFocusDuration
                 is PressInteraction.Press -> SurfaceScaleTokens.pressedDuration
                 is PressInteraction.Release -> SurfaceScaleTokens.releaseDuration
                 is PressInteraction.Cancel -> SurfaceScaleTokens.releaseDuration
