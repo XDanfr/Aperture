@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.*
 import me.xdan.aperture.ui.component.MediaCard
+import me.xdan.aperture.ui.component.expressive.ExpressiveEmptyState
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.data.local.entity.MediaEntity
 
@@ -166,6 +167,20 @@ fun SearchScreen(
         
         val gridState = rememberLazyGridState()
         Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (results.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                ExpressiveEmptyState(
+                    icon = Icons.Rounded.Search,
+                    title = if (query.isBlank()) "Search your library" else "No results for \"$query\"",
+                    subtitle = if (query.isBlank()) {
+                        "Find local movies, TV shows, or Jellyfin titles instantly."
+                    } else {
+                        "Check the spelling or try a shorter title."
+                    },
+                    seed = if (query.isBlank()) "search-idle" else "search-empty",
+                )
+            }
+        } else {
         LazyVerticalGrid(
             state = gridState,
             columns = if (usesMouse) GridCells.Adaptive(desktopAdaptiveGridMinSizeDp().dp) else GridCells.Fixed(5),
@@ -210,6 +225,7 @@ fun SearchScreen(
             state = gridState,
             modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 8.dp),
         )
+        }
         }
     }
 }

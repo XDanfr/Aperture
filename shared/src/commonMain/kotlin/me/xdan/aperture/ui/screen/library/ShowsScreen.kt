@@ -1,8 +1,19 @@
 package me.xdan.aperture.ui.screen.library
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.ui.text.font.FontWeight
+import me.xdan.aperture.ui.component.expressive.DesktopAwareShelfRow
+import me.xdan.aperture.ui.component.expressive.ExpressiveEmptyState
+import me.xdan.aperture.ui.component.expressive.ExpressiveShapeMedallion
+import me.xdan.aperture.ui.component.expressive.navDestinationShape
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import me.xdan.aperture.ui.platform.desktopAdaptiveGridMinSizeDp
 import me.xdan.aperture.ui.platform.usesMouse
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import androidx.compose.ui.focus.focusProperties
 
 import androidx.compose.ui.focus.focusRequester
@@ -97,9 +108,64 @@ private fun GroupedShowsGrid(
     LaunchedEffect(grid.query) { gridState.scrollToItem(0) }
     val jump = me.xdan.aperture.ui.component.rememberGridJump(gridState)
     Row(Modifier.fillMaxSize().graphicsLayer { clip = false }) {
-        Column(Modifier.weight(1f).padding(start = 32.dp, end = 16.dp, top = 24.dp).graphicsLayer { clip = false }) {
-            Text("TV Shows", style = MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.height(ApertureTheme.spacing.medium))
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(
+                    start = if (usesMouse) 24.dp else 32.dp,
+                    end = 16.dp,
+                    top = if (usesMouse) 16.dp else 24.dp,
+                )
+                .graphicsLayer { clip = false }
+        ) {
+            if (!usesMouse) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ExpressiveShapeMedallion(
+                        shape = navDestinationShape("shows"),
+                        containerColor = ApertureTheme.colorScheme.primaryContainer,
+                        contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                        size = 40.dp,
+                    ) {
+                        Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                    Text(
+                        "TV Shows",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                    M3Surface(
+                        shape = CircleShape,
+                        color = ApertureTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = ApertureTheme.colorScheme.onSurfaceVariant,
+                    ) {
+                        Text(
+                            "${groups.size}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(ApertureTheme.spacing.medium))
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (groups.size == grid.total) "${grid.total} shows" else "${groups.size} of ${grid.total} shows",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = ApertureTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             me.xdan.aperture.ui.component.LibraryControlsRow(
                 query = grid.query,
                 options = grid.options,
@@ -111,8 +177,13 @@ private fun GroupedShowsGrid(
             )
             Spacer(Modifier.height(ApertureTheme.spacing.small))
             if (groups.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Nothing matches these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    ExpressiveEmptyState(
+                        icon = Icons.Rounded.Tv,
+                        title = "No matches",
+                        subtitle = "Nothing matches these filters. Try clearing one above.",
+                        seed = "shows-empty-filter",
+                    )
                 }
                 return@Column
             }
@@ -195,28 +266,48 @@ private fun EpisodeRows(
     onActiveMediaChanged: (Long) -> Unit
 ) {
     val firstEpisode = groups.first().episodes.first()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().graphicsLayer { clip = false },
-        contentPadding = PaddingValues(horizontal = 32.dp, vertical = 24.dp),
+        contentPadding = PaddingValues(horizontal = if (usesMouse) 24.dp else 32.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        item { Text("TV Shows", style = MaterialTheme.typography.headlineLarge) }
+        if (!usesMouse) {
+            item {
+                Text(
+                    "TV Shows",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontFamily = ApertureBrandFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
+        }
         groups.forEach { group ->
             item(key = "show:${group.title}") {
                 Column(
                     modifier = Modifier.graphicsLayer { clip = false },
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(group.title, style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        group.title,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
                     group.seasons
                         .forEach { (season, seasonEpisodes) ->
                             Text(
                                 if (season > 0) "Season $season" else "Episodes",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ApertureTheme.colorScheme.primary,
                             )
-                            LazyRow(
-                                modifier = Modifier.graphicsLayer { clip = false },
-                                contentPadding = PaddingValues(horizontal = 14.dp),
+                            DesktopAwareShelfRow(
+                                modifier = Modifier.height(176.dp).graphicsLayer { clip = false },
+                                contentPadding = PaddingValues(horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large)
                             ) {
                                 itemsIndexed(seasonEpisodes, key = { _, episode -> episode.id }) { index, episode ->
@@ -261,6 +352,11 @@ private fun EpisodeRows(
                 }
             }
         }
+    }
+    PlatformVerticalScrollbar(
+        state = listState,
+        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 8.dp, horizontal = 4.dp),
+    )
     }
 }
 

@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import me.xdan.aperture.ui.component.expressive.ExpressiveEmptyState
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import me.xdan.aperture.ui.platform.desktopAdaptiveGridMinSizeDp
 import me.xdan.aperture.ui.platform.usesMouse
@@ -59,9 +62,9 @@ fun MyListScreen(
 ) {
     val media by viewModel.entries.collectAsState()
 
-    // focus Pull
+    // focus Pull (TV only — desktop shouldn't snap focus on open)
     LaunchedEffect(media.isNotEmpty()) {
-        if (media.isNotEmpty()) {
+        if (!usesMouse && media.isNotEmpty()) {
             contentEntryFocusRequester.requestFocus()
         }
     }
@@ -70,6 +73,7 @@ fun MyListScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(32.dp)
                 .then(
                     if (drawerFocusRequester != null) {
                         Modifier.focusProperties { left = drawerFocusRequester }
@@ -82,9 +86,11 @@ fun MyListScreen(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                "Your List is empty. Add titles from their details popup.",
-                style = MaterialTheme.typography.titleLarge
+            ExpressiveEmptyState(
+                icon = Icons.Rounded.BookmarkBorder,
+                title = "Your List is empty",
+                subtitle = "Bookmark movies and shows from their details panel to keep them handy here.",
+                seed = "mylist-empty",
             )
         }
         return

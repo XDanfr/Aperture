@@ -11,7 +11,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.graphics.graphicsLayer
+import me.xdan.aperture.ui.component.expressive.ExpressiveWatermarkShape
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
+import me.xdan.aperture.ui.theme.ApertureTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -231,115 +242,179 @@ fun MediaDetailsModal(
                                 showEpisodeSelector -> 120.dp
                                 else -> 160.dp
                             }
+                            val panelShape = if (usesMouse) {
+                                RoundedCornerShape(28.dp)
+                            } else {
+                                RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
+                            }
+                            val progressFraction = playbackProgress?.let { p ->
+                                if (p.duration > 0L) (p.position.toFloat() / p.duration.toFloat()).coerceIn(0f, 1f) else 0f
+                            } ?: 0f
                             // desktop: an on-screen close button, where a TV remote would press Back
                             if (usesMouse) {
                                 DetailsCloseButton(
                                     onClick = { if (mediaId != null) closeModal() },
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 40.dp).zIndex(1f)
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 32.dp).zIndex(2f)
                                 )
                             }
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .fillMaxHeight()
-                                    .width(500.dp)
+                                    .width(if (usesMouse) 560.dp else 520.dp)
+                                    .then(if (usesMouse) Modifier.padding(16.dp) else Modifier)
                                     .focusProperties { canFocus = true },
-                                colors = SurfaceDefaults.colors(containerColor = GlassBackground),
-                                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+                                colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
+                                shape = panelShape,
+                                border = Border(
+                                    border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.28f)),
+                                    shape = panelShape,
+                                )
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(32.dp)
-                                ) {
-                                    if (artworkPath.isNullOrBlank()) {
-                                        ArtworkFallback(
-                                            title = heading,
-                                            isFocused = false,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(artworkHeight)
-                                                .clip(RoundedCornerShape(12.dp))
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(artworkHeight)
-                                                .clip(RoundedCornerShape(12.dp))
-                                        ) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(LocalPlatformContext.current)
-                                                    .data(TmdbApi.IMAGE_BASE_URL + "w780" + artworkPath)
-                                                    .crossfade(false)
-                                                    .build(),
-                                                contentDescription = null,
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentScale = ContentScale.Crop
+                                Box(Modifier.fillMaxSize()) {
+                                    ExpressiveWatermarkShape(
+                                        shape = MaterialShapes.SoftBurst.toShape(),
+                                        tint = ApertureTheme.colorScheme.primary.copy(alpha = 0.06f),
+                                        size = 200.dp,
+                                        rotationDegrees = 18f,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .graphicsLayer { translationX = 56f; translationY = 56f }
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(if (usesMouse) 24.dp else 32.dp)
+                                    ) {
+                                        val heroShape = RoundedCornerShape(20.dp)
+                                        if (artworkPath.isNullOrBlank()) {
+                                            ArtworkFallback(
+                                                title = heading,
+                                                isFocused = false,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(if (usesMouse) 232.dp else artworkHeight)
+                                                    .clip(heroShape)
                                             )
-                                            if (showBannerLogo) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(
-                                                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                                colorStops = arrayOf(
-                                                                    0.0f to Color.Transparent,
-                                                                    0.38f to Color.Black.copy(alpha = 0.25f),
-                                                                    1.0f to Color.Black.copy(alpha = 0.84f)
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(if (usesMouse) 232.dp else artworkHeight)
+                                                    .clip(heroShape)
+                                            ) {
+                                                AsyncImage(
+                                                    model = ImageRequest.Builder(LocalPlatformContext.current)
+                                                        .data(TmdbApi.IMAGE_BASE_URL + "w780" + artworkPath)
+                                                        .crossfade(false)
+                                                        .build(),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                                if (showBannerLogo) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(
+                                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                                    colorStops = arrayOf(
+                                                                        0.0f to Color.Transparent,
+                                                                        0.38f to Color.Black.copy(alpha = 0.25f),
+                                                                        1.0f to Color.Black.copy(alpha = 0.84f)
+                                                                    )
                                                                 )
                                                             )
-                                                        )
-                                                )
-                                                TitleLogo(
-                                                    logoPathOrUrl = m.logoPath,
-                                                    title = heading,
-                                                    maxHeight = 68.dp,
-                                                    maxWidth = 320.dp,
-                                                    alignment = Alignment.BottomStart,
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomStart)
-                                                        .padding(16.dp),
-                                                    fallback = {
-                                                        Text(
-                                                            text = heading,
-                                                            style = MaterialTheme.typography.headlineLarge,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color.White,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                )
+                                                    )
+                                                    TitleLogo(
+                                                        logoPathOrUrl = m.logoPath,
+                                                        title = heading,
+                                                        maxHeight = 72.dp,
+                                                        maxWidth = 340.dp,
+                                                        alignment = Alignment.BottomStart,
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomStart)
+                                                            .padding(16.dp),
+                                                        fallback = {
+                                                            Text(
+                                                                text = heading,
+                                                                style = MaterialTheme.typography.headlineLarge.copy(
+                                                                    fontFamily = ApertureBrandFontFamily,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                ),
+                                                                color = Color.White,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
 
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    if (!showBannerLogo) {
-                                        Text(
-                                            text = heading,
-                                            style = MaterialTheme.typography.headlineLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Text(
-                                        text = subheading,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = Color.Gray
-                                    )
-                                    availability?.let {
-                                        Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = m.episodeOverview ?: m.overview ?: "No synopsis available.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = if (showEpisodeSelector) 2 else 4,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                                .padding(top = 16.dp)
+                                                .then(if (usesMouse) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            if (!showBannerLogo) {
+                                                Text(
+                                                    text = heading,
+                                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                                        fontFamily = ApertureBrandFontFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                )
+                                            }
+                                            if (subheading.isNotBlank() || availability != null) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    if (subheading.isNotBlank()) {
+                                                        Text(
+                                                            text = subheading,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = ApertureTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    availability?.let {
+                                                        androidx.compose.material3.Surface(
+                                                            shape = CircleShape,
+                                                            color = ApertureTheme.colorScheme.primaryContainer,
+                                                            contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                                                        ) {
+                                                            Text(
+                                                                text = it,
+                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (hasActiveProgress && progressFraction > 0f) {
+                                                LinearWavyProgressIndicator(
+                                                    progress = { progressFraction },
+                                                    waveSpeed = 0.dp,
+                                                    color = ApertureTheme.colorScheme.primary,
+                                                    trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                                )
+                                            }
+                                            Text(
+                                                text = m.episodeOverview ?: m.overview ?: "No synopsis available.",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = ApertureTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                                maxLines = if (usesMouse) Int.MAX_VALUE else if (showEpisodeSelector) 2 else 4,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
 
-                                    Spacer(modifier = Modifier.weight(1f))
+                                        Spacer(modifier = Modifier.height(12.dp))
 
                                     if (showEpisodeSelector) {
                                         OutlinedButton(
@@ -487,6 +562,7 @@ fun MediaDetailsModal(
                                             Icon(Icons.Rounded.Info, contentDescription = "Info")
                                         }
                                     }
+                                }
                                 }
                             }
                         }

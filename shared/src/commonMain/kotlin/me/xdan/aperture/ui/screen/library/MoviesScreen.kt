@@ -1,8 +1,19 @@
 package me.xdan.aperture.ui.screen.library
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.ui.text.font.FontWeight
+import me.xdan.aperture.ui.component.expressive.ExpressiveEmptyState
+import me.xdan.aperture.ui.component.expressive.ExpressiveShapeMedallion
+import me.xdan.aperture.ui.component.expressive.navDestinationShape
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import me.xdan.aperture.ui.platform.desktopAdaptiveGridMinSizeDp
 import me.xdan.aperture.ui.platform.usesMouse
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -63,11 +74,62 @@ fun MoviesScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 32.dp, end = 16.dp, top = 24.dp)
+                .padding(
+                    start = if (usesMouse) 24.dp else 32.dp,
+                    end = 16.dp,
+                    top = if (usesMouse) 16.dp else 24.dp,
+                )
                 .graphicsLayer { clip = false }
         ) {
-            Text("Movies", style = MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.height(ApertureTheme.spacing.medium))
+            if (!usesMouse) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ExpressiveShapeMedallion(
+                        shape = navDestinationShape("movies"),
+                        containerColor = ApertureTheme.colorScheme.primaryContainer,
+                        contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                        size = 40.dp,
+                    ) {
+                        Icon(Icons.Rounded.Movie, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                    Text(
+                        "Movies",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                    M3Surface(
+                        shape = CircleShape,
+                        color = ApertureTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = ApertureTheme.colorScheme.onSurfaceVariant,
+                    ) {
+                        Text(
+                            "${movies.size}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(ApertureTheme.spacing.medium))
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (movies.size == grid.total) "${grid.total} movies" else "${movies.size} of ${grid.total} movies",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = ApertureTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             LibraryControlsRow(
                 query = grid.query,
                 options = grid.options,
@@ -80,8 +142,13 @@ fun MoviesScreen(
             )
             Spacer(Modifier.height(ApertureTheme.spacing.small))
             if (movies.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Nothing matches these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    ExpressiveEmptyState(
+                        icon = Icons.Rounded.Movie,
+                        title = "No matches",
+                        subtitle = "Nothing matches these filters. Try clearing one above.",
+                        seed = "movies-empty-filter",
+                    )
                 }
                 return@Column
             }
@@ -186,12 +253,18 @@ internal fun EmptyLibrary(
 ) {
     Box(
         Modifier.fillMaxSize()
+            .padding(32.dp)
             .then(if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
             .focusRequester(contentEntryFocusRequester)
             .focusable()
             .onFocusChanged { if (it.isFocused) onContentFocused(contentEntryFocusRequester) },
         contentAlignment = Alignment.Center
     ) {
-        Text(message, style = MaterialTheme.typography.titleLarge)
+        ExpressiveEmptyState(
+            icon = Icons.Rounded.VideoLibrary,
+            title = message,
+            subtitle = "Add a local folder or connect Jellyfin in Settings to browse titles here.",
+            seed = message,
+        )
     }
 }

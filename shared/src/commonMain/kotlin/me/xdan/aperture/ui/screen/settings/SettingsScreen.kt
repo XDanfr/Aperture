@@ -92,6 +92,14 @@ import me.xdan.aperture.data.subtitles.OpenSubtitlesSessionState
 import androidx.compose.material3.LinearWavyProgressIndicator
 import me.xdan.aperture.ui.component.expressive.ExpressiveSlider
 import me.xdan.aperture.ui.component.expressive.ExpressiveToggle
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.font.FontWeight
+import me.xdan.aperture.ui.component.expressive.ExpressiveShapeMedallion
+import me.xdan.aperture.ui.component.expressive.apertureExpressiveShape
+import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
+import me.xdan.aperture.ui.platform.usesMouse
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 import me.xdan.aperture.ui.component.ThemePickerDialog
@@ -207,20 +215,29 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 1_000.dp)
+                .widthIn(max = 960.dp)
         ) {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.displaySmall,
-                modifier = Modifier.padding(start = 72.dp, end = 72.dp, top = 48.dp, bottom = 26.dp)
-            )
+            if (!usesMouse) {
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = ApertureBrandFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    modifier = Modifier.padding(start = 72.dp, end = 72.dp, top = 48.dp, bottom = 20.dp)
+                )
+            }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(start = 72.dp, end = 72.dp, bottom = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .fillMaxSize()
+                    .padding(
+                        start = if (usesMouse) 32.dp else 72.dp,
+                        end = if (usesMouse) 32.dp else 72.dp,
+                    ),
+                contentPadding = PaddingValues(top = if (usesMouse) 16.dp else 0.dp, bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
             item {
@@ -813,6 +830,11 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
+            PlatformVerticalScrollbar(
+                state = listState,
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 12.dp, horizontal = 4.dp),
+            )
             }
         }
     }
@@ -1635,18 +1657,21 @@ private fun SettingsCategoryHeader(
     description: String
 ) {
     Column(
-        modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 2.dp),
+        modifier = Modifier.padding(start = 6.dp, top = 18.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = ApertureBrandFontFamily,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = ApertureTheme.colorScheme.primary
         )
         Text(
             text = description,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.74f)
+            color = ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
         )
     }
 }
@@ -1668,6 +1693,7 @@ private fun SettingsItem(
     val itemFocusRequester = focusRequester
         ?.takeUnless { it == FocusRequester.Default }
         ?: internalFocusRequester
+    val tileShape = RoundedCornerShape(22.dp)
 
     var snowShed by remember { mutableIntStateOf(0) }
     Surface(
@@ -1675,7 +1701,7 @@ private fun SettingsItem(
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
-            .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 5.6.dp, shedVersion = snowShed, seedBias = title.hashCode(), catchChance = 0.56f)
+            .seasonalSnowCap(cornerInset = 20.dp, maxHeight = 5.2.dp, shedVersion = snowShed, seedBias = title.hashCode(), catchChance = 0.50f)
             .then(
                 if (drawerFocusRequester != null) {
                     Modifier.focusProperties { left = drawerFocusRequester }
@@ -1685,37 +1711,63 @@ private fun SettingsItem(
             .onFocusChanged {
                 if (it.isFocused) onFocused(itemFocusRequester)
             },
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(tileShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = ApertureTheme.colorScheme.surfaceContainerLow,
+            contentColor = ApertureTheme.colorScheme.onSurface,
+            focusedContainerColor = ApertureTheme.colorScheme.surfaceContainerHigh,
+            focusedContentColor = ApertureTheme.colorScheme.onSurface,
+            pressedContainerColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+            pressedContentColor = ApertureTheme.colorScheme.onSurface,
+        ),
         scale = ClickableSurfaceDefaults.scale(
-            focusedScale = 1.015f,
+            focusedScale = if (usesMouse) 1.005f else 1.015f,
             pressedScale = 0.99f
         ),
         border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.24f)),
+                shape = tileShape,
+            ),
             focusedBorder = Border(
-                border = androidx.compose.foundation.BorderStroke(
+                border = BorderStroke(
                     2.dp,
-                    MaterialTheme.colorScheme.primary
+                    ApertureTheme.colorScheme.primary
                 ),
-                shape = RoundedCornerShape(14.dp)
+                shape = tileShape
             )
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null)
-            Spacer(Modifier.width(18.dp))
-            Column {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
+            ExpressiveShapeMedallion(
+                shape = apertureExpressiveShape(title),
+                containerColor = ApertureTheme.colorScheme.primaryContainer,
+                contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                size = 42.dp,
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = ApertureBrandFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.alpha(if (enabled) 0.72f else 0.48f)
+                    color = ApertureTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.alpha(if (enabled) 0.85f else 0.48f)
                 )
             }
             if (trailingContent != null) {
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
                 trailingContent()
             }
         }

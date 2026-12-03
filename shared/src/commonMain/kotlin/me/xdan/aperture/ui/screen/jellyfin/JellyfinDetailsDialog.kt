@@ -48,6 +48,9 @@ import me.xdan.aperture.ui.component.TitleLogo
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.platform.edgeToEdgeDialogProperties
 import me.xdan.aperture.ui.platform.onBackgroundClick
+import androidx.compose.foundation.BorderStroke
+import me.xdan.aperture.ui.platform.usesMouse
+import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.GlassBackground
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -103,10 +106,18 @@ fun JellyfinDetailsDialog(
                 enter = slideInHorizontally(tween(300)) { it } + fadeIn(tween(200)),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
+                val jfPanelShape = if (usesMouse) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
                 Surface(
-                    modifier = Modifier.fillMaxHeight().width(500.dp),
-                    colors = SurfaceDefaults.colors(containerColor = GlassBackground),
-                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(if (usesMouse) 560.dp else 520.dp)
+                        .then(if (usesMouse) Modifier.padding(16.dp) else Modifier),
+                    colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
+                    shape = jfPanelShape,
+                    border = Border(
+                        border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.28f)),
+                        shape = jfPanelShape,
+                    )
                 ) {
                     Column(Modifier.fillMaxSize().padding(32.dp)) {
                         val isShow = shown.kind == CatalogItem.Kind.SHOW

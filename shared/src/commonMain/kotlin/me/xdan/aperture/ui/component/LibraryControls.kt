@@ -1,9 +1,15 @@
 package me.xdan.aperture.ui.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -17,14 +23,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import kotlinx.coroutines.launch
 import me.xdan.aperture.domain.catalog.LibraryQuery
+import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedGroup
 import me.xdan.aperture.ui.platform.Dialog
+import me.xdan.aperture.ui.platform.usesMouse
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 /** which sorts and filters a library can offer; local files have no ratings or genres, for example. */
@@ -51,34 +63,103 @@ fun LibraryControlsRow(
     var showGenres by remember { mutableStateOf(false) }
     var showDecades by remember { mutableStateOf(false) }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
-        OutlinedButton(onClick = { showSort = true }, modifier = firstModifier) {
-            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(query.sort.label)
-            if (query.sort != LibraryQuery.Sort.RANDOM) {
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    if (query.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
-                    contentDescription = if (query.descending) "Descending" else "Ascending",
-                    modifier = Modifier.size(16.dp)
+    if (usesMouse) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (options.sorts.size in 2..5) {
+                ExpressiveConnectedGroup(
+                    options = options.sorts,
+                    selectedOption = query.sort,
+                    onSelect = onSort,
+                    label = { it.label },
+                    minHeight = 38.dp,
+                )
+                if (query.sort != LibraryQuery.Sort.RANDOM) {
+                    DesktopExpressivePillChip(
+                        label = if (query.descending) "Desc" else "Asc",
+                        icon = if (query.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                        selected = true,
+                        onClick = { onSort(query.sort) },
+                    )
+                }
+            } else {
+                DesktopExpressivePillChip(
+                    label = query.sort.label,
+                    icon = Icons.AutoMirrored.Rounded.Sort,
+                    selected = false,
+                    onClick = { showSort = true },
+                )
+            }
+            DesktopExpressivePillChip(
+                label = "Unwatched",
+                icon = if (query.unwatchedOnly) Icons.Rounded.Check else null,
+                selected = query.unwatchedOnly,
+                onClick = { onUpdate { it.copy(unwatchedOnly = !it.unwatchedOnly) } },
+            )
+            DesktopExpressivePillChip(
+                label = "Favourites",
+                icon = if (query.favouritesOnly) Icons.Rounded.Check else null,
+                selected = query.favouritesOnly,
+                onClick = { onUpdate { it.copy(favouritesOnly = !it.favouritesOnly) } },
+            )
+            if (options.offerUhd) {
+                DesktopExpressivePillChip(
+                    label = "4K UHD",
+                    icon = if (query.uhdOnly) Icons.Rounded.Check else null,
+                    selected = query.uhdOnly,
+                    onClick = { onUpdate { it.copy(uhdOnly = !it.uhdOnly) } },
+                )
+            }
+            if (options.genres.isNotEmpty() || query.genre != null) {
+                DesktopExpressivePillChip(
+                    label = query.genre ?: "Genre",
+                    icon = Icons.Rounded.FilterList,
+                    selected = query.genre != null,
+                    onClick = { showGenres = true },
+                )
+            }
+            if (options.decades.size > 1 || query.decade != null) {
+                DesktopExpressivePillChip(
+                    label = query.decade?.let(LibraryQuery::decadeLabel) ?: "Decade",
+                    icon = Icons.Rounded.CalendarMonth,
+                    selected = query.decade != null,
+                    onClick = { showDecades = true },
                 )
             }
         }
-        FilterToggle("Unwatched", query.unwatchedOnly) { onUpdate { it.copy(unwatchedOnly = !it.unwatchedOnly) } }
-        FilterToggle("Favourites", query.favouritesOnly) { onUpdate { it.copy(favouritesOnly = !it.favouritesOnly) } }
-        if (options.offerUhd) {
-            FilterToggle("4K", query.uhdOnly) { onUpdate { it.copy(uhdOnly = !it.uhdOnly) } }
-        }
-        if (options.genres.isNotEmpty() || query.genre != null) {
-            PickerButton(Icons.Rounded.FilterList, query.genre ?: "Genre", query.genre != null) { showGenres = true }
-        }
-        if (options.decades.size > 1 || query.decade != null) {
-            PickerButton(
-                Icons.Rounded.CalendarMonth,
-                query.decade?.let(LibraryQuery::decadeLabel) ?: "Decade",
-                query.decade != null
-            ) { showDecades = true }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
+            OutlinedButton(onClick = { showSort = true }, modifier = firstModifier) {
+                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(query.sort.label)
+                if (query.sort != LibraryQuery.Sort.RANDOM) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        if (query.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                        contentDescription = if (query.descending) "Descending" else "Ascending",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            FilterToggle("Unwatched", query.unwatchedOnly) { onUpdate { it.copy(unwatchedOnly = !it.unwatchedOnly) } }
+            FilterToggle("Favourites", query.favouritesOnly) { onUpdate { it.copy(favouritesOnly = !it.favouritesOnly) } }
+            if (options.offerUhd) {
+                FilterToggle("4K", query.uhdOnly) { onUpdate { it.copy(uhdOnly = !it.uhdOnly) } }
+            }
+            if (options.genres.isNotEmpty() || query.genre != null) {
+                PickerButton(Icons.Rounded.FilterList, query.genre ?: "Genre", query.genre != null) { showGenres = true }
+            }
+            if (options.decades.size > 1 || query.decade != null) {
+                PickerButton(
+                    Icons.Rounded.CalendarMonth,
+                    query.decade?.let(LibraryQuery::decadeLabel) ?: "Decade",
+                    query.decade != null
+                ) { showDecades = true }
+            }
         }
     }
 
@@ -110,6 +191,66 @@ fun LibraryControlsRow(
             },
             onDismiss = { showDecades = false }
         )
+    }
+}
+
+@Composable
+private fun DesktopExpressivePillChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val corner by animateDpAsState(
+        targetValue = if (selected) 24.dp else 14.dp,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "chipCorner",
+    )
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected -> ApertureTheme.colorScheme.primaryContainer
+            hovered -> ApertureTheme.colorScheme.surfaceContainerHighest
+            else -> ApertureTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
+        label = "chipBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) ApertureTheme.colorScheme.onPrimaryContainer else ApertureTheme.colorScheme.onSurfaceVariant,
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
+        label = "chipFg",
+    )
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(corner),
+        color = bg,
+        contentColor = fg,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) ApertureTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.25f),
+        ),
+        interactionSource = interaction,
+        modifier = Modifier.heightIn(min = 38.dp).pointerHoverIcon(PointerIcon.Hand),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = ApertureBrandFontFamily,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+            )
+        }
     }
 }
 
