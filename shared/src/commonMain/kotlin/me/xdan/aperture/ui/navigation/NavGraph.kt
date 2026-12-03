@@ -422,8 +422,84 @@ fun NavGraph(
         )
     } else {
         ProvideFocusMemory {
+            val browsingContent: @Composable () -> Unit = {
+                NavContent(
+                    homeViewModel = homeViewModel,
+                    onPlayJellyfin = playJellyfin,
+                    backstack = backstack,
+                    displayedDestinations = backstack.filterNot { it is Destination.Player },
+                    browsingPaused = !showDrawer || selectedMediaId != null || contextMediaId != null,
+                    drawerRequesters = drawerRequesters,
+                    contentEntryRequesters = contentEntryRequesters,
+                    homeRestoreFocusKey = homeRestoreFocusKey,
+                    settingsRestoreFocusKey = settingsRestoreFocusKey,
+                    onHomeFocusKeyChanged = { homeRestoreFocusKey = it },
+                    onSettingsFocusKeyChanged = { settingsRestoreFocusKey = it },
+                    onPlayerBack = returnFromPlayer,
+                    onPlaybackMediaChanged = playbackMediaChanged,
+                    onActiveMediaChanged = mainViewModel::setActiveMedia,
+                    onActiveArtworkChanged = mainViewModel::setActiveArtwork,
+                    onForceRescan = {
+                        isRescanVisible = true
+                        mainViewModel.startLibraryPreparation(force = true)
+                    },
+                    onPreviewAmbientMode = onPreviewAmbientMode,
+                    onOpenLibrary = { destination -> selectDrawerDestination(destination) },
+                    canRecoverContentFocus = { focusKey ->
+                        !usesMouse && focusKey == currentFocusKey && drawerFocusAllowed && !tutorialRequired &&
+                            !drawerOpeningRequested && !drawerHasFocus &&
+                            drawerState.currentValue == DrawerValue.Closed
+                    },
+                    onContentFocused = { focusKey, requester ->
+                        lastFocusedRequesters[focusKey] = requester
+                        if (focusKey == currentFocusKey) drawerFocusHandoff = false
+                    },
+                    onMediaClick = { focusKey, mediaId, requester, episodeOnly ->
+                        lastFocusedRequesters[focusKey] = requester
+                        mainViewModel.setActiveMedia(mediaId)
+                        selectedEpisodeOnly = episodeOnly
+                        selectedMediaId = mediaId
+                    },
+                    onMediaLongClick = { focusKey, media, requester, fromContinue, opensToRight, episodeOnly ->
+                        lastFocusedRequesters[focusKey] = requester
+                        contextMediaId = media.id
+                        contextFromContinue = fromContinue
+                        contextEpisodeOnly = episodeOnly
+                        contextFocusRequester = requester
+                        contextOpensToRight = opensToRight
+                        mediaActionsViewModel.load(media.id)
+                    }
+                )
+            }
             // keep the browsing page and its scroll/focus state beneath Player
             Box(Modifier.fillMaxSize()) {
+                if (usesMouse) {
+                    val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
+                    DesktopWorkspaceShell(
+                        sidebarOpen = drawerState.currentValue == DrawerValue.Open,
+                        onToggleSidebar = toggleDesktopSidebar,
+                        titleBarInsetDp = titleBarInsetDp,
+                        currentDestination = backstack.lastOrNull { it !is Destination.Player } ?: Destination.Home,
+                        sidebarEntries = sidebarEntries,
+                        activeProfile = activeProfile,
+                        onSelectHome = {
+                            if (currentDestination !is Destination.Home) {
+                                navigateFromDrawer(Destination.Home)
+                            } else {
+                                homeViewModel.regenerateSuggestions()
+                            }
+                        },
+                        onSelectDestination = { selectDrawerDestination(it) },
+                        onOpenSearch = { selectDrawerDestination(Destination.Search) },
+                        onOpenSettings = { selectDrawerDestination(Destination.Settings) },
+                        onOpenProfiles = { profileRepository.openPicker() },
+                        onRescan = {
+                            isRescanVisible = true
+                            mainViewModel.startLibraryPreparation(force = true)
+                        },
+                        content = browsingContent,
+                    )
+                } else {
                 NavigationDrawer(
                     drawerState = drawerState,
                     drawerContent = { drawerValue ->
@@ -659,76 +735,18 @@ fun NavGraph(
                         }
                     }
                 ) {
-                    val containerShape = RoundedCornerShape(if (usesMouse) 24.dp else 28.dp)
+                    val containerShape = RoundedCornerShape(28.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(ApertureTheme.colorScheme.surfaceContainerLow)
-                            .padding(
-                                top = if (usesMouse) titleBarInsetDp + 8.dp else 12.dp,
-                                end = if (usesMouse) 10.dp else 12.dp,
-                                bottom = if (usesMouse) 10.dp else 12.dp,
-                            )
+                            .padding(top = 12.dp, end = 12.dp, bottom = 12.dp)
                             .clip(containerShape)
                             .background(ApertureTheme.colorScheme.surface)
-                            .then(
-                                if (usesMouse) {
-                                    Modifier.border(
-                                        width = 1.dp,
-                                        color = ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.22f),
-                                        shape = containerShape,
-                                    )
-                                } else Modifier
-                            )
                     ) {
-                    NavContent(
-                        homeViewModel = homeViewModel,
-                        onPlayJellyfin = playJellyfin,
-                        backstack = backstack,
-                        displayedDestinations = backstack.filterNot { it is Destination.Player },
-                        browsingPaused = !showDrawer || selectedMediaId != null || contextMediaId != null,
-                        drawerRequesters = drawerRequesters,
-                        contentEntryRequesters = contentEntryRequesters,
-                        homeRestoreFocusKey = homeRestoreFocusKey,
-                        settingsRestoreFocusKey = settingsRestoreFocusKey,
-                        onHomeFocusKeyChanged = { homeRestoreFocusKey = it },
-                        onSettingsFocusKeyChanged = { settingsRestoreFocusKey = it },
-                        onPlayerBack = returnFromPlayer,
-                        onPlaybackMediaChanged = playbackMediaChanged,
-                        onActiveMediaChanged = mainViewModel::setActiveMedia,
-                        onActiveArtworkChanged = mainViewModel::setActiveArtwork,
-                        onForceRescan = {
-                            isRescanVisible = true
-                            mainViewModel.startLibraryPreparation(force = true)
-                        },
-                        onPreviewAmbientMode = onPreviewAmbientMode,
-                        onOpenLibrary = { destination -> selectDrawerDestination(destination) },
-                        canRecoverContentFocus = { focusKey ->
-                            focusKey == currentFocusKey && drawerFocusAllowed && !tutorialRequired &&
-                                !drawerOpeningRequested && !drawerHasFocus &&
-                                drawerState.currentValue == DrawerValue.Closed
-                        },
-                        onContentFocused = { focusKey, requester ->
-                            lastFocusedRequesters[focusKey] = requester
-                            if (focusKey == currentFocusKey) drawerFocusHandoff = false
-                        },
-                        onMediaClick = { focusKey, mediaId, requester, episodeOnly ->
-                            lastFocusedRequesters[focusKey] = requester
-                            mainViewModel.setActiveMedia(mediaId)
-                            selectedEpisodeOnly = episodeOnly
-                            selectedMediaId = mediaId
-                        },
-                        onMediaLongClick = { focusKey, media, requester, fromContinue, opensToRight, episodeOnly ->
-                            lastFocusedRequesters[focusKey] = requester
-                            contextMediaId = media.id
-                            contextFromContinue = fromContinue
-                            contextEpisodeOnly = episodeOnly
-                            contextFocusRequester = requester
-                            contextOpensToRight = opensToRight
-                            mediaActionsViewModel.load(media.id)
-                        }
-                    )
+                        browsingContent()
                     }
+                }
                 }
                 if (!showDrawer) {
                     androidx.compose.runtime.CompositionLocalProvider(

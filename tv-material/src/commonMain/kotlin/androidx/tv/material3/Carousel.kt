@@ -402,7 +402,7 @@ class CarouselState(initialActiveItemIndex: Int = 0) {
 
     internal fun isLastItem(itemCount: Int) = activeItemIndex == itemCount - 1
 
-    internal fun moveToPreviousItem(itemCount: Int) {
+    fun moveToPreviousItem(itemCount: Int) {
         // No items available for carousel
         if (itemCount == 0) return
 
@@ -412,7 +412,7 @@ class CarouselState(initialActiveItemIndex: Int = 0) {
         activeItemIndex = floorMod(activeItemIndex - 1, itemCount)
     }
 
-    internal fun moveToNextItem(itemCount: Int) {
+    fun moveToNextItem(itemCount: Int) {
         // No items available for carousel
         if (itemCount == 0) return
 
