@@ -224,16 +224,16 @@ private fun AutoScrollSideEffect(
     // Needed to ensure that the code within LaunchedEffect receives updates to the itemCount.
     val updatedItemCount by rememberUpdatedState(newValue = itemCount)
     if (doAutoScroll) {
-        LaunchedEffect(carouselState) {
-            while (true) {
-                yield()
-                delay(autoScrollDurationMillis)
-                if (carouselState.activePauseHandlesCount > 0) {
-                    snapshotFlow { carouselState.activePauseHandlesCount }
-                        .first { pauseHandleCount -> pauseHandleCount == 0 }
-                }
-                carouselState.moveToNextItem(updatedItemCount)
+        // Key on activeItemIndex so manual prev/next clicks reset the auto-scroll countdown.
+        LaunchedEffect(carouselState, carouselState.activeItemIndex, itemCount) {
+            if (itemCount <= 1) return@LaunchedEffect
+            yield()
+            delay(autoScrollDurationMillis)
+            if (carouselState.activePauseHandlesCount > 0) {
+                snapshotFlow { carouselState.activePauseHandlesCount }
+                    .first { pauseHandleCount -> pauseHandleCount == 0 }
             }
+            carouselState.moveToNextItem(updatedItemCount)
         }
     }
     onAutoScrollChange(doAutoScroll)

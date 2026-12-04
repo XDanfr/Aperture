@@ -163,10 +163,11 @@ class DesktopMouseTest {
         rule.waitForIdle()
         rule.onNodeWithTag("loose").assertIsFocused()
 
-        // hovering another button does not steal focus away from the clicked button
+        // hovering another button clears stale click-focus from the previous button so two
+        // buttons never appear highlighted simultaneously, without moving focus onto menuItem
         rule.onNodeWithTag("menuItem").performMouseInput { moveTo(center) }
         rule.waitForIdle()
-        rule.onNodeWithTag("loose").assertIsFocused()
+        rule.onNodeWithTag("loose").assertIsNotFocused()
         rule.onNodeWithTag("menuItem").assertIsNotFocused()
     }
 

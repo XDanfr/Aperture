@@ -36,10 +36,12 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.launch
 
 private class PointerHoverState {
     var hoverInteraction: HoverInteraction.Enter? = null
+    var isFocused: Boolean = false
 }
 
 /**
@@ -48,8 +50,8 @@ private class PointerHoverState {
  * Hover emits [HoverInteraction] so surfaces, buttons, and cards show visual hover feedback
  * **without** calling [FocusRequester.requestFocus] — which would trigger Compose's
  * BringIntoView / TV pivot scrolling and jump the viewport under a resting or moving mouse.
- * Explicit clicks move focus normally so keyboard navigation stays in sync and text fields
- * relinquish focus when a button is clicked.
+ * When hovering a different control while a non-text element still holds stale focus (e.g. from
+ * an earlier click), stale focus is cleared so two buttons never look highlighted at once.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 internal actual fun Modifier.pointerInteraction(
@@ -59,6 +61,7 @@ internal actual fun Modifier.pointerInteraction(
     onLongClick: (() -> Unit)?,
 ): Modifier = composed {
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val currentEnabled by rememberUpdatedState(enabled)
@@ -66,6 +69,11 @@ internal actual fun Modifier.pointerInteraction(
     val state = remember { PointerHoverState() }
 
     fun emitHoverEnter() {
+        // Clear stale focus on another non-text control so hovering button B never leaves
+        // previously-clicked button A highlighted too.
+        if (!state.isFocused && !PointerFocus.isTextInputFocused) {
+            runCatching { focusManager.clearFocus(force = false) }
+        }
         if (state.hoverInteraction != null) return
         val enter = HoverInteraction.Enter()
         state.hoverInteraction = enter
@@ -93,6 +101,7 @@ internal actual fun Modifier.pointerInteraction(
     }
 
     this.focusRequester(focusRequester)
+        .onFocusChanged { state.isFocused = it.isFocused }
         .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
         .onPointerEvent(PointerEventType.Enter) {
             emitHoverEnter()
