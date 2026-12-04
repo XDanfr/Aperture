@@ -354,37 +354,6 @@ private fun SpotlightCarousel(
                             .fillMaxWidth(if (usesMouse) 0.56f else 0.64f),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        androidx.compose.material3.Surface(
-                            shape = CircleShape,
-                            color = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.90f),
-                            contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                ExpressiveShapeMedallion(
-                                    shape = MaterialShapes.Flower.toShape(),
-                                    containerColor = primary,
-                                    contentColor = ApertureTheme.colorScheme.onPrimary,
-                                    size = 22.dp,
-                                ) {
-                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(13.dp))
-                                }
-                                Text(
-                                    text = when {
-                                        item.progress > 0f -> "Continue Watching"
-                                        item.played -> "Watch Again"
-                                        else -> "Jellyfin Spotlight"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontFamily = ApertureBrandFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            }
-                        }
                         TitleLogo(
                             logoPathOrUrl = item.logo,
                             title = item.title,

@@ -409,11 +409,6 @@ private fun FeaturedCarousel(
                 val progress = progressMap[media.id] ?: 0f
                 val isContinue = media.id in continueMediaIds || (progress >= 0.05f && progress < 0.95f)
                 val isCompleted = media.id in completedMediaIds
-                val badgeLabel = when {
-                    isContinue -> "Continue Watching"
-                    isCompleted -> "Watch Again"
-                    else -> "Featured Pick"
-                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (media.backdropPath.isNullOrBlank()) {
@@ -458,54 +453,6 @@ private fun FeaturedCarousel(
                             .align(Alignment.BottomStart),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        // sculpted M3 Expressive hero badge
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            androidx.compose.material3.Surface(
-                                shape = CircleShape,
-                                color = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.90f),
-                                contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    ExpressiveShapeMedallion(
-                                        shape = MaterialShapes.Sunny.toShape(),
-                                        containerColor = ApertureTheme.colorScheme.primary,
-                                        contentColor = ApertureTheme.colorScheme.onPrimary,
-                                        size = 22.dp,
-                                    ) {
-                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    }
-                                    Text(
-                                        text = badgeLabel,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontFamily = ApertureBrandFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            media.year?.let { year ->
-                                androidx.compose.material3.Surface(
-                                    shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.45f),
-                                    contentColor = Color.White.copy(alpha = 0.90f),
-                                ) {
-                                    Text(
-                                        text = year.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    )
-                                }
-                            }
-                        }
-
                         TitleLogo(
                             logoPathOrUrl = media.logoPath,
                             title = media.title,

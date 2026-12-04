@@ -299,7 +299,7 @@ internal fun DesktopWorkspaceShell(
                 .background(ApertureTheme.colorScheme.surface)
                 .border(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.24f), canvasShape)
         ) {
-            // crisp M3 Expressive Top Workspace Bar
+            // crisp M3 Expressive Top Workspace Bar :/
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -315,24 +315,26 @@ internal fun DesktopWorkspaceShell(
                         onClick = onToggleSidebar,
                     )
                 }
-                ExpressiveShapeMedallion(
-                    shape = navDestinationShape(pageMeta.first),
-                    containerColor = ApertureTheme.colorScheme.primaryContainer,
-                    contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
-                    size = 34.dp,
-                ) {
-                    Icon(pageMeta.third, contentDescription = null, modifier = Modifier.size(18.dp))
+                if (currentDestination !is Destination.Home) {
+                    ExpressiveShapeMedallion(
+                        shape = navDestinationShape(pageMeta.first),
+                        containerColor = ApertureTheme.colorScheme.primaryContainer,
+                        contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                        size = 34.dp,
+                    ) {
+                        Icon(pageMeta.third, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Text(
+                        text = pageMeta.second,
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = ApertureTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = pageMeta.second,
-                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = ApertureBrandFontFamily,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = ApertureTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
 
                 Spacer(Modifier.weight(1f))
 
