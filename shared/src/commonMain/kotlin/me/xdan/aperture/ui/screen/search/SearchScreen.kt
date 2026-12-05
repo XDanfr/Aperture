@@ -46,7 +46,8 @@ fun SearchScreen(
     onRemoteClick: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { _, _ -> },
     drawerFocusRequester: FocusRequester?,
     contentEntryFocusRequester: FocusRequester,
-    onContentFocused: (FocusRequester) -> Unit
+    onContentFocused: (FocusRequester) -> Unit,
+    showInlineSearchBar: Boolean = !usesMouse,
 ) {
     val query by viewModel.query.collectAsState()
     val results by viewModel.results.collectAsState()
@@ -58,9 +59,9 @@ fun SearchScreen(
     var fieldFocused by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
-    // focus Pull
+    // focus Pull (TV only — desktop keeps focus in the top workspace search bar)
     LaunchedEffect(results.isNotEmpty()) {
-        if (results.isNotEmpty()) {
+        if (!usesMouse && results.isNotEmpty()) {
             contentEntryFocusRequester.requestFocus()
         }
     }
@@ -68,12 +69,11 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = if (usesMouse) 24.dp else 16.dp, vertical = 16.dp)
             .graphicsLayer { clip = false }
-            // desktop: typing goes to the search field even while a result has focus (from the
-            // mouse or arrow keys), as on any search page
+            // desktop: typing goes to the search field even while a result has focus
             .onPreviewKeyEvent { event ->
-                if (!usesMouse || fieldFocused || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (!usesMouse || !showInlineSearchBar || fieldFocused || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 if (event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) return@onPreviewKeyEvent false
                 val codePoint = event.utf16CodePoint
                 if (codePoint < 32 || codePoint == 127) return@onPreviewKeyEvent false
@@ -84,6 +84,7 @@ fun SearchScreen(
                 true
             }
     ) {
+        if (showInlineSearchBar) {
         val searchBorderColor by animateColorAsState(
             targetValue = if (fieldFocused) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.45f),
             animationSpec = ApertureTheme.motion.brandFastEffects(),
@@ -162,8 +163,15 @@ fun SearchScreen(
                 }
             }
         }
-        
         Spacer(modifier = Modifier.height(ApertureTheme.spacing.large))
+        } else if (query.isNotBlank()) {
+            Text(
+                text = "${results.size} ${if (results.size == 1) "result" else "results"} for \"$query\"",
+                style = MaterialTheme.typography.labelLarge,
+                color = ApertureTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
         
         val gridState = rememberLazyGridState()
         Box(Modifier.weight(1f).fillMaxWidth()) {

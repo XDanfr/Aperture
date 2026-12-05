@@ -1,10 +1,16 @@
 package me.xdan.aperture.ui.screen.profiles
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import me.xdan.aperture.ui.component.expressive.MorphShape
+import me.xdan.aperture.ui.component.expressive.rememberMorph
+import me.xdan.aperture.ui.platform.usesMouse
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -90,8 +96,15 @@ fun ProfileAvatar(
 }
 
 @Composable
-private fun profileFocusShape(focused: Boolean): Shape =
-    if (focused) MaterialShapes.Cookie9Sided.toShape() else CircleShape
+private fun rememberProfileMorphShape(active: Boolean): Shape {
+    val morph = rememberMorph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided)
+    val progress by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "profileCookieMorph",
+    )
+    return remember(morph, progress) { MorphShape(morph, progress) }
+}
 
 /** Focus [requester] once the window (a dialog's, when there is one) has focus */
 @Composable
@@ -140,7 +153,7 @@ fun ProfilePickerScreen(
         }
     }
     val target = focusTarget?.let { id -> tileRequesters.getOrPut(id) { FocusRequester() } }
-    if (target != null && editingProfile == null && !adding) RequestInitialFocus(target, focusTarget to editing)
+    if (!usesMouse && target != null && editingProfile == null && !adding) RequestInitialFocus(target, focusTarget to editing)
 
     me.xdan.aperture.ui.platform.BackHandler(enabled = editing || onDismiss != null) {
         if (editing) editing = false else onDismiss?.invoke()
@@ -241,12 +254,17 @@ fun ProfilePickerScreen(
 
 @Composable
 private fun ProfileTile(profile: ProfileEntity, editing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
     var focused by remember { mutableStateOf(false) }
-    val avatarShape = profileFocusShape(focused)
+    val active = if (usesMouse) (hovered || pressed) else focused
+    val avatarShape = rememberProfileMorphShape(active)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(172.dp)) {
         TileCircle(
             onClick = onClick,
             modifier = modifier,
+            interactionSource = interactionSource,
             borderShape = avatarShape,
             onFocusChanged = { focused = it },
         ) {
@@ -270,15 +288,18 @@ private fun ProfileTile(profile: ProfileEntity, editing: Boolean, onClick: () ->
             }
         }
         Spacer(Modifier.height(14.dp))
-        TileLabel(profile.name, focused)
+        TileLabel(profile.name, active)
     }
 }
 
 @Composable
 private fun AddProfileTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
+    val active = if (usesMouse) hovered else focused
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(172.dp)) {
-        TileCircle(onClick = onClick, modifier = modifier, onFocusChanged = { focused = it }) {
+        TileCircle(onClick = onClick, modifier = modifier, interactionSource = interactionSource, onFocusChanged = { focused = it }) {
             Box(
                 Modifier.padding(10.dp).size(148.dp).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -288,7 +309,7 @@ private fun AddProfileTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        TileLabel("Add profile", focused)
+        TileLabel("Add profile", active)
     }
 }
 
@@ -296,12 +317,14 @@ private fun AddProfileTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun TileCircle(
     onClick: () -> Unit,
     modifier: Modifier,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     borderShape: Shape = CircleShape,
     onFocusChanged: (Boolean) -> Unit,
     content: @Composable () -> Unit
 ) {
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier = modifier.onFocusChanged { onFocusChanged(it.isFocused) },
         shape = ClickableSurfaceDefaults.shape(borderShape),
         colors = ClickableSurfaceDefaults.colors(

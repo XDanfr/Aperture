@@ -82,6 +82,9 @@ fun NavGraph(
     onPreviewAmbientMode: () -> Unit = {}
 ) {
     val homeViewModel: HomeViewModel = koinViewModel()
+    val searchViewModel: me.xdan.aperture.ui.screen.search.SearchViewModel = koinViewModel()
+    val searchQuery by searchViewModel.query.collectAsState()
+    val desktopSearchFocusRequester = remember { FocusRequester() }
     val profilesViewModel: me.xdan.aperture.ui.screen.profiles.ProfilesViewModel = koinViewModel()
     val profiles by profilesViewModel.profiles.collectAsState()
     val activeProfileId by profilesViewModel.activeProfileId.collectAsState()
@@ -276,23 +279,20 @@ fun NavGraph(
     }
     val desktopShortcuts = LocalDesktopShortcuts.current
     val titleBarInsetDp = LocalDesktopTitleBarInset.current.dp
-    // desktop: persistent collapsible sidebar rail instead of hover-pop TV drawer
+    // desktop: persistent collapsible sidebar rail, completely independent of TV drawer focus handoffs.
+    var desktopSidebarOpen by remember { mutableStateOf(true) }
     val toggleDesktopSidebar: () -> Unit = {
-        val next = if (drawerState.currentValue == DrawerValue.Open) DrawerValue.Closed else DrawerValue.Open
-        drawerState.setValue(next)
+        desktopSidebarOpen = !desktopSidebarOpen
     }
     DisposableEffect(desktopShortcuts, currentDestination) {
-        desktopShortcuts?.openSearch = { navigateFromDrawer(Destination.Search) }
+        desktopShortcuts?.openSearch = {
+            navigateFromDrawer(Destination.Search)
+            if (usesMouse) runCatching { desktopSearchFocusRequester.requestFocus() }
+        }
         desktopShortcuts?.openSettings = { navigateFromDrawer(Destination.Settings) }
         desktopShortcuts?.toggleSidebar = toggleDesktopSidebar
         desktopShortcuts?.rescanLibrary = { homeViewModel.rescan() }
         onDispose { }
-    }
-    // initialize desktop sidebar expanded on first frame for a native desktop feel
-    LaunchedEffect(usesMouse) {
-        if (usesMouse && drawerState.currentValue == DrawerValue.Closed) {
-            drawerState.setValue(DrawerValue.Open)
-        }
     }
     val onDrawerMouseEnter: () -> Unit = {
         // desktop uses an explicit persistent toggle (and Cmd/Ctrl+\) instead of hover auto-open
@@ -425,7 +425,12 @@ fun NavGraph(
             val browsingContent: @Composable () -> Unit = {
                 NavContent(
                     homeViewModel = homeViewModel,
+                    searchViewModel = searchViewModel,
                     onPlayJellyfin = playJellyfin,
+                    onPlayLocalDirect = { mediaId ->
+                        playerOriginFocusKey = currentFocusKey
+                        onNavigate(Destination.Player(MediaKey.Local(mediaId), false))
+                    },
                     backstack = backstack,
                     displayedDestinations = backstack.filterNot { it is Destination.Player },
                     browsingPaused = !showDrawer || selectedMediaId != null || contextMediaId != null,
@@ -476,12 +481,15 @@ fun NavGraph(
                 if (usesMouse) {
                     val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
                     DesktopWorkspaceShell(
-                        sidebarOpen = drawerState.currentValue == DrawerValue.Open,
+                        sidebarOpen = desktopSidebarOpen,
                         onToggleSidebar = toggleDesktopSidebar,
                         titleBarInsetDp = titleBarInsetDp,
                         currentDestination = backstack.lastOrNull { it !is Destination.Player } ?: Destination.Home,
                         sidebarEntries = sidebarEntries,
                         activeProfile = activeProfile,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = searchViewModel::onQueryChange,
+                        searchFocusRequester = desktopSearchFocusRequester,
                         onSelectHome = {
                             if (currentDestination !is Destination.Home) {
                                 navigateFromDrawer(Destination.Home)
@@ -490,7 +498,6 @@ fun NavGraph(
                             }
                         },
                         onSelectDestination = { selectDrawerDestination(it) },
-                        onOpenSearch = { selectDrawerDestination(Destination.Search) },
                         onOpenSettings = { selectDrawerDestination(Destination.Settings) },
                         onOpenProfiles = { profileRepository.openPicker() },
                         onRescan = {
@@ -550,7 +557,7 @@ fun NavGraph(
                                 Row(
                                     modifier = Modifier
                                         // exiting text stays composed while the rail narrows
-                                        // its measurement must never move the entries vertically
+                                        // its measurement must never move the entries vertically :p
                                         .height(56.dp)
                                         .padding(bottom = 16.dp)
                                         .then(
@@ -754,7 +761,9 @@ fun NavGraph(
                     ) {
                     NavContent(
                         homeViewModel = homeViewModel,
+                        searchViewModel = searchViewModel,
                         onPlayJellyfin = playJellyfin,
+                        onPlayLocalDirect = {},
                         backstack = backstack,
                         displayedDestinations = listOf(currentDestination),
                         browsingPaused = true,
@@ -973,7 +982,9 @@ private fun libraryIcon(library: me.xdan.aperture.data.local.entity.RemoteLibrar
 @Composable
 private fun NavContent(
     homeViewModel: HomeViewModel,
+    searchViewModel: me.xdan.aperture.ui.screen.search.SearchViewModel,
     onPlayJellyfin: (MediaKey.Jellyfin, Boolean) -> Unit,
+    onPlayLocalDirect: (Long) -> Unit,
     backstack: NavBackStack<Destination>,
     displayedDestinations: List<Destination>,
     browsingPaused: Boolean,
@@ -1061,6 +1072,7 @@ private fun NavContent(
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinHomeScreen(
                             viewModel = koinViewModel(),
                             onItemClick = { item, from -> details.open(item, from) },
+                            onPlayDirect = { key -> onPlayJellyfin(key, false) },
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused
@@ -1077,17 +1089,19 @@ private fun NavContent(
                         onFocusKeyChanged = onHomeFocusKeyChanged,
                         onContentFocused = contentFocused,
                         onActiveMediaChanged = onActiveMediaChanged,
-                        onOpenLibrary = onOpenLibrary
+                        onOpenLibrary = onOpenLibrary,
+                        onPlayDirect = onPlayLocalDirect,
                     )
                     is Destination.Search -> {
                         SearchScreen(
-                            viewModel = koinViewModel(),
+                            viewModel = searchViewModel,
                             onMediaClick = mediaClick,
                             onMediaLongClick = mediaLongClick,
                             onRemoteClick = { item, from -> details.open(item, from) },
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
-                            onContentFocused = contentFocused
+                            onContentFocused = contentFocused,
+                            showInlineSearchBar = !usesMouse,
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }
