@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -84,6 +85,7 @@ fun HomeScreen(
     onContentFocused: (FocusRequester) -> Unit,
     onActiveMediaChanged: (Long) -> Unit = {},
     onOpenLibrary: (Destination) -> Unit = {},
+    onPlayDirect: ((Long) -> Unit)? = null,
     browsingPaused: Boolean = false
 ) {
     val state by viewModel.homeState.collectAsState()
@@ -159,6 +161,7 @@ fun HomeScreen(
                     onContentFocused = onContentFocused,
                     onActiveMediaChanged = onActiveMediaChanged,
                     onOpenLibrary = onOpenLibrary,
+                    onPlayDirect = onPlayDirect,
                     roundedSpotlight = roundedSpotlight,
                     browsingPaused = browsingPaused
                 )
@@ -180,6 +183,7 @@ private fun HomeContent(
     onContentFocused: (FocusRequester) -> Unit,
     onActiveMediaChanged: (Long) -> Unit,
     onOpenLibrary: (Destination) -> Unit,
+    onPlayDirect: ((Long) -> Unit)?,
     roundedSpotlight: Boolean,
     browsingPaused: Boolean
 ) {
@@ -272,6 +276,7 @@ private fun HomeContent(
                     onFocusKeyChanged = onFocusKeyChanged,
                     onContentFocused = onContentFocused,
                     onActiveMediaChanged = onActiveMediaChanged,
+                    onPlayDirect = onPlayDirect,
                     allowUnfocusedArtworkUpdates = allowUnfocusedSpotlightUpdates,
                     roundedSpotlight = roundedSpotlight,
                     browsingPaused = browsingPaused
@@ -314,6 +319,7 @@ private fun FeaturedCarousel(
     onFocusKeyChanged: (String) -> Unit,
     onContentFocused: (FocusRequester) -> Unit,
     onActiveMediaChanged: (Long) -> Unit,
+    onPlayDirect: ((Long) -> Unit)?,
     allowUnfocusedArtworkUpdates: Boolean,
     roundedSpotlight: Boolean,
     browsingPaused: Boolean
@@ -360,10 +366,16 @@ private fun FeaturedCarousel(
         }
     }
 
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val heroHeight = if (usesMouse) {
+            (maxWidth * 0.44f).coerceIn(420.dp, 600.dp)
+        } else {
+            400.dp
+        }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (usesMouse) 432.dp else 400.dp)
+            .height(heroHeight)
             .padding(horizontal = if (usesMouse) 24.dp else 16.dp, vertical = if (usesMouse) 10.dp else 16.dp)
             .then(if (usesMouse) Modifier else Modifier.focusGlow(focusActiveSpotlight, shape = spotlightShape)),
         shape = spotlightShape,
@@ -495,54 +507,90 @@ private fun FeaturedCarousel(
 
                         Spacer(modifier = Modifier.height(2.dp))
 
-                        Button(
-                            onClick = {
-                                onMediaClick(
-                                    media.id,
-                                    watchNowFocusRequester,
-                                    false
-                                )
-                            },
-                            shape = ButtonDefaults.shape(CircleShape),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .then(
-                                    if (drawerFocusRequester != null) {
-                                        Modifier.focusProperties { left = drawerFocusRequester }
-                                    } else Modifier
-                                )
-                                .focusRequester(watchNowFocusRequester)
-                                .onFocusChanged {
-                                    isWatchNowFocused = it.isFocused
-                                    if (it.isFocused) {
-                                        onFocusKeyChanged(HOME_SPOTLIGHT_FOCUS_KEY)
-                                        onContentFocused(watchNowFocusRequester)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (usesMouse && onPlayDirect != null) {
+                                        onPlayDirect(media.id)
+                                    } else {
+                                        onMediaClick(
+                                            media.id,
+                                            watchNowFocusRequester,
+                                            false
+                                        )
                                     }
                                 },
-                            colors = if (ApertureTheme.isMaterialTv) {
-                                ButtonDefaults.colors()
-                            } else {
-                                ButtonDefaults.colors(
-                                    containerColor = ApertureTheme.colorScheme.primary,
-                                    contentColor = ApertureTheme.colorScheme.onPrimary,
-                                    focusedContainerColor = ApertureTheme.colorScheme.primary,
-                                    focusedContentColor = ApertureTheme.colorScheme.onPrimary,
-                                    pressedContainerColor = ApertureTheme.colorScheme.primary,
-                                    pressedContentColor = ApertureTheme.colorScheme.onPrimary
+                                shape = ButtonDefaults.shape(CircleShape),
+                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .then(
+                                        if (drawerFocusRequester != null) {
+                                            Modifier.focusProperties { left = drawerFocusRequester }
+                                        } else Modifier
+                                    )
+                                    .focusRequester(watchNowFocusRequester)
+                                    .onFocusChanged {
+                                        isWatchNowFocused = it.isFocused
+                                        if (it.isFocused) {
+                                            onFocusKeyChanged(HOME_SPOTLIGHT_FOCUS_KEY)
+                                            onContentFocused(watchNowFocusRequester)
+                                        }
+                                    },
+                                colors = if (ApertureTheme.isMaterialTv) {
+                                    ButtonDefaults.colors()
+                                } else {
+                                    ButtonDefaults.colors(
+                                        containerColor = ApertureTheme.colorScheme.primary,
+                                        contentColor = ApertureTheme.colorScheme.onPrimary,
+                                        focusedContainerColor = ApertureTheme.colorScheme.primary,
+                                        focusedContentColor = ApertureTheme.colorScheme.onPrimary,
+                                        pressedContainerColor = ApertureTheme.colorScheme.primary,
+                                        pressedContentColor = ApertureTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = when {
+                                        isContinue -> "Continue"
+                                        isCompleted -> "Rewatch"
+                                        else -> "Watch Now"
+                                    },
+                                    fontFamily = ApertureBrandFontFamily,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    isContinue -> "Continue"
-                                    isCompleted -> "Rewatch"
-                                    else -> "Watch Now"
-                                },
-                                fontFamily = ApertureBrandFontFamily,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            if (usesMouse) {
+                                androidx.compose.material3.Surface(
+                                    onClick = {
+                                        onMediaClick(media.id, watchNowFocusRequester, false)
+                                    },
+                                    shape = CircleShape,
+                                    color = ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                                    contentColor = Color.White,
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Text(
+                                            text = "Details",
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -628,6 +676,7 @@ private fun FeaturedCarousel(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -681,17 +730,6 @@ private fun HomeMediaRow(
                 ),
                 color = ApertureTheme.colorScheme.onSurface,
             )
-            androidx.compose.material3.Surface(
-                shape = CircleShape,
-                color = ApertureTheme.colorScheme.surfaceContainerHigh,
-                contentColor = ApertureTheme.colorScheme.onSurfaceVariant,
-            ) {
-                Text(
-                    text = row.items.size.toString(),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                )
-            }
             Spacer(Modifier.weight(1f))
             if (usesMouse && row.hasMore && moreDestination != null) {
                 androidx.compose.material3.Surface(

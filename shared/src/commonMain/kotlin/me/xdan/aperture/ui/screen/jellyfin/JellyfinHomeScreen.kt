@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudQueue
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -147,6 +148,7 @@ class JellyfinHomeViewModel(
 fun JellyfinHomeScreen(
     viewModel: JellyfinHomeViewModel,
     onItemClick: (CatalogItem, FocusRequester) -> Unit,
+    onPlayDirect: ((me.xdan.aperture.domain.model.MediaKey.Jellyfin) -> Unit)? = null,
     drawerFocusRequester: FocusRequester? = null,
     contentEntryFocusRequester: FocusRequester = FocusRequester.Default,
     onContentFocused: (FocusRequester) -> Unit = {}
@@ -201,6 +203,7 @@ fun JellyfinHomeScreen(
                     items = spotlight,
                     rounded = roundedSpotlight,
                     onOpen = onItemClick,
+                    onPlayDirect = onPlayDirect,
                     entryFocusRequester = null,
                     drawerFocusRequester = drawerFocusRequester,
                     onFocused = {
@@ -235,17 +238,6 @@ fun JellyfinHomeScreen(
                                 ),
                                 color = ApertureTheme.colorScheme.onSurface,
                             )
-                            androidx.compose.material3.Surface(
-                                shape = CircleShape,
-                                color = ApertureTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = ApertureTheme.colorScheme.onSurfaceVariant,
-                            ) {
-                                Text(
-                                    text = row.items.size.toString(),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                )
-                            }
                         }
                         DesktopAwareShelfRow(
                             modifier = Modifier.height(if (row.landscape) 196.dp else 276.dp).graphicsLayer { clip = false },
@@ -285,6 +277,7 @@ private fun SpotlightCarousel(
     items: List<CatalogItem>,
     rounded: Boolean,
     onOpen: (CatalogItem, FocusRequester) -> Unit,
+    onPlayDirect: ((me.xdan.aperture.domain.model.MediaKey.Jellyfin) -> Unit)?,
     entryFocusRequester: FocusRequester?,
     drawerFocusRequester: FocusRequester?,
     onFocused: (FocusRequester) -> Unit,
@@ -304,10 +297,16 @@ private fun SpotlightCarousel(
             activeArtwork(artwork)
         }
     }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val heroHeight = if (usesMouse) {
+            (maxWidth * 0.44f).coerceIn(420.dp, 600.dp)
+        } else {
+            400.dp
+        }
     androidx.tv.material3.Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (usesMouse) 432.dp else 400.dp)
+            .height(heroHeight)
             .padding(horizontal = if (usesMouse) 24.dp else 16.dp, vertical = if (usesMouse) 10.dp else 16.dp),
         shape = shape,
         colors = androidx.tv.material3.SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
@@ -392,38 +391,75 @@ private fun SpotlightCarousel(
                             )
                         }
                         Spacer(Modifier.height(2.dp))
-                        androidx.tv.material3.Button(
-                            onClick = { onOpen(item, requester) },
-                            shape = androidx.tv.material3.ButtonDefaults.shape(CircleShape),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .then(if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
-                                .focusRequester(requester)
-                                .onFocusChanged { if (it.isFocused) onFocused(requester) },
-                            colors = if (ApertureTheme.isMaterialTv) {
-                                androidx.tv.material3.ButtonDefaults.colors()
-                            } else {
-                                androidx.tv.material3.ButtonDefaults.colors(
-                                    containerColor = primary,
-                                    contentColor = ApertureTheme.colorScheme.onPrimary,
-                                    focusedContainerColor = primary,
-                                    focusedContentColor = ApertureTheme.colorScheme.onPrimary,
-                                    pressedContainerColor = primary,
-                                    pressedContentColor = ApertureTheme.colorScheme.onPrimary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            androidx.tv.material3.Button(
+                                onClick = {
+                                    val jfKey = item.key as? me.xdan.aperture.domain.model.MediaKey.Jellyfin
+                                    if (usesMouse && onPlayDirect != null && jfKey != null && item.kind != CatalogItem.Kind.SHOW) {
+                                        onPlayDirect(jfKey)
+                                    } else {
+                                        onOpen(item, requester)
+                                    }
+                                },
+                                shape = androidx.tv.material3.ButtonDefaults.shape(CircleShape),
+                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .then(if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
+                                    .focusRequester(requester)
+                                    .onFocusChanged { if (it.isFocused) onFocused(requester) },
+                                colors = if (ApertureTheme.isMaterialTv) {
+                                    androidx.tv.material3.ButtonDefaults.colors()
+                                } else {
+                                    androidx.tv.material3.ButtonDefaults.colors(
+                                        containerColor = primary,
+                                        contentColor = ApertureTheme.colorScheme.onPrimary,
+                                        focusedContainerColor = primary,
+                                        focusedContentColor = ApertureTheme.colorScheme.onPrimary,
+                                        pressedContainerColor = primary,
+                                        pressedContentColor = ApertureTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    when {
+                                        item.progress > 0f -> "Continue"
+                                        item.played -> "Rewatch"
+                                        else -> "Watch Now"
+                                    },
+                                    fontFamily = ApertureBrandFontFamily,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                when {
-                                    item.progress > 0f -> "Continue"
-                                    item.played -> "Rewatch"
-                                    else -> "Watch Now"
-                                },
-                                fontFamily = ApertureBrandFontFamily,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            if (usesMouse) {
+                                androidx.compose.material3.Surface(
+                                    onClick = { onOpen(item, requester) },
+                                    shape = CircleShape,
+                                    color = ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                                    contentColor = androidx.compose.ui.graphics.Color.White,
+                                    border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f)),
+                                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Text(
+                                            text = "Details",
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -482,5 +518,6 @@ private fun SpotlightCarousel(
                 }
             }
         }
+    }
     }
 }
