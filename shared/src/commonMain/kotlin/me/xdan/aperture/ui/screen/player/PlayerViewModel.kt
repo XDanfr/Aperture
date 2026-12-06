@@ -176,6 +176,7 @@ class PlayerViewModel constructor(
         // Jellyfin titles go out with their negative display id, the same id the phone's library uses
         viewModelScope.launch { _media.collect { companionHub.onPlaybackMedia(it) } }
         viewModelScope.launch { _nextEpisode.collect { companionHub.onNextEpisodeAvailable(it != null) } }
+        viewModelScope.launch { _subtitleDelayMs.collect { companionHub.onSubtitleDelayChanged(it) } }
         viewModelScope.launch {
             companionHub.playerCommands.collect { command ->
                 when (command) {
@@ -201,6 +202,49 @@ class PlayerViewModel constructor(
                     is me.xdan.aperture.companion.CompanionPlayerCommand.LoadJellyfin -> {
                         saveProgressNow()
                         loadJellyfin(command.itemId, command.fromStart)
+                    }
+                    is me.xdan.aperture.companion.CompanionPlayerCommand.SelectAudioTrack -> {
+                        val match = player.tracks.value.groups
+                            .filter { it.type == TrackTypes.AUDIO }
+                            .flatMap { it.tracks }
+                            .firstOrNull { "${it.groupId}:${it.indexInGroup}" == command.trackId }
+                        if (match != null && match.isSupported) {
+                            player.setTrackTypeDisabled(TrackTypes.AUDIO, false)
+                            player.selectTrack(match)
+                            showOsdBriefly()
+                        }
+                    }
+                    is me.xdan.aperture.companion.CompanionPlayerCommand.SelectSubtitleTrack -> {
+                        if (command.trackId == null) {
+                            player.setTrackTypeDisabled(TrackTypes.TEXT, true)
+                            player.clearTrackOverrides(TrackTypes.TEXT)
+                            showOsdBriefly()
+                        } else {
+                            val match = player.tracks.value.groups
+                                .filter { it.type == TrackTypes.TEXT }
+                                .flatMap { it.tracks }
+                                .firstOrNull { "${it.groupId}:${it.indexInGroup}" == command.trackId }
+                            if (match != null && match.isSupported) {
+                                player.setTrackTypeDisabled(TrackTypes.TEXT, false)
+                                player.selectTrack(match)
+                                showOsdBriefly()
+                            }
+                        }
+                    }
+                    is me.xdan.aperture.companion.CompanionPlayerCommand.AdjustSubtitleDelay -> {
+                        adjustSubtitleDelay(command.deltaMs)
+                        showOsdBriefly()
+                    }
+                    me.xdan.aperture.companion.CompanionPlayerCommand.ResetSubtitleDelay -> {
+                        resetSubtitleDelay()
+                        showOsdBriefly()
+                    }
+                    is me.xdan.aperture.companion.CompanionPlayerCommand.SetVolume -> {
+                        if (player.isMuted.value && command.volume > 0f) player.setMuted(false)
+                        player.setVolume(command.volume.coerceIn(0f, 1f))
+                    }
+                    me.xdan.aperture.companion.CompanionPlayerCommand.ToggleMute -> {
+                        player.setMuted(!player.isMuted.value)
                     }
                 }
             }
@@ -721,7 +765,7 @@ class PlayerViewModel constructor(
 
     /**
      * tells the server playback stopped. Runs outside the view model's scope, since this is also
-     * called as the player closes
+     * called as the player closes :p
      */
     private fun finishJellyfinSession(completed: Boolean = false) {
         val stream = jellyfinStream ?: return

@@ -1,9 +1,6 @@
 package me.xdan.aperture.mobile.ui.screens
 
 import android.os.SystemClock
-import me.xdan.aperture.ui.theme.SeasonalSnowPopupHost
-import me.xdan.aperture.ui.theme.seasonalSnowCap
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -14,6 +11,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,27 +25,40 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAddCheck
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SubtitlesOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -56,25 +70,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
-import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,26 +94,65 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.exp
 import me.xdan.aperture.companion.protocol.CompanionCommand
+import me.xdan.aperture.companion.protocol.CompanionTrack
 import me.xdan.aperture.mobile.data.Library
 import me.xdan.aperture.mobile.data.LibraryEntry
 import me.xdan.aperture.mobile.data.LiveNowPlaying
 import me.xdan.aperture.mobile.ui.components.Artwork
+import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
 import me.xdan.aperture.mobile.ui.components.CompanionShapes
+import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.mobile.ui.components.bentoGroupShape
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
+import me.xdan.aperture.ui.theme.SeasonalSnowPopupHost
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+
+/**
+ * tactile Material 3 Expressive squish on press: subtly compresses vertically while widening
+ * horizontally with fast spatial spring physics, pairing with expressive shape morphing
+ */
+private fun Modifier.expressiveSquish(
+    interactionSource: MutableInteractionSource,
+    pressedScaleX: Float = 1.06f,
+    pressedScaleY: Float = 0.89f,
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scaleX by animateFloatAsState(
+        targetValue = if (pressed) pressedScaleX else 1f,
+        animationSpec = CompanionMotion.brandFastSpatial(),
+        label = "squishX",
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (pressed) pressedScaleY else 1f,
+        animationSpec = CompanionMotion.brandFastSpatial(),
+        label = "squishY",
+    )
+    graphicsLayer {
+        this.scaleX = scaleX
+        this.scaleY = scaleY
+    }
+}
+
+private enum class NowPlayingPopup { SUBTITLES, AUDIO, VOLUME }
 
 /**
  * playback progress, updated every frame between TV updates
@@ -225,21 +274,26 @@ fun NowPlayingBar(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    val back10Int = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCommand(CompanionCommand.SeekBy(-10_000))
                         },
-                        modifier = Modifier.size(40.dp)
+                        interactionSource = back10Int,
+                        modifier = Modifier.size(40.dp).expressiveSquish(back10Int)
                     ) {
                         Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds")
                     }
+                    val playMiniInt = remember { MutableInteractionSource() }
                     FilledIconButton(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCommand(CompanionCommand.TogglePlayback)
                         },
-                        shapes = IconButtonDefaults.shapes()
+                        shapes = IconButtonDefaults.shapes(),
+                        interactionSource = playMiniInt,
+                        modifier = Modifier.expressiveSquish(playMiniInt, pressedScaleX = 1.08f, pressedScaleY = 0.88f)
                     ) {
                         AnimatedContent(
                             targetState = np.isPlaying,
@@ -255,12 +309,14 @@ fun NowPlayingBar(
                             )
                         }
                     }
+                    val fwd10Int = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCommand(CompanionCommand.SeekBy(10_000))
                         },
-                        modifier = Modifier.size(40.dp)
+                        interactionSource = fwd10Int,
+                        modifier = Modifier.size(40.dp).expressiveSquish(fwd10Int)
                     ) {
                         Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds")
                     }
@@ -291,6 +347,7 @@ fun NowPlayingSheet(
     val position = progress.positionMs.coerceAtLeast(0L)
     var scrubbing by remember { mutableStateOf(false) }
     var scrubValue by remember { mutableFloatStateOf(0f) }
+    var activePopup by remember { mutableStateOf<NowPlayingPopup?>(null) }
 
     val matchedMedia = remember(library, np.mediaId) {
         library?.items?.firstOrNull { it.id == np.mediaId }
@@ -298,6 +355,8 @@ fun NowPlayingSheet(
     val matchedEntry = remember(library, matchedMedia) {
         if (library != null && matchedMedia != null) library.entryFor(matchedMedia) else null
     }
+    val selectedSub = remember(np.subtitleTracks) { np.subtitleTracks.firstOrNull { it.selected } }
+    val selectedAudio = remember(np.audioTracks) { np.audioTracks.firstOrNull { it.selected } }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -308,6 +367,7 @@ fun NowPlayingSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
@@ -508,33 +568,38 @@ fun NowPlayingSheet(
                 }
             }
 
-            // 5-button primary transport row tuned for 344dp Fold5 cover widths
+            // 5-button primary transport row with tactile M3 Expressive spring squish
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                val r30Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.SeekBy(-30_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(38.dp)
+                    interactionSource = r30Int,
+                    modifier = Modifier.size(38.dp).expressiveSquish(r30Int)
                 ) {
                     Icon(Icons.Rounded.Replay30, contentDescription = "Back 30 seconds", modifier = Modifier.size(19.dp))
                 }
+                val r10Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.SeekBy(-10_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(44.dp)
+                    interactionSource = r10Int,
+                    modifier = Modifier.size(44.dp).expressiveSquish(r10Int)
                 ) {
                     Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", modifier = Modifier.size(22.dp))
                 }
                 var playPauseShed by remember { mutableIntStateOf(0) }
+                val playSheetInt = remember { MutableInteractionSource() }
                 FilledIconButton(
                     onClick = {
                         playPauseShed++
@@ -542,8 +607,10 @@ fun NowPlayingSheet(
                         onCommand(CompanionCommand.TogglePlayback)
                     },
                     shapes = IconButtonDefaults.shapes(),
+                    interactionSource = playSheetInt,
                     modifier = Modifier
                         .size(width = 80.dp, height = 60.dp)
+                        .expressiveSquish(playSheetInt, pressedScaleX = 1.09f, pressedScaleY = 0.87f)
                         .seasonalSnowCap(cornerInset = 18.dp, maxHeight = 4.4.dp, shedVersion = playPauseShed, seedBias = 71, catchChance = 0.62f)
                 ) {
                     AnimatedContent(
@@ -561,35 +628,108 @@ fun NowPlayingSheet(
                         )
                     }
                 }
+                val f10Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.SeekBy(10_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(44.dp)
+                    interactionSource = f10Int,
+                    modifier = Modifier.size(44.dp).expressiveSquish(f10Int)
                 ) {
                     Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds", modifier = Modifier.size(22.dp))
                 }
+                val f30Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.SeekBy(30_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(38.dp)
+                    interactionSource = f30Int,
+                    modifier = Modifier.size(38.dp).expressiveSquish(f30Int)
                 ) {
                     Icon(Icons.Rounded.Forward30, contentDescription = "Forward 30 seconds", modifier = Modifier.size(19.dp))
                 }
             }
 
-            // secondary quick actions
+            // playback controls strip: Subtitles, Audio, Volume popups
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth()
+            ) {
+                val subInt = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        activePopup = NowPlayingPopup.SUBTITLES
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    interactionSource = subInt,
+                    modifier = Modifier.weight(1f).expressiveSquish(subInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                ) {
+                    Icon(
+                        if (selectedSub != null) Icons.Rounded.Subtitles else Icons.Rounded.SubtitlesOff,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        selectedSub?.language?.uppercase() ?: "Subs",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val audioInt = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        activePopup = NowPlayingPopup.AUDIO
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    interactionSource = audioInt,
+                    modifier = Modifier.weight(1f).expressiveSquish(audioInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                ) {
+                    Icon(Icons.Rounded.Audiotrack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        selectedAudio?.language?.uppercase() ?: "Audio",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val volInt = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        activePopup = NowPlayingPopup.VOLUME
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    interactionSource = volInt,
+                    modifier = Modifier.weight(1f).expressiveSquish(volInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                ) {
+                    Icon(
+                        if (np.isMuted || np.volume <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (np.isMuted) "Muted" else "${(np.volume * 100).toInt()}%",
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            // secondary quick actions with expressive squish
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth()
             ) {
                 var restartShed by remember { mutableIntStateOf(0) }
+                val restartInt = remember { MutableInteractionSource() }
                 FilledTonalButton(
                     onClick = {
                         restartShed++
@@ -597,13 +737,17 @@ fun NowPlayingSheet(
                         onCommand(CompanionCommand.SeekTo(0L))
                     },
                     shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = restartShed, seedBias = 73)
+                    interactionSource = restartInt,
+                    modifier = Modifier
+                        .expressiveSquish(restartInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                        .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = restartShed, seedBias = 73)
                 ) {
                     Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Restart")
                 }
                 var introShed by remember { mutableIntStateOf(0) }
+                val introInt = remember { MutableInteractionSource() }
                 FilledTonalButton(
                     onClick = {
                         introShed++
@@ -611,7 +755,10 @@ fun NowPlayingSheet(
                         onCommand(CompanionCommand.SeekBy(85_000L))
                     },
                     shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = introShed, seedBias = 75)
+                    interactionSource = introInt,
+                    modifier = Modifier
+                        .expressiveSquish(introInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                        .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = introShed, seedBias = 75)
                 ) {
                     Icon(Icons.Rounded.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -620,6 +767,7 @@ fun NowPlayingSheet(
                 if (matchedMedia != null && onFavourite != null) {
                     val isFav = matchedMedia.isFavorite
                     var favShed by remember { mutableIntStateOf(0) }
+                    val favInt = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = {
                             favShed++
@@ -627,10 +775,13 @@ fun NowPlayingSheet(
                             onFavourite(matchedMedia.id, !isFav)
                         },
                         shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = favShed, seedBias = 77)
+                        interactionSource = favInt,
+                        modifier = Modifier
+                            .expressiveSquish(favInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                            .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = favShed, seedBias = 77)
                     ) {
                         Icon(
-                            if (isFav) Icons.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            if (isFav) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -640,6 +791,7 @@ fun NowPlayingSheet(
                 }
                 if (matchedEntry != null && onOpenDetails != null) {
                     var detailsShed by remember { mutableIntStateOf(0) }
+                    val detailsInt = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = {
                             detailsShed++
@@ -647,7 +799,10 @@ fun NowPlayingSheet(
                             onOpenDetails(matchedEntry)
                         },
                         shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = detailsShed, seedBias = 79)
+                        interactionSource = detailsInt,
+                        modifier = Modifier
+                            .expressiveSquish(detailsInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                            .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = detailsShed, seedBias = 79)
                     ) {
                         Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -656,6 +811,7 @@ fun NowPlayingSheet(
                 }
                 if (np.hasNextEpisode) {
                     var nextShed by remember { mutableIntStateOf(0) }
+                    val nextInt = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = {
                             nextShed++
@@ -663,7 +819,10 @@ fun NowPlayingSheet(
                             onCommand(CompanionCommand.NextEpisode)
                         },
                         shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = nextShed, seedBias = 81)
+                        interactionSource = nextInt,
+                        modifier = Modifier
+                            .expressiveSquish(nextInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                            .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = nextShed, seedBias = 81)
                     ) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -671,6 +830,7 @@ fun NowPlayingSheet(
                     }
                 }
                 var stopShed by remember { mutableIntStateOf(0) }
+                val stopInt = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = {
                         stopShed++
@@ -679,7 +839,10 @@ fun NowPlayingSheet(
                         onDismiss()
                     },
                     shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = stopShed, seedBias = 83)
+                    interactionSource = stopInt,
+                    modifier = Modifier
+                        .expressiveSquish(stopInt, pressedScaleX = 1.04f, pressedScaleY = 0.91f)
+                        .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = stopShed, seedBias = 83)
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -691,4 +854,389 @@ fun NowPlayingSheet(
         }
         }
     }
+
+    // popups for Subtitles (tracks + sync), Audio tracks, and Volume
+    when (activePopup) {
+        NowPlayingPopup.SUBTITLES -> SubtitlesControlSheet(
+            tracks = np.subtitleTracks,
+            subtitleDelayMs = np.subtitleDelayMs,
+            onSelectTrack = { trackId -> onCommand(CompanionCommand.SelectSubtitleTrack(trackId)) },
+            onAdjustDelay = { delta -> onCommand(CompanionCommand.AdjustSubtitleDelay(delta)) },
+            onResetDelay = { onCommand(CompanionCommand.ResetSubtitleDelay) },
+            onDismiss = { activePopup = null },
+        )
+        NowPlayingPopup.AUDIO -> AudioTrackControlSheet(
+            tracks = np.audioTracks,
+            onSelectTrack = { trackId ->
+                onCommand(CompanionCommand.SelectAudioTrack(trackId))
+                activePopup = null
+            },
+            onDismiss = { activePopup = null },
+        )
+        NowPlayingPopup.VOLUME -> VolumeControlSheet(
+            volume = np.volume,
+            isMuted = np.isMuted,
+            onSetVolume = { v -> onCommand(CompanionCommand.SetVolume(v)) },
+            onToggleMute = { onCommand(CompanionCommand.ToggleMute) },
+            onDismiss = { activePopup = null },
+        )
+        null -> Unit
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SubtitlesControlSheet(
+    tracks: List<CompanionTrack>,
+    subtitleDelayMs: Long,
+    onSelectTrack: (String?) -> Unit,
+    onAdjustDelay: (Long) -> Unit,
+    onResetDelay: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val hasSelected = tracks.any { it.selected }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ExpressiveShapeMedallion(
+                    shape = MaterialShapes.Cookie6Sided.toShape(),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    size = 42.dp,
+                ) {
+                    Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                Column {
+                    Text("Subtitles", style = CompanionEmphasizedType.titleEmphasized)
+                    Text(
+                        tracks.firstOrNull { it.selected }?.label ?: "Off",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // subtitle sync bento card
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Subtitle sync", style = CompanionEmphasizedType.titleMediumEmphasized)
+                        Text(
+                            formatSubtitleDelay(subtitleDelayMs),
+                            style = CompanionEmphasizedType.labelEmphasized,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val earlierInt = remember { MutableInteractionSource() }
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAdjustDelay(-100L)
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            interactionSource = earlierInt,
+                            modifier = Modifier.weight(1f).expressiveSquish(earlierInt, 1.04f, 0.91f),
+                        ) {
+                            Icon(Icons.Rounded.FastRewind, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("-0.1s", maxLines = 1)
+                        }
+                        val resetInt = remember { MutableInteractionSource() }
+                        OutlinedButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onResetDelay()
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            interactionSource = resetInt,
+                            modifier = Modifier.weight(0.9f).expressiveSquish(resetInt, 1.04f, 0.91f),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Reset sync", modifier = Modifier.size(16.dp))
+                        }
+                        val laterInt = remember { MutableInteractionSource() }
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAdjustDelay(100L)
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            interactionSource = laterInt,
+                            modifier = Modifier.weight(1f).expressiveSquish(laterInt, 1.04f, 0.91f),
+                        ) {
+                            Icon(Icons.Rounded.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("+0.1s", maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // track list
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                val total = tracks.size + 1
+                item(key = "sub-off") {
+                    TrackChoiceRow(
+                        label = "Off",
+                        subtitle = null,
+                        selected = !hasSelected,
+                        shape = bentoGroupShape(0, total, outer = 22.dp, inner = 6.dp),
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectTrack(null)
+                        },
+                    )
+                }
+                itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
+                    TrackChoiceRow(
+                        label = track.label,
+                        subtitle = track.language?.uppercase(),
+                        selected = track.selected,
+                        shape = bentoGroupShape(idx + 1, total, outer = 22.dp, inner = 6.dp),
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectTrack(track.id)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AudioTrackControlSheet(
+    tracks: List<CompanionTrack>,
+    onSelectTrack: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ExpressiveShapeMedallion(
+                    shape = MaterialShapes.SoftBurst.toShape(),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    size = 42.dp,
+                ) {
+                    Icon(Icons.Rounded.Audiotrack, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                Column {
+                    Text("Audio track", style = CompanionEmphasizedType.titleEmphasized)
+                    Text(
+                        tracks.firstOrNull { it.selected }?.label ?: "Default",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (tracks.isEmpty()) {
+                Text(
+                    "No selectable audio tracks reported for this title.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    itemsIndexed(tracks, key = { _, t -> t.id }) { idx, track ->
+                        TrackChoiceRow(
+                            label = track.label,
+                            subtitle = track.language?.uppercase(),
+                            selected = track.selected,
+                            shape = bentoGroupShape(idx, tracks.size, outer = 22.dp, inner = 6.dp),
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectTrack(track.id)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun VolumeControlSheet(
+    volume: Float,
+    isMuted: Boolean,
+    onSetVolume: (Float) -> Unit,
+    onToggleMute: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    var sliderValue by remember(volume, isMuted) { mutableFloatStateOf(if (isMuted) 0f else volume.coerceIn(0f, 1f)) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ExpressiveShapeMedallion(
+                        shape = MaterialShapes.Clover4Leaf.toShape(),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        size = 42.dp,
+                    ) {
+                        Icon(
+                            if (isMuted || sliderValue <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column {
+                        Text("Volume", style = CompanionEmphasizedType.titleEmphasized)
+                        Text(
+                            if (isMuted) "Muted" else "${(sliderValue * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                val muteInt = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleMute()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    interactionSource = muteInt,
+                    modifier = Modifier.expressiveSquish(muteInt, 1.05f, 0.90f),
+                ) {
+                    Text(if (isMuted) "Unmute" else "Mute")
+                }
+            }
+
+            Slider(
+                value = sliderValue,
+                onValueChange = { next ->
+                    sliderValue = next
+                    onSetVolume(next)
+                },
+                valueRange = 0f..1f,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackChoiceRow(
+    label: String,
+    subtitle: String?,
+    selected: Boolean,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        interactionSource = interaction,
+        modifier = Modifier.fillMaxWidth().expressiveSquish(interaction, 1.02f, 0.95f),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = if (selected) CompanionEmphasizedType.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank() && !label.equals(subtitle, ignoreCase = true)) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (selected) {
+                Icon(Icons.Rounded.Check, contentDescription = "Selected", modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+private fun formatSubtitleDelay(delayMs: Long): String = when {
+    delayMs == 0L -> "0 ms"
+    abs(delayMs) < 1_000L -> String.format(Locale.getDefault(), "%+d ms", delayMs)
+    else -> String.format(Locale.getDefault(), "%+.1f s", delayMs / 1_000f)
 }

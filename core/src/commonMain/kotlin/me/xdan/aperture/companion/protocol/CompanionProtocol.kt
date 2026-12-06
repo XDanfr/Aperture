@@ -224,6 +224,14 @@ data class LibrarySnapshot(
 )
 
 @Serializable
+data class CompanionTrack(
+    val id: String,
+    val label: String,
+    val language: String? = null,
+    val selected: Boolean = false
+)
+
+@Serializable
 data class NowPlaying(
     val mediaId: Long,
     val title: String,
@@ -236,6 +244,11 @@ data class NowPlaying(
     val positionMs: Long,
     val durationMs: Long,
     val hasNextEpisode: Boolean = false,
+    val audioTracks: List<CompanionTrack> = emptyList(),
+    val subtitleTracks: List<CompanionTrack> = emptyList(),
+    val subtitleDelayMs: Long = 0L,
+    val volume: Float = 1f,
+    val isMuted: Boolean = false,
     /** wall-clock time the position was sampled, so the phone can interpolate smoothly */
     val sampledAt: Long = System.currentTimeMillis()
 )
@@ -294,6 +307,24 @@ sealed interface CompanionCommand {
 
     @Serializable @SerialName("favorite")
     data class SetFavorite(val mediaId: Long, val favorite: Boolean) : CompanionCommand
+
+    @Serializable @SerialName("select_audio")
+    data class SelectAudioTrack(val trackId: String) : CompanionCommand
+
+    @Serializable @SerialName("select_subtitle")
+    data class SelectSubtitleTrack(val trackId: String? = null) : CompanionCommand
+
+    @Serializable @SerialName("subtitle_delay_by")
+    data class AdjustSubtitleDelay(val deltaMs: Long) : CompanionCommand
+
+    @Serializable @SerialName("subtitle_delay_reset")
+    data object ResetSubtitleDelay : CompanionCommand
+
+    @Serializable @SerialName("set_volume")
+    data class SetVolume(val volume: Float) : CompanionCommand
+
+    @Serializable @SerialName("toggle_mute")
+    data object ToggleMute : CompanionCommand
 }
 
 /** A TMDB path at [size], or a Jellyfin title's artwork, which arrives as a full URL */

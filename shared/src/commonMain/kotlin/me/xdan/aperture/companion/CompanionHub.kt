@@ -27,6 +27,7 @@ import me.xdan.aperture.companion.protocol.CompanionCommand
 import me.xdan.aperture.companion.protocol.CompanionMedia
 import me.xdan.aperture.companion.protocol.CompanionMediaType
 import me.xdan.aperture.companion.protocol.CompanionProtocol
+import me.xdan.aperture.companion.protocol.CompanionTrack
 import me.xdan.aperture.companion.protocol.PhoneColors
 import me.xdan.aperture.ui.theme.PhoneThemeId
 import me.xdan.aperture.companion.protocol.ErrorBody
@@ -55,7 +56,7 @@ data class PairingSession(
     val pairedDeviceName: String? = null
 )
 
-/** commands for the active PlayerViewModel :/ */
+/** commands for the active PlayerViewModel */
 sealed interface CompanionPlayerCommand {
     data object Toggle : CompanionPlayerCommand
     data class SeekTo(val positionMs: Long) : CompanionPlayerCommand
@@ -63,6 +64,12 @@ sealed interface CompanionPlayerCommand {
     data object NextEpisode : CompanionPlayerCommand
     data class Load(val mediaId: Long, val fromStart: Boolean) : CompanionPlayerCommand
     data class LoadJellyfin(val itemId: String, val fromStart: Boolean) : CompanionPlayerCommand
+    data class SelectAudioTrack(val trackId: String) : CompanionPlayerCommand
+    data class SelectSubtitleTrack(val trackId: String?) : CompanionPlayerCommand
+    data class AdjustSubtitleDelay(val deltaMs: Long) : CompanionPlayerCommand
+    data object ResetSubtitleDelay : CompanionPlayerCommand
+    data class SetVolume(val volume: Float) : CompanionPlayerCommand
+    data object ToggleMute : CompanionPlayerCommand
 }
 
 /** navigation the activity performs for a phone */
@@ -121,6 +128,7 @@ class CompanionHub(
     private val nowPlayingMedia = combine(playerMedia, playerVisible) { media, visible -> media.takeIf { visible } }
         .stateIn(scope, SharingStarted.Eagerly, null)
     private val hasNextEpisode = MutableStateFlow(false)
+    private val subtitleDelayMs = MutableStateFlow(0L)
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
 
     /** the active profile's server titles, so the revision moves when they (or their progress) change */
@@ -257,6 +265,10 @@ class CompanionHub(
         hasNextEpisode.value = available
     }
 
+    fun onSubtitleDelayChanged(delayMs: Long) {
+        subtitleDelayMs.value = delayMs
+    }
+
     private suspend fun trackPlayback() {
         nowPlayingMedia.collectLatest { media ->
             if (media == null) {
@@ -270,6 +282,22 @@ class CompanionHub(
             }
         }
     }
+
+    private fun companionTracks(type: Int, fallbackPrefix: String): List<CompanionTrack> =
+        player.tracks.value.groups
+            .asSequence()
+            .filter { it.type == type }
+            .flatMap { group ->
+                group.tracks.asSequence().filter { it.isSupported }.mapIndexed { idx, track ->
+                    CompanionTrack(
+                        id = "${track.groupId}:${track.indexInGroup}",
+                        label = track.label ?: track.language?.uppercase() ?: "$fallbackPrefix ${idx + 1}",
+                        language = track.language,
+                        selected = track.isSelected,
+                    )
+                }
+            }
+            .toList()
 
     private fun snapshot(media: MediaEntity): NowPlaying {
         val isEpisode = media.type == "EPISODE"
@@ -290,7 +318,12 @@ class CompanionHub(
             isBuffering = player.playbackState.value == me.xdan.aperture.ui.screen.player.PlaybackStates.BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0),
             durationMs = player.duration.coerceAtLeast(0),
-            hasNextEpisode = hasNextEpisode.value
+            hasNextEpisode = hasNextEpisode.value,
+            audioTracks = companionTracks(me.xdan.aperture.ui.screen.player.TrackTypes.AUDIO, "Audio"),
+            subtitleTracks = companionTracks(me.xdan.aperture.ui.screen.player.TrackTypes.TEXT, "Subtitle"),
+            subtitleDelayMs = subtitleDelayMs.value,
+            volume = player.volume.value,
+            isMuted = player.isMuted.value,
         )
     }
 
@@ -424,6 +457,12 @@ class CompanionHub(
                     true
                 }
             }
+            is CompanionCommand.SelectAudioTrack -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.SelectAudioTrack(command.trackId))
+            is CompanionCommand.SelectSubtitleTrack -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.SelectSubtitleTrack(command.trackId))
+            is CompanionCommand.AdjustSubtitleDelay -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.AdjustSubtitleDelay(command.deltaMs))
+            CompanionCommand.ResetSubtitleDelay -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.ResetSubtitleDelay)
+            is CompanionCommand.SetVolume -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.SetVolume(command.volume))
+            CompanionCommand.ToggleMute -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.ToggleMute)
         }
     }
 
