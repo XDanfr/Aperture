@@ -312,29 +312,26 @@ internal fun DesktopWorkspaceShell(
             }
         }
 
-        // ---------- Right Workspace Canvas ----------
+        // ---------- Right Column: Seamless Top Chrome + Rounded Workspace Canvas ----------
         val canvasShape = RoundedCornerShape(28.dp)
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .padding(
-                    top = titleBarInsetDp + 8.dp,
+                    top = titleBarInsetDp + 6.dp,
                     end = 10.dp,
                     bottom = 10.dp,
                 )
-                .clip(canvasShape)
-                .background(ApertureTheme.colorScheme.surface)
-                .border(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.24f), canvasShape)
         ) {
-            // crisp M3 Expressive Top Workspace Bar:
+            // top Workspace Bar sits in the outer surfaceContainerLow chrome band (matching the
+            // sidebar seamlessly) above the rounded surface viewport:
             // - Plain tab title shown ONLY when the sidebar is collapsed (no duplicate icon)
             // - Functional live search field wired directly to SearchViewModel & Cmd/Ctrl+F
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ApertureTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f))
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -482,6 +479,9 @@ internal fun DesktopWorkspaceShell(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .clip(canvasShape)
+                    .background(ApertureTheme.colorScheme.surface)
+                    .border(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.24f), canvasShape)
             ) {
                 content()
             }

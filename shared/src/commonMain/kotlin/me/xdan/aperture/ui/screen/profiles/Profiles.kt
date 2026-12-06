@@ -258,7 +258,7 @@ private fun ProfileTile(profile: ProfileEntity, editing: Boolean, onClick: () ->
     val hovered by interactionSource.collectIsHoveredAsState()
     val pressed by interactionSource.collectIsPressedAsState()
     var focused by remember { mutableStateOf(false) }
-    val active = if (usesMouse) (hovered || pressed) else focused
+    val active = if (usesMouse) (hovered || pressed || focused) else focused
     val avatarShape = rememberProfileMorphShape(active)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(172.dp)) {
         TileCircle(

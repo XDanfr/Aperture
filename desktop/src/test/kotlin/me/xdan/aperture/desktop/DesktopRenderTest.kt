@@ -182,7 +182,9 @@ class DesktopRenderTest {
         try {
             advance(8_000)
             snapshot("profiles-picker")
-            // an offscreen scene has no arrow-key traversal (the window adds it), so step with Tab
+            // desktop starts with no profile focused (clean circles until hover/Tab); Tab once
+            // lands on Profile 1, second Tab steps to Sam
+            press(androidx.compose.ui.input.key.Key.Tab)
             press(androidx.compose.ui.input.key.Key.Tab)
             advance(600)
             snapshot("profiles-picker-focus-sam")
