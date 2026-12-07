@@ -260,7 +260,8 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
     onPair: () -> Unit,
     onOpenSearch: () -> Unit,
-    onCustomizeLibrary: () -> Unit
+    onCustomizeLibrary: () -> Unit,
+    showHeader: Boolean = true,
 ) {
     val choice by viewModel.themeChoice.collectAsState()
     val tv by viewModel.pairedTv.collectAsState()
@@ -278,19 +279,22 @@ fun SettingsScreen(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(contentPadding),
+            .padding(contentPadding)
+            .padding(top = if (showHeader) 0.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ScreenHeader(
-            title = "Settings",
-            actions = {
-                if (library != null) {
-                    IconButton(onClick = onOpenSearch) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search")
+        if (showHeader) {
+            ScreenHeader(
+                title = "Settings",
+                actions = {
+                    if (library != null) {
+                        IconButton(onClick = onOpenSearch) {
+                            Icon(Icons.Rounded.Search, contentDescription = "Search")
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
 
         Column(
             Modifier.padding(horizontal = 16.dp),

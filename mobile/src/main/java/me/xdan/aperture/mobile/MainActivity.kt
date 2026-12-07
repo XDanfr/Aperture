@@ -44,6 +44,7 @@ import me.xdan.aperture.mobile.ui.components.navTabBloomShape
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -69,8 +70,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -121,6 +127,7 @@ import me.xdan.aperture.mobile.data.TvRepository
 import me.xdan.aperture.mobile.data.resolveTabs
 import me.xdan.aperture.mobile.ui.CompanionViewModel
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.mobile.ui.screens.ClassicSubpageHeader
 import me.xdan.aperture.mobile.ui.screens.CollectionTabScreen
 import me.xdan.aperture.mobile.ui.screens.CustomizeLibrarySheet
 import me.xdan.aperture.mobile.ui.screens.DetailsSheet
@@ -143,6 +150,8 @@ import me.xdan.aperture.mobile.ui.theme.brandPalette
 import me.xdan.aperture.mobile.ui.theme.companionColorScheme
 import me.xdan.aperture.mobile.ui.theme.splashPaletteIdFor
 import me.xdan.aperture.mobile.ui.theme.splashThemeFor
+import me.xdan.aperture.ui.component.ApertureBrandArtwork
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.DefaultThemeId
 
 class MainActivity : ComponentActivity() {
@@ -273,6 +282,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     var pairing by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var customizeLibraryOpen by remember { mutableStateOf(false) }
+    var librarySubpageHeader by remember { mutableStateOf<ClassicSubpageHeader?>(null) }
     var openEntry by remember { mutableStateOf<LibraryEntry?>(null) }
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -311,6 +321,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floatingNavHeight = 90.dp + navBarInsetBottom
     val floatingBottomPadding = if (nowPlaying != null) floatingNavHeight + 78.dp else floatingNavHeight
+    val hasConnectionBanner = connectionMessage(connection, LocalDeviceNoun.current) != null
 
     Box(Modifier.fillMaxSize()) {
         val parentSnow = me.xdan.aperture.ui.theme.LocalSeasonalSnowState.current
@@ -318,10 +329,29 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             me.xdan.aperture.ui.theme.LocalSeasonalSnowState provides if (hasPopupOverlay) me.xdan.aperture.ui.theme.SeasonalSnowState.Disabled else parentSnow
         ) {
         Scaffold(
-            topBar = { ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true }) },
+            containerColor = if (isFloatingNav) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainerLow,
+            topBar = {
+                Column(Modifier.fillMaxWidth()) {
+                    ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true })
+                    if (!isFloatingNav) {
+                        ClassicFramedTopBar(
+                            activeTab = activeTab,
+                            subpageHeader = if (activeTab.id == NavTabIds.LIBRARY) librarySubpageHeader else null,
+                            hasLibrary = library != null && connection != ConnectionState.NotPaired,
+                            applyStatusBarPadding = !hasConnectionBanner,
+                            onOpenSearch = { searchOpen = true },
+                            onCustomizeLibrary = { customizeLibraryOpen = true },
+                        )
+                    }
+                }
+            },
             bottomBar = {
                 if (!isFloatingNav) {
-                    Column(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    ) {
                         AnimatedVisibility(
                             visible = nowPlaying != null,
                             enter = expandVertically(CompanionMotion.brandSpatial()) + fadeIn(CompanionMotion.brandEffects()),
@@ -336,7 +366,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             }
                         }
                         val haptics = LocalHapticFeedback.current
-                        ShortNavigationBar {
+                        ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                             visibleTabs.forEach { item ->
                                 ShortNavigationBarItem(
                                     selected = activeTab.id == item.id,
@@ -368,13 +398,30 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             contentWindowInsets = WindowInsets(0)
         ) { padding ->
             val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val topInset = if (connectionMessage(connection, LocalDeviceNoun.current) == null) statusBar else 0.dp
-            val effectiveBottomPadding = if (isFloatingNav) floatingBottomPadding else padding.calculateBottomPadding()
-            val contentPadding = PaddingValues(top = 8.dp, bottom = effectiveBottomPadding)
+            val topInset = if (isFloatingNav && !hasConnectionBanner) statusBar else 0.dp
+            val effectiveBottomPadding = if (isFloatingNav) floatingBottomPadding else 0.dp
+            val contentPadding = PaddingValues(top = if (isFloatingNav) 8.dp else 0.dp, bottom = effectiveBottomPadding)
+            val classicFrameShape = RoundedCornerShape(28.dp)
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(top = padding.calculateTopPadding())
+                    .padding(
+                        top = padding.calculateTopPadding(),
+                        bottom = if (isFloatingNav) 0.dp else padding.calculateBottomPadding(),
+                    )
+                    .then(
+                        if (!isFloatingNav) {
+                            Modifier
+                                .padding(horizontal = 8.dp)
+                                .clip(classicFrameShape)
+                                .background(MaterialTheme.colorScheme.background)
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                                    shape = classicFrameShape,
+                                )
+                        } else Modifier
+                    )
                     .companionBottomProgressiveBlur(
                         enabled = isFloatingNav && !searchOpen,
                         blurHeight = if (nowPlaying != null) 186.dp else 132.dp,
@@ -420,7 +467,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                         onPlay = { media -> viewModel.playOnTv(media.id) },
                         onResume = { media -> openEntry = lib.entryFor(media) },
                         onOpenSearch = { searchOpen = true },
-                        librarySource = tvState?.librarySource.orEmpty()
+                        librarySource = tvState?.librarySource.orEmpty(),
+                        showHomeBar = isFloatingNav,
                     )
                 } else {
                 Box(Modifier.padding(top = topInset)) {
@@ -430,7 +478,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             contentPadding = contentPadding,
                             onPair = { pairing = true },
                             onOpenSearch = { searchOpen = true },
-                            onCustomizeLibrary = { customizeLibraryOpen = true }
+                            onCustomizeLibrary = { customizeLibraryOpen = true },
+                            showHeader = isFloatingNav,
                         )
                         connection == ConnectionState.NotPaired -> Box(Modifier.padding(contentPadding)) {
                             NotPairedPrompt(onPair = { pairing = true })
@@ -440,13 +489,15 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             library = lib,
                             contentPadding = contentPadding,
                             onOpen = onOpen,
-                            onOpenSearch = { searchOpen = true }
+                            onOpenSearch = { searchOpen = true },
+                            showHeader = isFloatingNav,
                         )
                         current.id == NavTabIds.MY_LIST -> MyListTabScreen(
                             library = lib,
                             contentPadding = contentPadding,
                             onOpen = onOpen,
-                            onOpenSearch = { searchOpen = true }
+                            onOpenSearch = { searchOpen = true },
+                            showHeader = isFloatingNav,
                         )
                         current.collectionKey != null -> {
                             val collection = lib.collections.firstOrNull { it.key == current.collectionKey }
@@ -456,7 +507,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                                     library = lib,
                                     contentPadding = contentPadding,
                                     onOpen = onOpen,
-                                    onOpenSearch = { searchOpen = true }
+                                    onOpenSearch = { searchOpen = true },
+                                    showHeader = isFloatingNav,
                                 )
                             } else {
                                 LibraryScreen(
@@ -465,7 +517,9 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                                     contentPadding = contentPadding,
                                     onOpen = onOpen,
                                     onOpenSearch = { searchOpen = true },
-                                    onCustomizeLibrary = { customizeLibraryOpen = true }
+                                    onCustomizeLibrary = { customizeLibraryOpen = true },
+                                    showHeader = isFloatingNav,
+                                    onSubpageHeaderChange = { librarySubpageHeader = it },
                                 )
                             }
                         }
@@ -475,7 +529,9 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             contentPadding = contentPadding,
                             onOpen = onOpen,
                             onOpenSearch = { searchOpen = true },
-                            onCustomizeLibrary = { customizeLibraryOpen = true }
+                            onCustomizeLibrary = { customizeLibraryOpen = true },
+                            showHeader = isFloatingNav,
+                            onSubpageHeaderChange = { librarySubpageHeader = it },
                         )
                     }
                 }
@@ -920,6 +976,127 @@ private fun ConnectionBanner(connection: ConnectionState, onRetry: () -> Unit, o
                     is ConnectionState.Offline -> TextButton(onClick = onRetry) { Text("Retry") }
                     ConnectionState.Revoked -> TextButton(onClick = onPair) { Text("Pair again") }
                     else -> Unit
+                }
+            }
+        }
+    }
+}
+
+/**
+ * seamless outer top bar for Classic framed navigation mode. Lives in the same
+ * `surfaceContainerLow` chrome band as the bottom bar, wrapping the `28.dp` rounded content
+ * viewport: shows the Aperture mark + Search on Home, title + Reorder + Search on Library,
+ * back + title + Search on pushed Library subpages, and title + Search on Settings / pinned tabs
+ */
+@Composable
+private fun ClassicFramedTopBar(
+    activeTab: ResolvedTab,
+    subpageHeader: ClassicSubpageHeader?,
+    hasLibrary: Boolean,
+    applyStatusBarPadding: Boolean,
+    onOpenSearch: () -> Unit,
+    onCustomizeLibrary: () -> Unit,
+) {
+    val palette = MaterialTheme.colorScheme.brandPalette()
+    val headerKey = Triple(activeTab.id, subpageHeader?.title, subpageHeader?.subtitle)
+    val enterEffects = CompanionMotion.brandEffects<Float>()
+    val exitEffects = CompanionMotion.brandFastEffects<Float>()
+    val slideSpatial = CompanionMotion.brandFastSpatial<IntOffset>()
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .height(52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedContent(
+            targetState = headerKey,
+            transitionSpec = {
+                (fadeIn(enterEffects) + slideInVertically(slideSpatial) { it / 4 }) togetherWith
+                    (fadeOut(exitEffects) + slideOutVertically(slideSpatial) { -it / 4 })
+            },
+            label = "classicTopBar",
+            modifier = Modifier.weight(1f),
+        ) { (tabId, subTitle, subCount) ->
+            when {
+                subTitle != null && subpageHeader != null -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        IconButton(onClick = subpageHeader.onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = subTitle,
+                                style = CompanionEmphasizedType.titleEmphasized,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!subCount.isNullOrBlank()) {
+                                Text(
+                                    text = subCount,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+                tabId == NavTabIds.HOME -> {
+                    Row(
+                        modifier = Modifier.padding(start = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ApertureBrandArtwork(
+                            modifier = Modifier.size(30.dp),
+                            palette = palette,
+                        )
+                        Text(
+                            text = "Aperture",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = ApertureBrandFontFamily,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = palette.play,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                else -> {
+                    Text(
+                        text = activeTab.label,
+                        style = CompanionEmphasizedType.headlineSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
+
+        if (subpageHeader == null && activeTab.id == NavTabIds.LIBRARY && hasLibrary) {
+            IconButton(onClick = onCustomizeLibrary) {
+                Icon(Icons.Rounded.SwapVert, contentDescription = "Reorder library")
+            }
+        }
+        if (hasLibrary) {
+            Surface(
+                onClick = onOpenSearch,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search", modifier = Modifier.size(20.dp))
                 }
             }
         }

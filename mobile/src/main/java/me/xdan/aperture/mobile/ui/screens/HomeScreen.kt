@@ -184,14 +184,16 @@ fun HomeScreen(
     onResume: (CompanionMedia) -> Unit,
     onOpenSearch: () -> Unit,
     /** Where the TV profile's library comes from ([MediaSource]); blank from older TVs */
-    librarySource: String = ""
+    librarySource: String = "",
+    /** false when Classic framed chrome hosts the Aperture logo + search bar outside the rounded viewport. */
+    showHomeBar: Boolean = true,
 ) {
     val picks = remember(library) { spotlightPicks(library) }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val headerHeight = topInset + HomeBarHeight
+        val headerHeight = if (showHomeBar) topInset + HomeBarHeight else 0.dp
         val spotlightHeight = (maxHeight - bottomPadding - FirstRowPeek).coerceIn(360.dp, 760.dp)
         // scroll distance at which the spotlight's bottom edge meets the pinned bar
         val dismissPx = with(density) { (spotlightHeight - headerHeight).toPx() }
@@ -238,7 +240,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .companionTopProgressiveBlur(
-                    enabled = dismissed > 0.25f,
+                    enabled = showHomeBar && dismissed > 0.25f,
                     blurHeight = headerHeight + 12.dp,
                     maxRadius = 12.dp,
                 )
@@ -282,7 +284,9 @@ fun HomeScreen(
             item(key = "shows") { PosterRow("TV shows", library.shows.take(20).map(LibraryEntry::Show), onOpen) }
         }
 
-        HomeBar(topInset = topInset, solid = { dismissed }, onOpenSearch = onOpenSearch)
+        if (showHomeBar) {
+            HomeBar(topInset = topInset, solid = { dismissed }, onOpenSearch = onOpenSearch)
+        }
     }
 }
 

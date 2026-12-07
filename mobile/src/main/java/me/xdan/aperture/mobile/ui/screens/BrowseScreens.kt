@@ -53,6 +53,8 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,6 +111,13 @@ enum class MovieSort(val label: String, val defaultDescending: Boolean) {
     YEAR("Year", true)
 }
 
+/** header info hoisted to Classic framed top chrome when a Library subpage is active */
+data class ClassicSubpageHeader(
+    val title: String,
+    val subtitle: String? = null,
+    val onBack: () -> Unit,
+)
+
 /**
  * the Library tab: each category renders as a rich preview card with a horizontal
  * thumbnail carousel and opens its own animated grid with predictive back
@@ -120,7 +129,9 @@ fun LibraryScreen(
     contentPadding: PaddingValues,
     onOpen: (LibraryEntry) -> Unit,
     onOpenSearch: () -> Unit,
-    onCustomizeLibrary: () -> Unit
+    onCustomizeLibrary: () -> Unit,
+    showHeader: Boolean = true,
+    onSubpageHeaderChange: ((ClassicSubpageHeader?) -> Unit)? = null,
 ) {
     var activePage by rememberSaveable { mutableStateOf<String?>(null) }
     var isExiting by remember { mutableStateOf(false) }
@@ -181,6 +192,27 @@ fun LibraryScreen(
     val p = backProgress.value
     val e = enterProgress.value
 
+    val subpageBack: () -> Unit = { if (!isExiting) scope.launch { commitBack() } }
+    LaunchedEffect(current, library, showHeader) {
+        if (showHeader || current == null) {
+            onSubpageHeaderChange?.invoke(null)
+        } else {
+            val (subTitle, count) = when (current) {
+                LibraryPageIds.MY_LIST -> "My List" to library.favourites.size
+                LibraryPageIds.DISCOVER -> "Discover" to library.discover.size
+                else -> {
+                    val col = library.collections.firstOrNull { it.key == current }
+                    (col?.name ?: "Library") to library.entriesIn(current).size
+                }
+            }
+            val subCount = if (count == 0) null else if (count == 1) "1 title" else "$count titles"
+            onSubpageHeaderChange?.invoke(ClassicSubpageHeader(subTitle, subCount, subpageBack))
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSubpageHeaderChange?.invoke(null) }
+    }
+
     Box(Modifier.fillMaxSize()) {
         // base layer stays composed so scroll position is preserved on return,
         // but pauses snow registration while a subpage covers it so hidden cards never draw over subpages.
@@ -196,6 +228,7 @@ fun LibraryScreen(
                 onOpenEntry = onOpen,
                 onOpenSearch = onOpenSearch,
                 onCustomizeLibrary = onCustomizeLibrary,
+                showHeader = showHeader,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -270,14 +303,16 @@ fun LibraryScreen(
                         onOpen = safeOpen,
                         emptyMessage = "Add titles to My List from their details, here or on your ${LocalDeviceNoun.current}.",
                         onBack = safeBack,
-                        onOpenSearch = safeSearch
+                        onOpenSearch = safeSearch,
+                        showHeader = showHeader,
                     )
                     LibraryPageIds.DISCOVER -> DiscoverScreen(
                         library = library,
                         contentPadding = contentPadding,
                         onOpen = safeOpen,
                         onOpenSearch = safeSearch,
-                        onBack = safeBack
+                        onBack = safeBack,
+                        showHeader = showHeader,
                     )
                     else -> {
                         val collection = library.collections.firstOrNull { it.key == current }
@@ -288,7 +323,8 @@ fun LibraryScreen(
                             onOpen = safeOpen,
                             emptyMessage = "Nothing here yet. Titles your ${LocalDeviceNoun.current} finds will appear here.",
                             onBack = safeBack,
-                            onOpenSearch = safeSearch
+                            onOpenSearch = safeSearch,
+                            showHeader = showHeader,
                         )
                     }
                 }
@@ -307,6 +343,7 @@ private fun LibraryIndex(
     onOpenEntry: (LibraryEntry) -> Unit,
     onOpenSearch: () -> Unit,
     onCustomizeLibrary: () -> Unit,
+    showHeader: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val categories = remember(libraryOrder, library) {
@@ -315,12 +352,13 @@ private fun LibraryIndex(
 
     LazyColumn(
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding(),
+            top = contentPadding.calculateTopPadding() + if (showHeader) 0.dp else 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 20.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
     ) {
+        if (showHeader) {
         item(key = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ScreenHeader(
@@ -362,6 +400,7 @@ private fun LibraryIndex(
                 }
                 Spacer(Modifier.height(2.dp))
             }
+        }
         }
 
         items(categories, key = { it.id }) { category ->
@@ -576,7 +615,8 @@ fun DiscoverScreen(
     contentPadding: PaddingValues,
     onOpen: (LibraryEntry) -> Unit,
     onOpenSearch: () -> Unit,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    showHeader: Boolean = true,
 ) {
     EntryGrid(
         title = "Discover",
@@ -588,6 +628,7 @@ fun DiscoverScreen(
         defaultSort = MovieSort.RECENT,
         onBack = onBack,
         onOpenSearch = onOpenSearch,
+        showHeader = showHeader,
         subtitle = { entry ->
             if ((entry as? LibraryEntry.Movie)?.media?.isFavorite == true) "Requested"
             else (entry as? LibraryEntry.Movie)?.media?.year?.toString()
@@ -605,7 +646,8 @@ fun CollectionTabScreen(
     library: Library,
     contentPadding: PaddingValues,
     onOpen: (LibraryEntry) -> Unit,
-    onOpenSearch: () -> Unit
+    onOpenSearch: () -> Unit,
+    showHeader: Boolean = true,
 ) {
     EntryGrid(
         title = collection.name,
@@ -613,7 +655,8 @@ fun CollectionTabScreen(
         contentPadding = contentPadding,
         onOpen = onOpen,
         emptyMessage = "Nothing here yet. Titles your ${LocalDeviceNoun.current} finds will appear here.",
-        onOpenSearch = onOpenSearch
+        onOpenSearch = onOpenSearch,
+        showHeader = showHeader,
     )
 }
 
@@ -623,7 +666,8 @@ fun MyListTabScreen(
     library: Library,
     contentPadding: PaddingValues,
     onOpen: (LibraryEntry) -> Unit,
-    onOpenSearch: () -> Unit
+    onOpenSearch: () -> Unit,
+    showHeader: Boolean = true,
 ) {
     EntryGrid(
         title = "My List",
@@ -631,7 +675,8 @@ fun MyListTabScreen(
         contentPadding = contentPadding,
         onOpen = onOpen,
         emptyMessage = "Add titles to My List from their details, here or on your ${LocalDeviceNoun.current}.",
-        onOpenSearch = onOpenSearch
+        onOpenSearch = onOpenSearch,
+        showHeader = showHeader,
     )
 }
 
@@ -647,6 +692,7 @@ private fun EntryGrid(
     defaultSort: MovieSort = MovieSort.TITLE,
     onBack: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
+    showHeader: Boolean = true,
     subtitle: (LibraryEntry) -> String? = { entry ->
         when (entry) {
             is LibraryEntry.Movie -> entry.media.year?.toString()
@@ -674,6 +720,7 @@ private fun EntryGrid(
         emptyMessage = emptyMessage,
         onBack = onBack,
         onOpenSearch = onOpenSearch,
+        showHeader = showHeader,
         header = if (!sortable || entries.isEmpty()) null else {
             {
                 ExpressiveConnectedGroup(
@@ -738,6 +785,7 @@ private fun PosterGrid(
     emptyMessage: String,
     onBack: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
+    showHeader: Boolean = true,
     header: (@Composable () -> Unit)? = null,
     content: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit
 ) {
@@ -746,12 +794,13 @@ private fun PosterGrid(
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = contentPadding.calculateTopPadding(),
+            top = contentPadding.calculateTopPadding() + if (showHeader) 0.dp else 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 20.dp
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (showHeader || header != null) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             // bleed header edge-to-edge across the grid's 16.dp horizontal contentPadding
             Column(
@@ -770,20 +819,23 @@ private fun PosterGrid(
                 },
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ScreenHeader(
-                    title = title,
-                    subtitle = subtitle,
-                    onBack = onBack,
-                    actions = {
-                        if (onOpenSearch != null) {
-                            IconButton(onClick = onOpenSearch) {
-                                Icon(Icons.Rounded.Search, contentDescription = "Search")
+                if (showHeader) {
+                    ScreenHeader(
+                        title = title,
+                        subtitle = subtitle,
+                        onBack = onBack,
+                        actions = {
+                            if (onOpenSearch != null) {
+                                IconButton(onClick = onOpenSearch) {
+                                    Icon(Icons.Rounded.Search, contentDescription = "Search")
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
                 header?.invoke()
             }
+        }
         }
         if (empty) {
             item(span = { GridItemSpan(maxLineSpan) }) { EmptyState("Nothing here yet", emptyMessage) }
