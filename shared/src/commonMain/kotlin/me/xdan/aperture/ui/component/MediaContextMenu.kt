@@ -1,5 +1,9 @@
 package me.xdan.aperture.ui.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -117,6 +121,8 @@ fun TitleContextMenu(
         RoundedCornerShape(8.dp, 28.dp, 28.dp, 28.dp)
     }
 
+    val visibleState = remember(key) { MutableTransitionState(false).apply { targetState = true } }
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier
@@ -132,6 +138,11 @@ fun TitleContextMenu(
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = if (usesMouse) 0.48f else 0.62f)),
             contentAlignment = if (usesMouse) Alignment.Center else if (opensToRight) Alignment.CenterEnd else Alignment.CenterStart
         ) {
+            AnimatedVisibility(
+                visibleState = visibleState,
+                enter = fadeIn(ApertureTheme.motion.brandFastEffects()) +
+                    scaleIn(ApertureTheme.motion.brandFastSpatial(), initialScale = 0.92f),
+            ) {
             Surface(
                 modifier = Modifier
                     .width(if (usesMouse) 360.dp else 410.dp)
@@ -185,6 +196,7 @@ fun TitleContextMenu(
                         }
                     }
                 }
+            }
             }
         }
     }

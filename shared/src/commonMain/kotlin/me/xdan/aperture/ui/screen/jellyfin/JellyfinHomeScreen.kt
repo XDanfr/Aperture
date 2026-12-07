@@ -37,6 +37,12 @@ import me.xdan.aperture.domain.catalog.CatalogItem
 import me.xdan.aperture.ui.component.CatalogCard
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -322,9 +328,17 @@ private fun SpotlightCarousel(
         glow = if (usesMouse) androidx.tv.material3.Glow.None else me.xdan.aperture.ui.component.rememberFocusGlow(focused)
     ) {
         Box(Modifier.fillMaxSize()) {
+            val carouselSpatial = ApertureTheme.motion.brandSpatial<androidx.compose.ui.unit.IntOffset>()
+            val carouselScale = ApertureTheme.motion.brandSpatial<Float>()
+            val carouselEffects = ApertureTheme.motion.brandEffects<Float>()
+            val carouselFastEffects = ApertureTheme.motion.brandFastEffects<Float>()
             androidx.tv.material3.Carousel(
                 itemCount = items.size,
                 carouselState = carouselState,
+                contentTransformStartToEnd = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
+                    (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { -it / 24 }),
+                contentTransformEndToStart = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { -it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
+                    (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { it / 24 }),
                 carouselIndicator = {},
                 modifier = Modifier.fillMaxSize().onFocusChanged { focused = it.hasFocus }
             ) { index ->

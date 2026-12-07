@@ -1,16 +1,26 @@
 package me.xdan.aperture.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -245,6 +256,12 @@ internal fun DesktopWorkspaceShell(
             if (activeProfile != null) {
                 val profileHover = remember { MutableInteractionSource() }
                 val isHovered by profileHover.collectIsHoveredAsState()
+                val isPressed by profileHover.collectIsPressedAsState()
+                val profileScale by animateFloatAsState(
+                    if (isPressed) 0.96f else 1f,
+                    ApertureTheme.motion.brandFastSpatial(),
+                    label = "profileScale",
+                )
                 val profileBg by animateColorAsState(
                     if (isHovered) ApertureTheme.colorScheme.surfaceContainerHighest else ApertureTheme.colorScheme.surfaceContainerHigh,
                     ApertureTheme.motion.brandFastEffects(),
@@ -259,6 +276,7 @@ internal fun DesktopWorkspaceShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
+                        .graphicsLayer { scaleX = profileScale; scaleY = profileScale }
                         .pointerHoverIcon(PointerIcon.Hand),
                 ) {
                     Row(
@@ -335,22 +353,43 @@ internal fun DesktopWorkspaceShell(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (!sidebarOpen) {
-                    DesktopToolbarIconButton(
-                        icon = Icons.Rounded.Menu,
-                        contentDescription = "Expand sidebar",
-                        onClick = onToggleSidebar,
-                    )
-                    Text(
-                        text = pageTitle,
-                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = ApertureBrandFontFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = ApertureTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                AnimatedVisibility(
+                    visible = !sidebarOpen,
+                    enter = fadeIn(ApertureTheme.motion.brandEffects()) + expandHorizontally(ApertureTheme.motion.brandSpatial()),
+                    exit = fadeOut(ApertureTheme.motion.brandFastEffects()) + shrinkHorizontally(ApertureTheme.motion.brandFastSpatial()),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        DesktopToolbarIconButton(
+                            icon = Icons.Rounded.Menu,
+                            contentDescription = "Expand sidebar",
+                            onClick = onToggleSidebar,
+                        )
+                        val titleEffects = ApertureTheme.motion.brandEffects<Float>()
+                        val titleFastEffects = ApertureTheme.motion.brandFastEffects<Float>()
+                        val titleSpatial = ApertureTheme.motion.brandFastSpatial<androidx.compose.ui.unit.IntOffset>()
+                        AnimatedContent(
+                            targetState = pageTitle,
+                            transitionSpec = {
+                                (fadeIn(titleEffects) + slideInVertically(titleSpatial) { it / 3 }) togetherWith
+                                    (fadeOut(titleFastEffects) + slideOutVertically(titleSpatial) { -it / 3 })
+                            },
+                            label = "topBarTitle",
+                        ) { title ->
+                            Text(
+                                text = title,
+                                style = androidx.compose.material3.MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = ApertureBrandFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = ApertureTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
 
                 Spacer(Modifier.weight(1f))
@@ -500,6 +539,12 @@ private fun DesktopNavItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "navPressScale",
+    )
     val corner by animateDpAsState(
         targetValue = if (selected) 24.dp else if (hovered) 18.dp else 14.dp,
         animationSpec = ApertureTheme.motion.brandFastSpatial(),
@@ -533,6 +578,7 @@ private fun DesktopNavItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .pointerHoverIcon(PointerIcon.Hand),
     ) {
         // always start-aligned with a fixed 52dp icon slot so icons never shift horizontally
@@ -545,17 +591,30 @@ private fun DesktopNavItem(
                 modifier = Modifier.width(RAIL_ICON_SLOT_WIDTH).fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
-                if (selected) {
-                    ExpressiveShapeMedallion(
-                        shape = navDestinationShape(key),
-                        containerColor = ApertureTheme.colorScheme.primary,
-                        contentColor = ApertureTheme.colorScheme.onPrimary,
-                        size = 32.dp,
-                    ) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                val medallionEffects = ApertureTheme.motion.brandFastEffects<Float>()
+                val medallionScale = ApertureTheme.motion.brandFastSpatial<Float>()
+                AnimatedContent(
+                    targetState = selected,
+                    transitionSpec = {
+                        (fadeIn(medallionEffects) + scaleIn(medallionScale, initialScale = 0.72f)) togetherWith
+                            (fadeOut(medallionEffects) + scaleOut(medallionScale, targetScale = 0.72f))
+                    },
+                    label = "navMedallion",
+                ) { isSelected ->
+                    if (isSelected) {
+                        ExpressiveShapeMedallion(
+                            shape = navDestinationShape(key),
+                            containerColor = ApertureTheme.colorScheme.primary,
+                            contentColor = ApertureTheme.colorScheme.onPrimary,
+                            size = 32.dp,
+                        ) {
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        }
                     }
-                } else {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
             }
             AnimatedVisibility(
@@ -589,6 +648,12 @@ private fun DesktopToolbarIconButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else if (hovered) 1.05f else 1f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "tbBtnScale",
+    )
     val bg by animateColorAsState(
         if (hovered) ApertureTheme.colorScheme.surfaceContainerHighest else ApertureTheme.colorScheme.surfaceContainerHigh,
         ApertureTheme.motion.brandFastEffects(),
@@ -603,6 +668,7 @@ private fun DesktopToolbarIconButton(
         interactionSource = interaction,
         modifier = Modifier
             .size(size)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .pointerHoverIcon(PointerIcon.Hand),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

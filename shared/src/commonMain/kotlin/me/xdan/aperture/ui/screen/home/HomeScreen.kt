@@ -4,6 +4,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -398,10 +404,18 @@ private fun FeaturedCarousel(
         glow = Glow.None
     ) {
         Box(Modifier.fillMaxSize()) {
+            val carouselSpatial = ApertureTheme.motion.brandSpatial<androidx.compose.ui.unit.IntOffset>()
+            val carouselScale = ApertureTheme.motion.brandSpatial<Float>()
+            val carouselEffects = ApertureTheme.motion.brandEffects<Float>()
+            val carouselFastEffects = ApertureTheme.motion.brandFastEffects<Float>()
             Carousel(
                 itemCount = featured.size,
                 carouselState = carouselState,
                 autoScrollDurationMillis = if (browsingPaused) Long.MAX_VALUE else CarouselDefaults.TimeToDisplayItemMillis,
+                contentTransformStartToEnd = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
+                    (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { -it / 24 }),
+                contentTransformEndToStart = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { -it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
+                    (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { it / 24 }),
                 carouselIndicator = {},
                 modifier = Modifier
                     .fillMaxSize()

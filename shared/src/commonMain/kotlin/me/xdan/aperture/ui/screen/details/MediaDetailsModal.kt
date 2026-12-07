@@ -190,8 +190,8 @@ fun MediaDetailsModal(
             Box(modifier = Modifier.fillMaxSize().onBackgroundClick { if (mediaId != null) closeModal() }) {
                 AnimatedVisibility(
                     visible = isVisible,
-                    enter = fadeIn(animationSpec = tween(durationMillis = 200)),
-                    exit = fadeOut(animationSpec = tween(durationMillis = 200)),
+                    enter = fadeIn(animationSpec = ApertureTheme.motion.brandEffects()),
+                    exit = fadeOut(animationSpec = ApertureTheme.motion.brandFastEffects()),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(
@@ -205,12 +205,12 @@ fun MediaDetailsModal(
                     visible = isVisible,
                     enter = slideInHorizontally(
                         initialOffsetX = { it },
-                        animationSpec = tween(durationMillis = 300)
-                    ),
+                        animationSpec = ApertureTheme.motion.brandSpatial()
+                    ) + fadeIn(ApertureTheme.motion.brandFastEffects()),
                     exit = slideOutHorizontally(
                         targetOffsetX = { it },
-                        animationSpec = tween(durationMillis = 300)
-                    ),
+                        animationSpec = ApertureTheme.motion.brandFastSpatial()
+                    ) + fadeOut(ApertureTheme.motion.brandFastEffects()),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {

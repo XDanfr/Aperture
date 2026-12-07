@@ -103,7 +103,7 @@ fun JellyfinDetailsDialog(
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)).onBackgroundClick(onClick = onDismiss)) {
             AnimatedVisibility(
                 visibleState = visible,
-                enter = slideInHorizontally(tween(300)) { it } + fadeIn(tween(200)),
+                enter = slideInHorizontally(ApertureTheme.motion.brandSpatial()) { it } + fadeIn(ApertureTheme.motion.brandFastEffects()),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 val jfPanelShape = if (usesMouse) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)

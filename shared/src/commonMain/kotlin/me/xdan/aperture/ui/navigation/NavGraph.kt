@@ -17,9 +17,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -557,7 +562,7 @@ fun NavGraph(
                                 Row(
                                     modifier = Modifier
                                         // exiting text stays composed while the rail narrows
-                                        // its measurement must never move the entries vertically :p
+                                        // its measurement must never move the entries vertically
                                         .height(56.dp)
                                         .padding(bottom = 16.dp)
                                         .then(
@@ -1015,8 +1020,25 @@ private fun NavContent(
     androidx.compose.runtime.CompositionLocalProvider(
         me.xdan.aperture.ui.component.LocalActiveArtwork provides onActiveArtworkChanged
     ) {
+    val spatialMotion = ApertureTheme.motion.brandSpatial<androidx.compose.ui.unit.IntOffset>()
+    val scaleMotion = ApertureTheme.motion.brandSpatial<Float>()
+    val effectsMotion = ApertureTheme.motion.brandEffects<Float>()
+    val fastEffectsMotion = ApertureTheme.motion.brandFastEffects<Float>()
+    val fastScaleMotion = ApertureTheme.motion.brandFastSpatial<Float>()
     NavDisplay(
-        backStack = displayedDestinations
+        backStack = displayedDestinations,
+        transitionSpec = {
+            (fadeIn(effectsMotion) +
+                slideInVertically(spatialMotion) { it / 28 } +
+                scaleIn(scaleMotion, initialScale = 0.985f)) togetherWith
+                (fadeOut(fastEffectsMotion) + scaleOut(fastScaleMotion, targetScale = 0.985f))
+        },
+        popTransitionSpec = {
+            (fadeIn(effectsMotion) +
+                slideInVertically(spatialMotion) { -it / 28 } +
+                scaleIn(scaleMotion, initialScale = 0.985f)) togetherWith
+                (fadeOut(fastEffectsMotion) + scaleOut(fastScaleMotion, targetScale = 0.985f))
+        },
     ) { destination ->
         NavEntry<Destination>(destination) {
             val focusKey = destination.focusKey()

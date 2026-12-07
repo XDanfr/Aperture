@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -316,9 +317,24 @@ private fun DesktopQuickMenuSheet(
                     }
                 }
 
-                // active Tab Body
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (activeTab) {
+                // active Tab Body with directional M3 Expressive spring slide
+                val tabEffects = ApertureTheme.motion.brandEffects<Float>()
+                val tabFastEffects = ApertureTheme.motion.brandFastEffects<Float>()
+                val tabSpatial = ApertureTheme.motion.brandSpatial<androidx.compose.ui.unit.IntOffset>()
+                val tabFastSpatial = ApertureTheme.motion.brandFastSpatial<androidx.compose.ui.unit.IntOffset>()
+                AnimatedContent(
+                    targetState = activeTab,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        val enterOffset: (Int) -> Int = { if (forward) it / 8 else -it / 8 }
+                        val exitOffset: (Int) -> Int = { if (forward) -it / 10 else it / 10 }
+                        (fadeIn(tabEffects) + slideInHorizontally(tabSpatial, enterOffset)) togetherWith
+                            (fadeOut(tabFastEffects) + slideOutHorizontally(tabFastSpatial, exitOffset))
+                    },
+                    label = "desktopQuickTabBody",
+                ) { tab ->
+                    when (tab) {
                         DesktopQuickTab.SUBTITLES -> {
                             val subItems = getQuickMenuTrackItems(tracks, TrackTypes.TEXT).filter { it.isSupported }
                             val selectedSub = subItems.firstOrNull { it.isSelected }
