@@ -6,9 +6,15 @@ import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import me.xdan.aperture.companion.protocol.CompanionProtocol
 import me.xdan.aperture.companion.protocol.DeviceKind
 import java.util.UUID
 
+@Serializable
 data class PairedTv(
     val tvId: String,
     val name: String,
@@ -20,6 +26,9 @@ data class PairedTv(
     /** A [me.xdan.aperture.companion.protocol.DeviceOs]; blank until a newer server says */
     val deviceOs: String = ""
 ) {
+    /** stable key even for older servers that didn't send a tvId */
+    val stableKey: String get() = tvId.ifBlank { "$host:$port" }
+
     /** "TV", "Mac", "PC" or "computer", for text about this device */
     val noun: String get() = DeviceKind.noun(deviceKind, deviceOs)
 
@@ -36,6 +45,7 @@ object ThemeChoice {
 class CompanionSettings(context: Context) {
     private val pairing = context.getSharedPreferences("companion_pairing", Context.MODE_PRIVATE)
     private val prefs = context.getSharedPreferences("companion_settings", Context.MODE_PRIVATE)
+    private val json = CompanionProtocol.json
 
     val deviceId: String = pairing.getString(KEY_DEVICE_ID, null) ?: UUID.randomUUID().toString().also {
         pairing.edit().putString(KEY_DEVICE_ID, it).apply()
@@ -44,8 +54,18 @@ class CompanionSettings(context: Context) {
     val deviceName: String = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
         ?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
-    private val _pairedTv = MutableStateFlow(loadTv())
+    private val _pairedDevices = MutableStateFlow(loadDevices())
+    val pairedDevices: StateFlow<List<PairedTv>> = _pairedDevices.asStateFlow()
+
+    private val _pairedTv = MutableStateFlow(resolveActive(_pairedDevices.value))
     val pairedTv: StateFlow<PairedTv?> = _pairedTv.asStateFlow()
+
+    private val _selectedProfileMap = MutableStateFlow(loadProfileMap())
+    private val _selectedProfileId = MutableStateFlow(
+        _pairedTv.value?.let { _selectedProfileMap.value[it.stableKey] }
+    )
+    /** profile chosen independently on this phone for the active device; null = follow TV */
+    val selectedProfileId: StateFlow<Long?> = _selectedProfileId.asStateFlow()
 
     private val _themeChoice = MutableStateFlow(prefs.getString(KEY_THEME, ThemeChoice.SYNC_TV) ?: ThemeChoice.SYNC_TV)
     val themeChoice: StateFlow<String> = _themeChoice.asStateFlow()
@@ -70,16 +90,16 @@ class CompanionSettings(context: Context) {
     val seasonalTouches: StateFlow<Boolean> = _seasonalTouches.asStateFlow()
 
     fun savePairedTv(tv: PairedTv) {
-        pairing.edit()
-            .putString(KEY_TV_ID, tv.tvId)
-            .putString(KEY_TV_NAME, tv.name)
-            .putString(KEY_TV_HOST, tv.host)
-            .putInt(KEY_TV_PORT, tv.port)
-            .putString(KEY_TV_TOKEN, tv.token)
-            .putString(KEY_TV_KIND, tv.deviceKind)
-            .putString(KEY_TV_OS, tv.deviceOs)
-            .apply()
-        _pairedTv.value = tv
+        val updated = _pairedDevices.value
+            .filterNot { it.stableKey == tv.stableKey }
+            .plus(tv)
+        persistDevices(updated, activeKey = tv.stableKey)
+    }
+
+    fun selectDevice(stableKey: String): PairedTv? {
+        val target = _pairedDevices.value.firstOrNull { it.stableKey == stableKey } ?: return null
+        persistDevices(_pairedDevices.value, activeKey = target.stableKey)
+        return target
     }
 
     fun updateAddress(host: String, port: Int) {
@@ -90,16 +110,32 @@ class CompanionSettings(context: Context) {
 
     fun updateDeviceKind(kind: String, os: String) {
         val tv = _pairedTv.value ?: return
-        // an older server sends no OS; keep what's known rather than forgetting it
         val newOs = os.ifBlank { tv.deviceOs }
         if (tv.deviceKind == kind && tv.deviceOs == newOs) return
         savePairedTv(tv.copy(deviceKind = kind, deviceOs = newOs))
     }
 
+    fun removeDevice(stableKey: String): PairedTv? {
+        val remaining = _pairedDevices.value.filterNot { it.stableKey == stableKey }
+        val nextActive = if (_pairedTv.value?.stableKey == stableKey) remaining.firstOrNull()?.stableKey
+            else _pairedTv.value?.stableKey
+        val nextProfiles = _selectedProfileMap.value - stableKey
+        persistProfileMap(nextProfiles)
+        persistDevices(remaining, activeKey = nextActive)
+        return _pairedTv.value
+    }
+
     fun clearPairedTv() {
-        pairing.edit().remove(KEY_TV_ID).remove(KEY_TV_NAME).remove(KEY_TV_HOST)
-            .remove(KEY_TV_PORT).remove(KEY_TV_TOKEN).remove(KEY_TV_KIND).remove(KEY_TV_OS).apply()
-        _pairedTv.value = null
+        val current = _pairedTv.value ?: return
+        removeDevice(current.stableKey)
+    }
+
+    /** sets an independent phone-side profile for the active device (null = follow TV's profile) */
+    fun setSelectedProfile(profileId: Long?) {
+        val key = _pairedTv.value?.stableKey ?: return
+        val next = if (profileId == null) _selectedProfileMap.value - key else _selectedProfileMap.value + (key to profileId)
+        persistProfileMap(next)
+        _selectedProfileId.value = profileId
     }
 
     fun setThemeChoice(choice: String) {
@@ -150,10 +186,54 @@ class CompanionSettings(context: Context) {
         _seasonalTouches.value = enabled
     }
 
+    private fun persistDevices(devices: List<PairedTv>, activeKey: String?) {
+        val encoded = json.encodeToString(ListSerializer(PairedTv.serializer()), devices)
+        val editor = pairing.edit()
+            .putString(KEY_DEVICES_JSON, encoded)
+            .remove(KEY_TV_ID).remove(KEY_TV_NAME).remove(KEY_TV_HOST)
+            .remove(KEY_TV_PORT).remove(KEY_TV_TOKEN).remove(KEY_TV_KIND).remove(KEY_TV_OS)
+        if (activeKey != null) editor.putString(KEY_ACTIVE_DEVICE, activeKey) else editor.remove(KEY_ACTIVE_DEVICE)
+        editor.apply()
+        _pairedDevices.value = devices
+        val active = devices.firstOrNull { it.stableKey == activeKey } ?: devices.firstOrNull()
+        _pairedTv.value = active
+        _selectedProfileId.value = active?.let { _selectedProfileMap.value[it.stableKey] }
+    }
+
+    private fun persistProfileMap(map: Map<String, Long>) {
+        val encoded = json.encodeToString(MapSerializer(String.serializer(), Long.serializer()), map)
+        prefs.edit().putString(KEY_PROFILE_MAP, encoded).apply()
+        _selectedProfileMap.value = map
+    }
+
+    private fun loadProfileMap(): Map<String, Long> {
+        val raw = prefs.getString(KEY_PROFILE_MAP, null) ?: return emptyMap()
+        return runCatching {
+            json.decodeFromString(MapSerializer(String.serializer(), Long.serializer()), raw)
+        }.getOrDefault(emptyMap())
+    }
+
     private fun loadList(key: String): List<String>? =
         prefs.getString(key, null)?.split("\n")?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
 
-    private fun loadTv(): PairedTv? {
+    private fun loadDevices(): List<PairedTv> {
+        val raw = pairing.getString(KEY_DEVICES_JSON, null)
+        if (raw != null) {
+            return runCatching {
+                json.decodeFromString(ListSerializer(PairedTv.serializer()), raw)
+            }.getOrDefault(emptyList())
+        }
+        // migrate legacy single paired TV into the multi-device list
+        val legacy = loadLegacyTv() ?: return emptyList()
+        return listOf(legacy)
+    }
+
+    private fun resolveActive(devices: List<PairedTv>): PairedTv? {
+        val key = pairing.getString(KEY_ACTIVE_DEVICE, null)
+        return devices.firstOrNull { it.stableKey == key } ?: devices.firstOrNull()
+    }
+
+    private fun loadLegacyTv(): PairedTv? {
         val token = pairing.getString(KEY_TV_TOKEN, null) ?: return null
         return PairedTv(
             tvId = pairing.getString(KEY_TV_ID, null).orEmpty(),
@@ -168,6 +248,9 @@ class CompanionSettings(context: Context) {
 
     private companion object {
         const val KEY_DEVICE_ID = "device_id"
+        const val KEY_DEVICES_JSON = "paired_devices_json"
+        const val KEY_ACTIVE_DEVICE = "active_device_key"
+        const val KEY_PROFILE_MAP = "selected_profile_map"
         const val KEY_TV_ID = "tv_id"
         const val KEY_TV_NAME = "tv_name"
         const val KEY_TV_HOST = "tv_host"

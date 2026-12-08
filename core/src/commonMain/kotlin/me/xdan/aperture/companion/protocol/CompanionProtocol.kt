@@ -25,6 +25,8 @@ object CompanionProtocol {
     const val PATH_EVENTS = "/v1/events"
     const val PATH_COMMAND = "/v1/command"
     const val PATH_COLORS = "/v1/colors"
+    /** optional header letting a phone browse/favourite under any profile without changing the TV */
+    const val HEADER_PROFILE_ID = "X-Aperture-Profile-Id"
 
     const val TXT_TV_ID = "id"
     const val TXT_VERSION = "v"
@@ -266,6 +268,14 @@ data class PhoneColors(
 )
 
 @Serializable
+data class CompanionProfile(
+    val id: Long,
+    val name: String,
+    val colorId: String,
+    val activeOnTv: Boolean = false
+)
+
+@Serializable
 data class TvState(
     val tvName: String,
     val themeId: String,
@@ -282,7 +292,10 @@ data class TvState(
      * Where that profile's library comes from: [MediaSource.LOCAL], [MediaSource.JELLYFIN], or
      * [MediaSource.BOTH]. Blank from TVs that predate Jellyfin.
      */
-    val librarySource: String = ""
+    val librarySource: String = "",
+    /** all profiles on the TV, so a phone can browse independently without switching the TV */
+    val profiles: List<CompanionProfile> = emptyList(),
+    val activeProfileId: Long? = null
 )
 
 @Serializable

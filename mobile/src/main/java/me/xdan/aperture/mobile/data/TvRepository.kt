@@ -167,9 +167,39 @@ class TvRepository(
 
     private suspend fun refreshLibrary(tv: PairedTv, force: Boolean) {
         if (!force && _library.value != null) return
-        val snapshot = client.library(tv)
+        val snapshot = client.library(tv, settings.selectedProfileId.value)
         libraryRevision = snapshot.revision
         _library.value = snapshot
+    }
+
+    /** switches which paired TV/computer the companion is connected to */
+    fun switchDevice(stableKey: String) {
+        if (settings.pairedTv.value?.stableKey == stableKey) return
+        val next = settings.selectDevice(stableKey) ?: return
+        connectJob?.cancel()
+        _tvState.value = null
+        _nowPlaying.value = null
+        _library.value = null
+        libraryRevision = null
+        _connection.value = ConnectionState.Connecting
+        reconnectNow()
+    }
+
+    /** selects an independent profile on this phone without changing the TV's active profile */
+    fun selectProfile(profileId: Long?) {
+        if (settings.selectedProfileId.value == profileId) return
+        settings.setSelectedProfile(profileId)
+        val tv = settings.pairedTv.value ?: return
+        scope.launch {
+            runCatching { refreshLibrary(tv, force = true) }
+        }
+    }
+
+    fun refreshNow() {
+        val tv = settings.pairedTv.value ?: return
+        scope.launch {
+            runCatching { refreshLibrary(tv, force = true) }
+        }
     }
 
     // endregion
@@ -212,15 +242,28 @@ class TvRepository(
     }
 
     suspend fun forgetTv(notifyTv: Boolean = true) {
-        val tv = settings.pairedTv.value
-        connectJob?.cancel()
-        if (tv != null && notifyTv) runCatching { withTimeoutOrNull(3_000) { client.unpair(tv) } }
-        settings.clearPairedTv()
-        _tvState.value = null
-        _nowPlaying.value = null
-        _library.value = null
-        libraryRevision = null
-        _connection.value = ConnectionState.NotPaired
+        val tv = settings.pairedTv.value ?: return
+        forgetDevice(tv.stableKey, notifyTv)
+    }
+
+    suspend fun forgetDevice(stableKey: String, notifyTv: Boolean = true) {
+        val target = settings.pairedDevices.value.firstOrNull { it.stableKey == stableKey } ?: return
+        val wasActive = settings.pairedTv.value?.stableKey == stableKey
+        if (wasActive) connectJob?.cancel()
+        if (notifyTv) runCatching { withTimeoutOrNull(3_000) { client.unpair(target) } }
+        val nextActive = settings.removeDevice(stableKey)
+        if (wasActive) {
+            _tvState.value = null
+            _nowPlaying.value = null
+            _library.value = null
+            libraryRevision = null
+            if (nextActive != null) {
+                _connection.value = ConnectionState.Connecting
+                reconnectNow()
+            } else {
+                _connection.value = ConnectionState.NotPaired
+            }
+        }
     }
 
     // endregion
@@ -241,7 +284,7 @@ class TvRepository(
             }
             if (updated != null) _nowPlaying.value = LiveNowPlaying(updated, now)
         }
-        return runCatching { client.command(tv, command) }.isSuccess
+        return runCatching { client.command(tv, command, settings.selectedProfileId.value) }.isSuccess
     }
 
     // endregion

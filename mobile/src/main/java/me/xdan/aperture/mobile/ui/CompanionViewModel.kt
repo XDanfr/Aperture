@@ -41,6 +41,8 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     val nowPlaying = repository.nowPlaying
     val tvState = repository.tvState
     val pairedTv = settings.pairedTv
+    val pairedDevices = settings.pairedDevices
+    val selectedProfileId = settings.selectedProfileId
     val themeChoice = settings.themeChoice
     val onboardingDone = settings.onboardingDone
     val navBarStyle = settings.navBarStyle
@@ -147,10 +149,37 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun reconnect() = repository.reconnectNow()
 
+    fun refreshLibrary() = repository.refreshNow()
+
+    fun switchDevice(stableKey: String) {
+        val target = pairedDevices.value.firstOrNull { it.stableKey == stableKey }
+        repository.switchDevice(stableKey)
+        if (target != null) showFeedback("Switched to ${target.name}")
+    }
+
+    fun selectProfile(profileId: Long?) {
+        repository.selectProfile(profileId)
+        val label = if (profileId == null) {
+            "Following ${pairedTv.value?.noun ?: "TV"} profile"
+        } else {
+            val name = tvState.value?.profiles?.firstOrNull { it.id == profileId }?.name
+            if (name != null) "Browsing as $name" else "Profile updated"
+        }
+        showFeedback(label)
+    }
+
     fun forgetTv() {
         viewModelScope.launch {
             repository.forgetTv()
-            showFeedback("Unpaired from TV")
+            showFeedback("Unpaired device")
+        }
+    }
+
+    fun forgetDevice(stableKey: String) {
+        viewModelScope.launch {
+            val name = pairedDevices.value.firstOrNull { it.stableKey == stableKey }?.name
+            repository.forgetDevice(stableKey)
+            showFeedback(if (name != null) "Removed $name" else "Unpaired device")
         }
     }
 

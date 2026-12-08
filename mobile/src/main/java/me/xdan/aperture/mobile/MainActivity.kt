@@ -131,6 +131,7 @@ import me.xdan.aperture.mobile.ui.screens.ClassicSubpageHeader
 import me.xdan.aperture.mobile.ui.screens.CollectionTabScreen
 import me.xdan.aperture.mobile.ui.screens.CustomizeLibrarySheet
 import me.xdan.aperture.mobile.ui.screens.DetailsSheet
+import me.xdan.aperture.mobile.ui.screens.DeviceSwitcherSheet
 import me.xdan.aperture.mobile.ui.screens.DiscoverScreen
 import me.xdan.aperture.mobile.ui.screens.HomeScreen
 import me.xdan.aperture.mobile.ui.screens.LaunchOverlay
@@ -142,8 +143,11 @@ import me.xdan.aperture.mobile.ui.screens.NowPlayingBar
 import me.xdan.aperture.mobile.ui.screens.NowPlayingSheet
 import me.xdan.aperture.mobile.ui.screens.OnboardingScreen
 import me.xdan.aperture.mobile.ui.screens.PairingPage
+import me.xdan.aperture.mobile.ui.screens.ProfileSwitcherSheet
 import me.xdan.aperture.mobile.ui.screens.SearchOverlay
 import me.xdan.aperture.mobile.ui.screens.SettingsScreen
+import me.xdan.aperture.mobile.ui.screens.profileAccentColor
+import me.xdan.aperture.mobile.ui.components.deviceIcon
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 import me.xdan.aperture.mobile.ui.theme.CompanionTheme
 import me.xdan.aperture.mobile.ui.theme.brandPalette
@@ -282,6 +286,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     var pairing by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var customizeLibraryOpen by remember { mutableStateOf(false) }
+    var deviceSwitcherOpen by remember { mutableStateOf(false) }
+    var profileSwitcherOpen by remember { mutableStateOf(false) }
     var librarySubpageHeader by remember { mutableStateOf<ClassicSubpageHeader?>(null) }
     var openEntry by remember { mutableStateOf<LibraryEntry?>(null) }
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
@@ -290,10 +296,18 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     val library by viewModel.library.collectAsState()
     val nowPlaying by viewModel.nowPlaying.collectAsState()
     val tvState by viewModel.tvState.collectAsState()
+    val pairedTv by viewModel.pairedTv.collectAsState()
+    val pairedDevices by viewModel.pairedDevices.collectAsState()
+    val selectedProfileId by viewModel.selectedProfileId.collectAsState()
     val navBarStyle by viewModel.navBarStyle.collectAsState()
     val savedTabs by viewModel.navTabs.collectAsState()
     val libraryOrder by viewModel.libraryOrder.collectAsState()
     val feedback by viewModel.feedback.collectAsState()
+    val profiles = tvState?.profiles.orEmpty()
+    val activeBrowsingProfile = remember(profiles, selectedProfileId) {
+        selectedProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
+            ?: profiles.firstOrNull { it.activeOnTv }
+    }
 
     val canControl = connection == ConnectionState.Connected
     val visibleTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
@@ -316,7 +330,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         tabId = NavTabIds.HOME
     }
 
-    val hasPopupOverlay = searchOpen || openEntry != null || nowPlayingExpanded || customizeLibraryOpen
+    val hasPopupOverlay = searchOpen || openEntry != null || nowPlayingExpanded || customizeLibraryOpen || deviceSwitcherOpen || profileSwitcherOpen
     val isFloatingNav = navBarStyle == NavBarStyle.FLOATING
     val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floatingNavHeight = 90.dp + navBarInsetBottom
@@ -339,6 +353,10 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             subpageHeader = if (activeTab.id == NavTabIds.LIBRARY) librarySubpageHeader else null,
                             hasLibrary = library != null && connection != ConnectionState.NotPaired,
                             applyStatusBarPadding = !hasConnectionBanner,
+                            activeProfile = activeBrowsingProfile.takeIf { profiles.size > 1 },
+                            activeDeviceKind = pairedTv?.deviceKind.takeIf { pairedDevices.isNotEmpty() },
+                            onOpenProfileSwitcher = { profileSwitcherOpen = true },
+                            onOpenDeviceSwitcher = { deviceSwitcherOpen = true },
                             onOpenSearch = { searchOpen = true },
                             onCustomizeLibrary = { customizeLibraryOpen = true },
                         )
@@ -469,6 +487,11 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                         onOpenSearch = { searchOpen = true },
                         librarySource = tvState?.librarySource.orEmpty(),
                         showHomeBar = isFloatingNav,
+                        activeProfileName = activeBrowsingProfile?.name.takeIf { profiles.size > 1 },
+                        activeProfileColorId = activeBrowsingProfile?.colorId.takeIf { profiles.size > 1 },
+                        onOpenProfileSwitcher = if (profiles.size > 1) ({ profileSwitcherOpen = true }) else null,
+                        activeDeviceKind = pairedTv?.deviceKind.takeIf { pairedDevices.size > 1 },
+                        onOpenDeviceSwitcher = if (pairedDevices.size > 1) ({ deviceSwitcherOpen = true }) else null,
                     )
                 } else {
                 Box(Modifier.padding(top = topInset)) {
@@ -479,6 +502,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             onPair = { pairing = true },
                             onOpenSearch = { searchOpen = true },
                             onCustomizeLibrary = { customizeLibraryOpen = true },
+                            onOpenDeviceSwitcher = { deviceSwitcherOpen = true },
+                            onOpenProfileSwitcher = { profileSwitcherOpen = true },
                             showHeader = isFloatingNav,
                         )
                         connection == ConnectionState.NotPaired -> Box(Modifier.padding(contentPadding)) {
@@ -656,6 +681,28 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             onSave = viewModel::setLibraryOrder,
             onReset = viewModel::resetLibraryOrder,
             onDismiss = { customizeLibraryOpen = false }
+        )
+    }
+
+    if (deviceSwitcherOpen) {
+        DeviceSwitcherSheet(
+            devices = pairedDevices,
+            activeDevice = pairedTv,
+            connection = connection,
+            onSelectDevice = viewModel::switchDevice,
+            onRemoveDevice = viewModel::forgetDevice,
+            onPairNew = { pairing = true },
+            onDismiss = { deviceSwitcherOpen = false },
+        )
+    }
+
+    if (profileSwitcherOpen && profiles.isNotEmpty()) {
+        ProfileSwitcherSheet(
+            profiles = profiles,
+            selectedProfileId = selectedProfileId,
+            deviceNoun = LocalDeviceNoun.current,
+            onSelectProfile = viewModel::selectProfile,
+            onDismiss = { profileSwitcherOpen = false },
         )
     }
 }
@@ -988,12 +1035,17 @@ private fun ConnectionBanner(connection: ConnectionState, onRetry: () -> Unit, o
  * viewport: shows the Aperture mark + Search on Home, title + Reorder + Search on Library,
  * back + title + Search on pushed Library subpages, and title + Search on Settings / pinned tabs
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ClassicFramedTopBar(
     activeTab: ResolvedTab,
     subpageHeader: ClassicSubpageHeader?,
     hasLibrary: Boolean,
     applyStatusBarPadding: Boolean,
+    activeProfile: me.xdan.aperture.companion.protocol.CompanionProfile? = null,
+    activeDeviceKind: String? = null,
+    onOpenProfileSwitcher: () -> Unit = {},
+    onOpenDeviceSwitcher: () -> Unit = {},
     onOpenSearch: () -> Unit,
     onCustomizeLibrary: () -> Unit,
 ) {
@@ -1084,6 +1136,37 @@ private fun ClassicFramedTopBar(
         if (subpageHeader == null && activeTab.id == NavTabIds.LIBRARY && hasLibrary) {
             IconButton(onClick = onCustomizeLibrary) {
                 Icon(Icons.Rounded.SwapVert, contentDescription = "Reorder library")
+            }
+        }
+        if (activeDeviceKind != null && subpageHeader == null && activeTab.id == NavTabIds.HOME) {
+            Surface(
+                onClick = onOpenDeviceSwitcher,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+                modifier = Modifier.padding(end = 6.dp).size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(deviceIcon(activeDeviceKind), contentDescription = "Switch device", modifier = Modifier.size(19.dp))
+                }
+            }
+        }
+        if (activeProfile != null && subpageHeader == null) {
+            Surface(
+                onClick = onOpenProfileSwitcher,
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+                color = profileAccentColor(activeProfile.colorId),
+                contentColor = Color(0xFF121016),
+                modifier = Modifier.padding(end = 6.dp).size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = activeProfile.name.trim().firstOrNull()?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         if (hasLibrary) {

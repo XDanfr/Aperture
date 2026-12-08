@@ -51,10 +51,11 @@ class TvClient(private val http: OkHttpClient) {
 
     suspend fun state(tv: PairedTv): TvState = get(tv.baseUrl + CompanionProtocol.PATH_STATE, tv.token, TvState.serializer())
 
-    suspend fun library(tv: PairedTv): LibrarySnapshot = get(tv.baseUrl + CompanionProtocol.PATH_LIBRARY, tv.token, LibrarySnapshot.serializer())
+    suspend fun library(tv: PairedTv, profileId: Long? = null): LibrarySnapshot =
+        get(tv.baseUrl + CompanionProtocol.PATH_LIBRARY, tv.token, LibrarySnapshot.serializer(), profileId)
 
-    suspend fun command(tv: PairedTv, command: CompanionCommand) {
-        post(tv.baseUrl + CompanionProtocol.PATH_COMMAND, tv.token, json.encodeToString(CompanionCommand.serializer(), command))
+    suspend fun command(tv: PairedTv, command: CompanionCommand, profileId: Long? = null) {
+        post(tv.baseUrl + CompanionProtocol.PATH_COMMAND, tv.token, json.encodeToString(CompanionCommand.serializer(), command), profileId)
     }
 
     suspend fun reportColors(tv: PairedTv, colors: PhoneColors) {
@@ -91,8 +92,16 @@ class TvClient(private val http: OkHttpClient) {
         }
     }
 
-    private suspend fun <T> get(url: String, token: String?, serializer: KSerializer<T>): T = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).apply { token?.let { header("Authorization", "Bearer $it") } }.build()
+    private suspend fun <T> get(
+        url: String,
+        token: String?,
+        serializer: KSerializer<T>,
+        profileId: Long? = null
+    ): T = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).apply {
+            token?.let { header("Authorization", "Bearer $it") }
+            profileId?.let { header(CompanionProtocol.HEADER_PROFILE_ID, it.toString()) }
+        }.build()
         http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw TvApiException(response.code, errorCode(body))
@@ -100,11 +109,19 @@ class TvClient(private val http: OkHttpClient) {
         }
     }
 
-    private suspend fun post(url: String, token: String?, body: String): String = withContext(Dispatchers.IO) {
+    private suspend fun post(
+        url: String,
+        token: String?,
+        body: String,
+        profileId: Long? = null
+    ): String = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
             .post(body.toRequestBody(jsonType))
-            .apply { token?.let { header("Authorization", "Bearer $it") } }
+            .apply {
+                token?.let { header("Authorization", "Bearer $it") }
+                profileId?.let { header(CompanionProtocol.HEADER_PROFILE_ID, it.toString()) }
+            }
             .build()
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()

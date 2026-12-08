@@ -26,6 +26,7 @@ import me.xdan.aperture.platform.AppBuild
 import me.xdan.aperture.companion.protocol.CompanionCommand
 import me.xdan.aperture.companion.protocol.CompanionMedia
 import me.xdan.aperture.companion.protocol.CompanionMediaType
+import me.xdan.aperture.companion.protocol.CompanionProfile
 import me.xdan.aperture.companion.protocol.CompanionProtocol
 import me.xdan.aperture.companion.protocol.CompanionTrack
 import me.xdan.aperture.companion.protocol.PhoneColors
@@ -99,7 +100,9 @@ class CompanionHub(
     private val jellyfin: me.xdan.aperture.data.jellyfin.JellyfinCatalog,
     private val jellyfinDao: me.xdan.aperture.data.local.dao.JellyfinDao,
     private val hybrid: me.xdan.aperture.domain.hybrid.HybridIndexSource,
-    private val sidebar: me.xdan.aperture.domain.sidebar.SidebarRepository
+    private val sidebar: me.xdan.aperture.domain.sidebar.SidebarRepository,
+    private val mediaDao: me.xdan.aperture.data.local.dao.MediaDao,
+    private val progressDao: me.xdan.aperture.data.local.dao.PlaybackProgressDao
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val random = SecureRandom()
@@ -162,13 +165,15 @@ class CompanionHub(
 
     fun setThemePhone(deviceId: String) = devices.setThemePhone(deviceId)
 
+    private val profileSummary = combine(profiles.profiles, profiles.activeProfile) { all, active -> all to active }
+
     private val tvState: StateFlow<TvState> = combine(
         preferences.themeId,
         _nowPlaying,
         libraryRevision,
         themePhone,
-        profiles.activeProfile
-    ) { themeId, nowPlaying, revision, phone, profile ->
+        profileSummary
+    ) { themeId, nowPlaying, revision, phone, (allProfiles, profile) ->
         val matching = phone.takeIf { themeId == PhoneThemeId }
         TvState(
             devices.tvName, themeId, nowPlaying, revision.toLong(), matching?.deviceId, matching?.colors,
@@ -177,7 +182,16 @@ class CompanionHub(
                 "JELLYFIN" -> me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN
                 "HYBRID" -> me.xdan.aperture.companion.protocol.MediaSource.BOTH
                 else -> me.xdan.aperture.companion.protocol.MediaSource.LOCAL
-            }
+            },
+            profiles = allProfiles.map { p ->
+                CompanionProfile(
+                    id = p.id,
+                    name = p.name,
+                    colorId = p.colorId,
+                    activeOnTv = p.id == profile?.id
+                )
+            },
+            activeProfileId = profile?.id
         )
     }.stateIn(scope, SharingStarted.Eagerly, TvState(devices.tvName, "purple", deviceKind = platform.deviceKind, deviceOs = platform.deviceOs))
 
@@ -382,14 +396,15 @@ class CompanionHub(
     private suspend fun handleAuthenticated(request: CompanionHttpServer.Request, response: CompanionHttpServer.ResponseWriter) {
         val device = devices.authenticate(request.bearerToken) ?: return response.error(401, "unauthorised")
         val json = CompanionProtocol.json
+        val requestedProfileId = request.headers[CompanionProtocol.HEADER_PROFILE_ID.lowercase()]?.toLongOrNull()
         when (request.method to request.path) {
             "GET" to CompanionProtocol.PATH_STATE -> response.send(200, json.encodeToString(TvState.serializer(), tvState.value))
-            "GET" to CompanionProtocol.PATH_LIBRARY -> response.send(200, json.encodeToString(LibrarySnapshot.serializer(), librarySnapshot()))
+            "GET" to CompanionProtocol.PATH_LIBRARY -> response.send(200, json.encodeToString(LibrarySnapshot.serializer(), librarySnapshot(requestedProfileId)))
             "GET" to CompanionProtocol.PATH_EVENTS -> streamEvents(response)
             "POST" to CompanionProtocol.PATH_COMMAND -> {
                 val command = runCatching { json.decodeFromString(CompanionCommand.serializer(), request.body) }.getOrNull()
                     ?: return response.error(400, "bad_command")
-                val accepted = withContext(Dispatchers.Main) { dispatch(command) }
+                val accepted = withContext(Dispatchers.Main) { dispatch(command, requestedProfileId) }
                 if (accepted) response.send(204, "") else response.error(409, "nothing_playing")
             }
             "POST" to CompanionProtocol.PATH_COLORS -> {
@@ -427,13 +442,13 @@ class CompanionHub(
         }
     }
 
-    private suspend fun dispatch(command: CompanionCommand): Boolean {
+    private suspend fun dispatch(command: CompanionCommand, requestedProfileId: Long? = null): Boolean {
         val playing = nowPlayingMedia.value != null
         return when (command) {
             is CompanionCommand.PlayMedia -> {
                 if (command.mediaId < 0) {
                     // A server title: its id maps back to the item
-                    val key = jellyfinKey(command.mediaId) ?: return false
+                    val key = jellyfinKey(command.mediaId, requestedProfileId) ?: return false
                     if (playing) _playerCommands.tryEmit(CompanionPlayerCommand.LoadJellyfin(key.itemId, command.fromStart))
                     else _navigation.tryEmit(CompanionNavigation.PlayJellyfin(key, command.fromStart))
                     return true
@@ -448,10 +463,20 @@ class CompanionHub(
             CompanionCommand.NextEpisode -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.NextEpisode)
             CompanionCommand.Stop -> playing && _navigation.tryEmit(CompanionNavigation.ExitPlayer)
             is CompanionCommand.SetFavorite -> {
+                val targetProfile = resolveProfile(requestedProfileId)
+                val activeId = profiles.activeProfileId.first()
                 if (command.mediaId < 0) {
-                    val key = jellyfinKey(command.mediaId) ?: return false
-                    val account = jellyfin.activeAccount.first() ?: return false
+                    val key = jellyfinKey(command.mediaId, targetProfile?.id) ?: return false
+                    val account = targetProfile?.let { jellyfinDao.accountForProfileOnce(it.id) } ?: jellyfin.activeAccount.first() ?: return false
                     jellyfin.setFavorite(account, key.itemId, command.favorite)
+                } else if (targetProfile != null && targetProfile.id != activeId) {
+                    val media = mediaDao.getMediaById(targetProfile.id, command.mediaId)
+                    if (media?.type == "EPISODE") {
+                        mediaDao.setShowFavorite(targetProfile.id, media.title, command.favorite, now())
+                    } else {
+                        mediaDao.setFavorite(targetProfile.id, command.mediaId, command.favorite, now())
+                    }
+                    true
                 } else {
                     mediaRepository.setFavorite(command.mediaId, command.favorite)
                     true
@@ -466,12 +491,26 @@ class CompanionHub(
         }
     }
 
+    private suspend fun resolveProfile(requestedProfileId: Long?): me.xdan.aperture.data.local.entity.ProfileEntity? {
+        if (requestedProfileId != null) {
+            profiles.profiles.first().firstOrNull { it.id == requestedProfileId }?.let { return it }
+        }
+        return profiles.activeProfile.first()
+    }
+
+    private fun libraryModeFor(profile: me.xdan.aperture.data.local.entity.ProfileEntity?): me.xdan.aperture.domain.model.LibraryMode =
+        when (profile?.libraryMode) {
+            "JELLYFIN" -> me.xdan.aperture.domain.model.LibraryMode.JELLYFIN
+            "HYBRID" -> me.xdan.aperture.domain.model.LibraryMode.HYBRID
+            else -> me.xdan.aperture.domain.model.LibraryMode.LOCAL
+        }
+
     /** server titles by their companion id, from the last snapshot (or looked up) */
     private val jellyfinIds = java.util.concurrent.ConcurrentHashMap<Long, me.xdan.aperture.domain.model.MediaKey.Jellyfin>()
 
-    private suspend fun jellyfinKey(id: Long): me.xdan.aperture.domain.model.MediaKey.Jellyfin? {
+    private suspend fun jellyfinKey(id: Long, requestedProfileId: Long? = null): me.xdan.aperture.domain.model.MediaKey.Jellyfin? {
         jellyfinIds[id]?.let { return it }
-        val account = jellyfin.activeAccount.first() ?: return null
+        val account = requestedProfileId?.let { jellyfinDao.accountForProfileOnce(it) } ?: jellyfin.activeAccount.first() ?: return null
         var item: me.xdan.aperture.data.local.entity.RemoteItemEntity? = null
         for (type in listOf("MOVIE", "EPISODE", "SERIES")) {
             item = jellyfinDao.itemsOfType(account.id, type).first()
@@ -483,21 +522,23 @@ class CompanionHub(
     }
 
     /**
-     * the active profile's server films and episodes, as the phone sees local ones. Discover's
+     * A profile's server films and episodes, as the phone sees local ones. Discover's
      * requestable placeholders stay out, and in hybrid mode so do titles this device has too
      */
-    private suspend fun jellyfinSnapshot(): List<CompanionMedia> {
-        if (!profiles.activeLibraryMode.first().usesJellyfin) return emptyList()
-        val account = jellyfin.activeAccount.first() ?: return emptyList()
-        val libraries = jellyfin.libraries.first().associateBy { it.id }
-        val usesLocal = profiles.activeLibraryMode.first().usesLocal
-        // only items that really are on this device too: a show's server-only episodes stay
-        val hybridIndex = hybrid.index.first()
-        val alsoLocal = hybridIndex.duplicateRemoteItemIds
+    private suspend fun jellyfinSnapshot(
+        profile: me.xdan.aperture.data.local.entity.ProfileEntity?,
+        isActiveProfile: Boolean
+    ): List<CompanionMedia> {
+        val mode = libraryModeFor(profile)
+        if (!mode.usesJellyfin) return emptyList()
+        val account = (if (isActiveProfile) jellyfin.activeAccount.first() else profile?.let { jellyfinDao.accountForProfileOnce(it.id) })
+            ?: return emptyList()
+        val libraries = jellyfinDao.libraries(account.id).first().associateBy { it.id }
+        val usesLocal = mode.usesLocal
+        val hybridIndex = if (isActiveProfile) hybrid.index.first() else null
+        val alsoLocal = hybridIndex?.duplicateRemoteItemIds.orEmpty()
         val images = me.xdan.aperture.domain.catalog.JellyfinImages(account.baseUrl)
-        // the phone describes a show with its episodes' overview field, so episodes carry the show's
         val showOverviews = jellyfinDao.itemsOfType(account.id, "SERIES").first().associate { it.itemId to it.overview }
-        // Discover's shows are placeholders without episodes, so they go as single titles
         val discoverShows = jellyfinDao.itemsOfType(account.id, "SERIES").first().filter { libraries[it.libraryId]?.isDiscover == true }
         val nonDiscoverItems = listOf("MOVIE", "EPISODE").flatMap { jellyfinDao.itemsOfType(account.id, it).first() }
             .filterNot { it.type == "EPISODE" && libraries[it.libraryId]?.isDiscover == true }
@@ -516,8 +557,7 @@ class CompanionHub(
                         "SERIES" -> CompanionMediaType.TV_SHOW
                         else -> CompanionMediaType.MOVIE
                     },
-                    // A show this device has too goes under its local title, so the phone lists it once
-                    title = if (episode) entity.seriesId?.let(hybridIndex.localTitleForSeries::get) ?: entity.seriesName ?: entity.name else entity.name,
+                    title = if (episode) entity.seriesId?.let { hybridIndex?.localTitleForSeries?.get(it) } ?: entity.seriesName ?: entity.name else entity.name,
                     year = entity.year,
                     overview = if (episode) entity.seriesId?.let(showOverviews::get) else entity.overview,
                     posterPath = images.titlePoster(entity) ?: catalog.poster,
@@ -535,7 +575,7 @@ class CompanionHub(
                     isFavorite = entity.isFavorite,
                     dateAdded = entity.dateCreated ?: 0,
                     source = me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN,
-                    collection = entity.libraryId?.let { id -> collectionKey(libraries[id], id, usesLocal) }
+                    collection = entity.libraryId?.let { libId -> collectionKey(libraries[libId], libId, usesLocal) }
                 )
             }
     }
@@ -550,16 +590,20 @@ class CompanionHub(
         else -> "library:$id"
     }
 
-    /** the TV's library entries, in the profile's sidebar order with its icons */
-    private suspend fun collections(): List<me.xdan.aperture.companion.protocol.CompanionCollection> {
-        val mode = profiles.activeLibraryMode.first()
+    /** A profile's library entries, in the sidebar order with its icons */
+    private suspend fun collections(
+        profile: me.xdan.aperture.data.local.entity.ProfileEntity?,
+        isActiveProfile: Boolean
+    ): List<me.xdan.aperture.companion.protocol.CompanionCollection> {
+        val mode = libraryModeFor(profile)
+        val account = if (isActiveProfile) jellyfin.activeAccount.first() else profile?.let { jellyfinDao.accountForProfileOnce(it.id) }
         val candidates = buildList {
             if (mode.usesLocal) {
                 add(me.xdan.aperture.companion.protocol.CompanionCollection(LOCAL_MOVIES, "Movies", me.xdan.aperture.companion.protocol.CollectionKind.MOVIES, "movie"))
                 add(me.xdan.aperture.companion.protocol.CompanionCollection(LOCAL_SHOWS, "TV shows", me.xdan.aperture.companion.protocol.CollectionKind.SHOWS, "tv"))
             }
-            if (mode.usesJellyfin && jellyfin.activeAccount.first() != null) {
-                jellyfin.libraries.first()
+            if (mode.usesJellyfin && account != null) {
+                jellyfinDao.libraries(account.id).first()
                     .filter { it.collectionType in me.xdan.aperture.data.jellyfin.JellyfinSync.INDEXED_COLLECTIONS }
                     .filterNot { mode.usesLocal && it.collectionType in setOf("movies", "tvshows") }
                     .forEach { library ->
@@ -580,12 +624,24 @@ class CompanionHub(
             .map { c -> layout.icons[c.key]?.let { c.copy(icon = it) } ?: c }
     }
 
-    private suspend fun librarySnapshot(): LibrarySnapshot {
-        val server = jellyfinSnapshot()
-        val collections = collections()
-        if (!profiles.activeLibraryMode.first().usesLocal) return LibrarySnapshot(libraryRevision.value.toLong(), server, collections)
-        val media = mediaRepository.getAllMedia().first()
-        val progress = mediaRepository.getAllProgress().first().associateBy { it.mediaId }
+    private suspend fun librarySnapshot(requestedProfileId: Long? = null): LibrarySnapshot {
+        val activeProfile = profiles.activeProfile.first()
+        val targetProfile = resolveProfile(requestedProfileId) ?: activeProfile
+        val isActive = targetProfile == null || targetProfile.id == activeProfile?.id
+        val mode = libraryModeFor(targetProfile)
+        val server = jellyfinSnapshot(targetProfile, isActive)
+        val collections = collections(targetProfile, isActive)
+        if (!mode.usesLocal) return LibrarySnapshot(libraryRevision.value.toLong(), server, collections)
+        val media = if (isActive || targetProfile == null) {
+            mediaRepository.getAllMedia().first()
+        } else {
+            mediaDao.getAllMedia(targetProfile.id).first()
+        }
+        val progress = (if (isActive || targetProfile == null) {
+            mediaRepository.getAllProgress().first()
+        } else {
+            progressDao.getAllProgress(targetProfile.id).first()
+        }).associateBy { it.mediaId }
         val items = media.asSequence().filterNot { it.isHidden || it.missingSince != null }.map { entity ->
             val p = progress[entity.id]
             CompanionMedia(

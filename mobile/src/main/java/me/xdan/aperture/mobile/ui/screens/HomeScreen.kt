@@ -187,6 +187,11 @@ fun HomeScreen(
     librarySource: String = "",
     /** false when Classic framed chrome hosts the Aperture logo + search bar outside the rounded viewport. */
     showHomeBar: Boolean = true,
+    activeProfileName: String? = null,
+    activeProfileColorId: String? = null,
+    onOpenProfileSwitcher: (() -> Unit)? = null,
+    activeDeviceKind: String? = null,
+    onOpenDeviceSwitcher: (() -> Unit)? = null,
 ) {
     val picks = remember(library) { spotlightPicks(library) }
     val listState = rememberLazyListState()
@@ -285,14 +290,33 @@ fun HomeScreen(
         }
 
         if (showHomeBar) {
-            HomeBar(topInset = topInset, solid = { dismissed }, onOpenSearch = onOpenSearch)
+            HomeBar(
+                topInset = topInset,
+                solid = { dismissed },
+                onOpenSearch = onOpenSearch,
+                activeProfileName = activeProfileName,
+                activeProfileColorId = activeProfileColorId,
+                onOpenProfileSwitcher = onOpenProfileSwitcher,
+                activeDeviceKind = activeDeviceKind,
+                onOpenDeviceSwitcher = onOpenDeviceSwitcher,
+            )
         }
     }
 }
 
 /** the pinned Aperture bar: transparent over the spotlight, solid once it has scrolled away */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomeBar(topInset: Dp, solid: () -> Float, onOpenSearch: () -> Unit) {
+private fun HomeBar(
+    topInset: Dp,
+    solid: () -> Float,
+    onOpenSearch: () -> Unit,
+    activeProfileName: String? = null,
+    activeProfileColorId: String? = null,
+    onOpenProfileSwitcher: (() -> Unit)? = null,
+    activeDeviceKind: String? = null,
+    onOpenDeviceSwitcher: (() -> Unit)? = null,
+) {
     val surface = MaterialTheme.colorScheme.surface
     val collapsed by remember { derivedStateOf { solid() >= 1f } }
     val rotation = remember { Animatable(0f) }
@@ -336,18 +360,57 @@ private fun HomeBar(topInset: Dp, solid: () -> Float, onOpenSearch: () -> Unit) 
                 maxLines = 1
             )
         }
-        var searchShed by remember { mutableIntStateOf(0) }
-        Surface(
-            onClick = { searchShed++; onOpenSearch() },
-            shape = CircleShape,
-            color = chip,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .size(44.dp)
-                .seasonalSnowCap(cornerInset = 10.dp, maxHeight = 4.dp, shedVersion = searchShed, seedBias = 5, catchChance = 0.58f)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search")
+            if (activeDeviceKind != null && onOpenDeviceSwitcher != null) {
+                Surface(
+                    onClick = onOpenDeviceSwitcher,
+                    shape = CircleShape,
+                    color = chip,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            me.xdan.aperture.mobile.ui.components.deviceIcon(activeDeviceKind),
+                            contentDescription = "Switch device",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            if (activeProfileName != null && activeProfileColorId != null && onOpenProfileSwitcher != null) {
+                Surface(
+                    onClick = onOpenProfileSwitcher,
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                    color = profileAccentColor(activeProfileColorId),
+                    contentColor = Color(0xFF121016),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = activeProfileName.trim().firstOrNull()?.uppercase() ?: "?",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            var searchShed by remember { mutableIntStateOf(0) }
+            Surface(
+                onClick = { searchShed++; onOpenSearch() },
+                shape = CircleShape,
+                color = chip,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .size(44.dp)
+                    .seasonalSnowCap(cornerInset = 10.dp, maxHeight = 4.dp, shedVersion = searchShed, seedBias = 5, catchChance = 0.58f)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search")
+                }
             }
         }
     }

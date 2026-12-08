@@ -115,7 +115,9 @@ import me.xdan.aperture.mobile.data.resolveTabs
 import me.xdan.aperture.mobile.ui.CompanionViewModel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import me.xdan.aperture.mobile.ui.components.CollectionIcons
@@ -261,10 +263,14 @@ fun SettingsScreen(
     onPair: () -> Unit,
     onOpenSearch: () -> Unit,
     onCustomizeLibrary: () -> Unit,
+    onOpenDeviceSwitcher: () -> Unit = {},
+    onOpenProfileSwitcher: () -> Unit = {},
     showHeader: Boolean = true,
 ) {
     val choice by viewModel.themeChoice.collectAsState()
     val tv by viewModel.pairedTv.collectAsState()
+    val pairedDevices by viewModel.pairedDevices.collectAsState()
+    val selectedProfileId by viewModel.selectedProfileId.collectAsState()
     val tvState by viewModel.tvState.collectAsState()
     val connection by viewModel.connection.collectAsState()
     val library by viewModel.library.collectAsState()
@@ -343,12 +349,53 @@ fun SettingsScreen(
                         }
                     )
                     Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onOpenDeviceSwitcher) {
+                            Icon(Icons.Rounded.Devices, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (pairedDevices.size > 1) "Switch (${pairedDevices.size})" else "Devices")
+                        }
                         OutlinedButton(onClick = onPair) { Text("Pair another") }
                         TextButton(onClick = { confirmForget = true }) {
                             Icon(Icons.Rounded.LinkOff, null)
                             Spacer(Modifier.width(6.dp))
                             Text("Unpair")
                         }
+                    }
+                    val profiles = tvState?.profiles.orEmpty()
+                    if (profiles.size > 1) {
+                        val activeProf = selectedProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                ExpressiveShapeMedallion(
+                                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                                    containerColor = activeProf?.let { profileAccentColor(it.colorId) } ?: MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = if (activeProf != null) Color(0xFF121016) else MaterialTheme.colorScheme.onSecondaryContainer,
+                                    size = 40.dp,
+                                ) {
+                                    if (activeProf != null) {
+                                        Text(
+                                            activeProf.name.trim().firstOrNull()?.uppercase() ?: "?",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    } else {
+                                        Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            },
+                            headlineContent = { Text("Browsing profile", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                            supportingContent = {
+                                Text(
+                                    if (activeProf != null) "${activeProf.name} (phone only)"
+                                    else "Following ${LocalDeviceNoun.current} (${tvState?.profileName ?: "active"})"
+                                )
+                            },
+                            modifier = Modifier.clip(MaterialTheme.shapes.medium).let { m ->
+                                m.selectable(selected = false, onClick = onOpenProfileSwitcher)
+                            }
+                        )
                     }
                 }
             }
