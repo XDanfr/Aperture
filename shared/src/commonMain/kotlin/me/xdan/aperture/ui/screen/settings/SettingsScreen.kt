@@ -1690,9 +1690,7 @@ private fun SettingsItem(
     trailingContent: @Composable (() -> Unit)? = null
 ) {
     val internalFocusRequester = remember { FocusRequester() }
-    val itemFocusRequester = focusRequester
-        ?.takeUnless { it == FocusRequester.Default }
-        ?: internalFocusRequester
+    val externalFocusRequester = focusRequester?.takeUnless { it == FocusRequester.Default }
     val tileShape = RoundedCornerShape(22.dp)
 
     var snowShed by remember { mutableIntStateOf(0) }
@@ -1707,9 +1705,14 @@ private fun SettingsItem(
                     Modifier.focusProperties { left = drawerFocusRequester }
                 } else Modifier
             )
-            .focusRequester(itemFocusRequester)
+            // Keep internalFocusRequester permanently attached so lastFocusedRequesters["settings"]
+            // never detaches when restoreFocusKey reassigns contentEntryFocusRequester
+            .focusRequester(internalFocusRequester)
+            .then(
+                if (externalFocusRequester != null) Modifier.focusRequester(externalFocusRequester) else Modifier
+            )
             .onFocusChanged {
-                if (it.isFocused) onFocused(itemFocusRequester)
+                if (it.isFocused) onFocused(internalFocusRequester)
             },
         shape = ClickableSurfaceDefaults.shape(tileShape),
         colors = ClickableSurfaceDefaults.colors(

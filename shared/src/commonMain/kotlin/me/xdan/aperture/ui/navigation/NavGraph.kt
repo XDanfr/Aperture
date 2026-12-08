@@ -303,11 +303,24 @@ fun NavGraph(
         // desktop uses an explicit persistent toggle (and Cmd/Ctrl+\) instead of hover auto-open
     }
     val closeDrawerAndRestoreFocus: () -> Unit = {
-        drawerFocusHandoff = true
         drawerOpeningRequested = false
-        drawerState.setValue(DrawerValue.Closed)
-        requestFocusWhenReady(drawerReturnFocusRequester, currentFocusKey?.let(contentEntryRequesters::get)) {
+        val primary = drawerReturnFocusRequester
+        val fallback = currentFocusKey?.let(contentEntryRequesters::get)
+        // move focus back into the page synchronously BEFORE disabling drawer focus or
+        // closing the drawer. Otherwise disabling canFocus evacuates focus to a default
+        // sibling (causing Spotlight/Home rows to jump away and snap back 150ms later)
+        val restoredNow = primary?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true ||
+            (fallback != null && fallback != primary && runCatching { fallback.requestFocus() }.getOrDefault(false))
+        if (restoredNow) {
+            requestFocusWhenReady(null)
             drawerFocusHandoff = false
+            drawerState.setValue(DrawerValue.Closed)
+        } else {
+            drawerFocusHandoff = true
+            drawerState.setValue(DrawerValue.Closed)
+            requestFocusWhenReady(primary, fallback) {
+                drawerFocusHandoff = false
+            }
         }
     }
     val selectDrawerDestination: (Destination) -> Unit = selectDestination@ { destination ->
@@ -513,6 +526,9 @@ fun NavGraph(
                     )
                 } else {
                 NavigationDrawer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ApertureTheme.colorScheme.surfaceContainerLow),
                     drawerState = drawerState,
                     drawerContent = { drawerValue ->
                         Surface(
