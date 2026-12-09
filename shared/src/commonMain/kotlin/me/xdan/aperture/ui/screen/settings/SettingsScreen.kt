@@ -95,7 +95,10 @@ import me.xdan.aperture.ui.component.expressive.ExpressiveToggle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import me.xdan.aperture.ui.component.expressive.ExpressiveShapeMedallion
+import me.xdan.aperture.ui.component.expressive.MorphOriginTracker
 import me.xdan.aperture.ui.component.expressive.apertureExpressiveShape
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import me.xdan.aperture.ui.platform.usesMouse
@@ -1694,11 +1697,17 @@ private fun SettingsItem(
     val tileShape = RoundedCornerShape(22.dp)
 
     var snowShed by remember { mutableIntStateOf(0) }
+    val itemCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Surface(
-        onClick = { snowShed++; onClick() },
+        onClick = {
+            snowShed++
+            MorphOriginTracker.record(itemCoords[0])
+            onClick()
+        },
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords -> itemCoords[0] = if (coords.isAttached) coords else null }
             .seasonalSnowCap(cornerInset = 20.dp, maxHeight = 5.2.dp, shedVersion = snowShed, seedBias = title.hashCode(), catchChance = 0.50f)
             .then(
                 if (drawerFocusRequester != null) {

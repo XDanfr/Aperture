@@ -1,5 +1,8 @@
 package me.xdan.aperture.ui.platform
 
+import me.xdan.aperture.ui.component.expressive.MorphOriginTracker
+import me.xdan.aperture.ui.component.expressive.morphFromOrigin
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -113,6 +116,7 @@ actual fun Dialog(
     } else {
         // Full-window dialogs draw their own scrim, so Compose never sees a click "outside". A
         // click that no panel took (panels are Surfaces, which absorb clicks) landed on the scrim
+        val morphOrigin = androidx.compose.runtime.remember { MorphOriginTracker.consume() }
         me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(
             modifier = androidx.compose.ui.Modifier.fillMaxSize(),
             flakeCount = 24,
@@ -121,7 +125,13 @@ actual fun Dialog(
                 androidx.compose.ui.Modifier.fillMaxSize().onBackgroundClick(onClick = onDismissRequest),
                 // compose centres dialog content itself; this full-window Box must keep doing so
                 contentAlignment = androidx.compose.ui.Alignment.Center
-            ) { content() }
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.morphFromOrigin(morphOrigin, visible = true)
+                ) {
+                    content()
+                }
+            }
         }
     }
 }

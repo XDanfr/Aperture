@@ -49,6 +49,8 @@ import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.platform.edgeToEdgeDialogProperties
 import me.xdan.aperture.ui.platform.onBackgroundClick
 import androidx.compose.foundation.BorderStroke
+import me.xdan.aperture.ui.component.expressive.MorphOriginTracker
+import me.xdan.aperture.ui.component.expressive.morphFromOrigin
 import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.GlassBackground
@@ -83,6 +85,7 @@ fun JellyfinDetailsDialog(
     val episodeButton = remember { FocusRequester() }
     var returnToEpisodeButton by remember { mutableStateOf(false) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
+    val morphOrigin = remember(item.key) { if (usesMouse) MorphOriginTracker.consume() else null }
 
     LaunchedEffect(message) {
         if (message != null) {
@@ -103,7 +106,11 @@ fun JellyfinDetailsDialog(
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)).onBackgroundClick(onClick = onDismiss)) {
             AnimatedVisibility(
                 visibleState = visible,
-                enter = slideInHorizontally(ApertureTheme.motion.brandSpatial()) { it } + fadeIn(ApertureTheme.motion.brandFastEffects()),
+                enter = if (morphOrigin != null) {
+                    fadeIn(ApertureTheme.motion.brandFastEffects())
+                } else {
+                    slideInHorizontally(ApertureTheme.motion.brandSpatial()) { it } + fadeIn(ApertureTheme.motion.brandFastEffects())
+                },
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 val jfPanelShape = if (usesMouse) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
@@ -111,7 +118,8 @@ fun JellyfinDetailsDialog(
                     modifier = Modifier
                         .fillMaxHeight()
                         .width(if (usesMouse) 560.dp else 520.dp)
-                        .then(if (usesMouse) Modifier.padding(16.dp) else Modifier),
+                        .then(if (usesMouse) Modifier.padding(16.dp) else Modifier)
+                        .morphFromOrigin(morphOrigin, visible = visible.targetState),
                     colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
                     shape = jfPanelShape,
                     border = Border(

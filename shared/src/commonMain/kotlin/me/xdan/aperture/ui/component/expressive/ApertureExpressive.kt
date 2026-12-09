@@ -2,6 +2,7 @@ package me.xdan.aperture.ui.component.expressive
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -53,14 +54,22 @@ import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
@@ -519,4 +528,83 @@ private fun ShelfScrollChevron(
             Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
         }
     }
+}
+
+/**
+ * lightweight desktop container-transform origin tracker. Cards and settings tiles record their
+ * window [Rect] on click; the opening details sheet or dialog consumes that [Rect] and morphs
+ * smoothly from the clicked card's bounds using M3 Expressive spatial spring physics
+ */
+object MorphOriginTracker {
+    private const val FRESH_WINDOW_MS = 1_200L
+    private var lastBounds: Rect? = null
+    private var recordedAtMs: Long = 0L
+
+    fun record(coordinates: LayoutCoordinates?) {
+        if (!usesMouse) return
+        val attached = coordinates?.takeIf { it.isAttached } ?: return
+        lastBounds = attached.boundsInWindow()
+        recordedAtMs = System.currentTimeMillis()
+    }
+
+    fun consume(): Rect? {
+        if (!usesMouse) return null
+        val bounds = lastBounds ?: return null
+        val fresh = (System.currentTimeMillis() - recordedAtMs) <= FRESH_WINDOW_MS
+        lastBounds = null
+        return if (fresh) bounds else null
+    }
+}
+
+/**
+ * M3 Expressive container-transform morph modifier for desktop overlays and dialogs
+ * Animates position, scale, and opacity from [origin] (the clicked card's window bounds) into
+ * this composable's laid-out bounds via [ApertureTheme.motion.brandSpatial], and collapses back
+ * toward [origin] when [visible] turns false. No-op on TV or when [origin] is null.
+ */
+fun Modifier.morphFromOrigin(
+    origin: Rect?,
+    visible: Boolean = true,
+): Modifier = composed {
+    if (!usesMouse || origin == null) return@composed this
+    val progress = remember(origin) { Animatable(0f) }
+    var targetBounds by remember { mutableStateOf<Rect?>(null) }
+    val enterSpec = ApertureTheme.motion.brandSpatial<Float>()
+    val exitSpec = ApertureTheme.motion.brandFastSpatial<Float>()
+
+    LaunchedEffect(origin, visible) {
+        if (visible) {
+            progress.animateTo(1f, enterSpec)
+        } else {
+            progress.animateTo(0f, exitSpec)
+        }
+    }
+
+    this
+        .onGloballyPositioned { coords ->
+            if (coords.isAttached) {
+                val b = coords.boundsInWindow()
+                if (b.width > 0f && b.height > 0f) targetBounds = b
+            }
+        }
+        .graphicsLayer {
+            val t = progress.value.coerceIn(0f, 1f)
+            val target = targetBounds
+            if (target != null && target.width > 0f && target.height > 0f) {
+                val dx = (origin.center.x - target.center.x) * (1f - t)
+                val dy = (origin.center.y - target.center.y) * (1f - t)
+                val startSx = (origin.width / target.width).coerceIn(0.32f, 1f)
+                val startSy = (origin.height / target.height).coerceIn(0.28f, 1f)
+                translationX = dx
+                translationY = dy
+                scaleX = startSx + (1f - startSx) * t
+                scaleY = startSy + (1f - startSy) * t
+                alpha = (0.35f + 0.65f * t).coerceIn(0f, 1f)
+            } else {
+                val s = 0.90f + 0.10f * t
+                scaleX = s
+                scaleY = s
+                alpha = t
+            }
+        }
 }

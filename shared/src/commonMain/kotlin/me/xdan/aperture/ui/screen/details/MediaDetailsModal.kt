@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.ui.graphics.graphicsLayer
 import me.xdan.aperture.ui.component.expressive.ExpressiveWatermarkShape
+import me.xdan.aperture.ui.component.expressive.MorphOriginTracker
+import me.xdan.aperture.ui.component.expressive.morphFromOrigin
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
 import androidx.compose.foundation.layout.*
@@ -182,6 +184,9 @@ fun MediaDetailsModal(
     }
 
     if (!isPlaybackActive && (mediaId != null || displayedMedia != null)) {
+        val morphOrigin = remember(panelMediaId) {
+            if (usesMouse && panelMediaId != null) MorphOriginTracker.consume() else null
+        }
         Dialog(
             onDismissRequest = { if (mediaId != null) closeModal() },
             properties = me.xdan.aperture.ui.platform.edgeToEdgeDialogProperties()
@@ -203,14 +208,22 @@ fun MediaDetailsModal(
 
                 AnimatedVisibility(
                     visible = isVisible,
-                    enter = slideInHorizontally(
-                        initialOffsetX = { it },
-                        animationSpec = ApertureTheme.motion.brandSpatial()
-                    ) + fadeIn(ApertureTheme.motion.brandFastEffects()),
-                    exit = slideOutHorizontally(
-                        targetOffsetX = { it },
-                        animationSpec = ApertureTheme.motion.brandFastSpatial()
-                    ) + fadeOut(ApertureTheme.motion.brandFastEffects()),
+                    enter = if (morphOrigin != null) {
+                        fadeIn(ApertureTheme.motion.brandFastEffects())
+                    } else {
+                        slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = ApertureTheme.motion.brandSpatial()
+                        ) + fadeIn(ApertureTheme.motion.brandFastEffects())
+                    },
+                    exit = if (morphOrigin != null) {
+                        fadeOut(ApertureTheme.motion.brandFastEffects())
+                    } else {
+                        slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = ApertureTheme.motion.brandFastSpatial()
+                        ) + fadeOut(ApertureTheme.motion.brandFastEffects())
+                    },
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -263,6 +276,7 @@ fun MediaDetailsModal(
                                     .fillMaxHeight()
                                     .width(if (usesMouse) 560.dp else 520.dp)
                                     .then(if (usesMouse) Modifier.padding(16.dp) else Modifier)
+                                    .morphFromOrigin(morphOrigin, visible = isVisible)
                                     .focusProperties { canFocus = true },
                                 colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
                                 shape = panelShape,

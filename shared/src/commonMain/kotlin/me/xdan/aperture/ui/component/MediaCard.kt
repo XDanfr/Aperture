@@ -221,6 +221,7 @@ fun ArtworkCard(
         Surface(
             onClick = {
                 snowShed++
+                me.xdan.aperture.ui.component.expressive.MorphOriginTracker.record(cardCoords[0])
                 onClick(cardFocusRequester)
             },
             interactionSource = interactionSource,
