@@ -348,17 +348,21 @@ fun SettingsScreen(
                             )
                         }
                     )
-                    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         OutlinedButton(onClick = onOpenDeviceSwitcher) {
                             Icon(Icons.Rounded.Devices, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (pairedDevices.size > 1) "Switch (${pairedDevices.size})" else "Devices")
+                            Text(if (pairedDevices.size > 1) "Switch (${pairedDevices.size})" else "Devices", maxLines = 1, softWrap = false)
                         }
-                        OutlinedButton(onClick = onPair) { Text("Pair another") }
+                        OutlinedButton(onClick = onPair) { Text("Pair another", maxLines = 1, softWrap = false) }
                         TextButton(onClick = { confirmForget = true }) {
-                            Icon(Icons.Rounded.LinkOff, null)
+                            Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Unpair")
+                            Text("Unpair", maxLines = 1, softWrap = false)
                         }
                     }
                     val profiles = tvState?.profiles.orEmpty()
