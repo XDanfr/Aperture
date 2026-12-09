@@ -11,85 +11,107 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
 import java.util.LinkedHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * extracts small video preview frames without moving or disturbing the active
- * Media3 player. Positions are quantised to keep scrubbing inexpensive.
+ * extracts low-res video preview frames without disturbing the active Media3 player
+ * Uses native API 27+ [MediaMetadataRetriever.getScaledFrameAtTime] (240×135), supports both
+ * local files and HTTP/HTTPS Jellyfin streams, caches up to 64 frames, and coalesces rapid scrubs.
  */
 class AndroidPreviewFrameLoader(
     private val context: Context,
     private val cacheSize: Int = DEFAULT_CACHE_SIZE
 ) {
-    private val cache = object : LinkedHashMap<Long, Bitmap>(cacheSize, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Bitmap>?): Boolean =
+    private val mutex = Mutex()
+    private val requestGen = AtomicLong(0L)
+    private val cache = object : LinkedHashMap<Long, ImageBitmap>(cacheSize, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ImageBitmap>?): Boolean =
             size > cacheSize
     }
 
     private var source: String? = null
     private var retriever: MediaMetadataRetriever? = null
 
+    fun peek(sourcePath: String, positionMs: Long): ImageBitmap? = synchronized(cache) {
+        if (source != sourcePath) return@synchronized null
+        cache[positionMs]
+    }
+
     suspend fun load(
         sourcePath: String,
         positionMs: Long
-    ): Bitmap? = withContext(Dispatchers.IO) {
-        val quantisedPosition = quantise(positionMs)
+    ): ImageBitmap? {
+        peek(sourcePath, positionMs)?.let { return it }
+        val gen = requestGen.incrementAndGet()
+        return withContext(Dispatchers.IO) {
+            if (requestGen.get() != gen) return@withContext null
+            mutex.withLock {
+                if (requestGen.get() != gen) return@withLock null
+                ensureRetriever(sourcePath)
+                synchronized(cache) {
+                    cache[positionMs]?.let { return@withLock it }
+                }
+                val bitmap: Bitmap? = runCatching {
+                    retriever?.getScaledFrameAtTime(
+                        positionMs * 1_000L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        PreviewFrameLoader.PREVIEW_WIDTH,
+                        PreviewFrameLoader.PREVIEW_HEIGHT
+                    )
+                }.getOrNull()
 
-        ensureRetriever(sourcePath)
-
-        synchronized(cache) {
-            cache[quantisedPosition]?.let { return@withContext it }
-        }
-
-        val frame = runCatching {
-            retriever?.getFrameAtTime(
-                quantisedPosition * 1_000L,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-            )?.scaleToPreview()
-        }.getOrNull()
-
-        if (frame != null) {
-            synchronized(cache) {
-                cache[quantisedPosition] = frame
+                val image = bitmap?.asImageBitmap()
+                if (image != null) {
+                    synchronized(cache) {
+                        cache[positionMs] = image
+                    }
+                }
+                image
             }
         }
-
-        frame
     }
 
     fun clear() {
+        requestGen.incrementAndGet()
         synchronized(cache) {
             cache.clear()
+            source = null
         }
         releaseRetriever()
-        source = null
     }
 
     private fun ensureRetriever(sourcePath: String) {
         if (source == sourcePath && retriever != null) return
 
         synchronized(cache) {
-            cache.values.forEach { bitmap ->
-                runCatching { bitmap.recycle() }
-            }
             cache.clear()
+            source = sourcePath
         }
 
         releaseRetriever()
-        source = sourcePath
-
-        retriever = MediaMetadataRetriever().apply {
-            if (sourcePath.startsWith("content://")) {
-                context.contentResolver.openFileDescriptor(Uri.parse(sourcePath), "r")
-                    ?.use { descriptor ->
-                        setDataSource(descriptor.fileDescriptor)
+        retriever = runCatching {
+            MediaMetadataRetriever().apply {
+                when {
+                    sourcePath.startsWith("http://") || sourcePath.startsWith("https://") -> {
+                        setDataSource(sourcePath, emptyMap())
                     }
-                    ?: error("Unable to open preview source: $sourcePath")
-            } else {
-                setDataSource(File(sourcePath).absolutePath)
+                    sourcePath.startsWith("content://") -> {
+                        context.contentResolver.openFileDescriptor(Uri.parse(sourcePath), "r")
+                            ?.use { descriptor ->
+                                setDataSource(descriptor.fileDescriptor)
+                            }
+                            ?: error("Unable to open preview source: $sourcePath")
+                    }
+                    else -> {
+                        setDataSource(File(sourcePath).absolutePath)
+                    }
+                }
             }
-        }
+        }.getOrNull()
     }
 
     private fun releaseRetriever() {
@@ -98,29 +120,10 @@ class AndroidPreviewFrameLoader(
     }
 
     companion object {
-        private const val DEFAULT_CACHE_SIZE = 10
+        private const val DEFAULT_CACHE_SIZE = 64
 
-        fun quantise(positionMs: Long): Long = PreviewFrameLoader.quantise(positionMs)
-    }
-}
-
-private const val PREVIEW_WIDTH = 320
-private const val PREVIEW_HEIGHT = 180
-
-private fun Bitmap.scaleToPreview(): Bitmap {
-    if (width <= PREVIEW_WIDTH && height <= PREVIEW_HEIGHT) return this
-
-    val scale = minOf(
-        PREVIEW_WIDTH.toFloat() / width,
-        PREVIEW_HEIGHT.toFloat() / height
-    )
-    return Bitmap.createScaledBitmap(
-        this,
-        (width * scale).toInt().coerceAtLeast(1),
-        (height * scale).toInt().coerceAtLeast(1),
-        true
-    ).also {
-        if (it !== this) recycle()
+        fun quantise(positionMs: Long, durationMs: Long = 0L): Long =
+            PreviewFrameLoader.quantise(positionMs, durationMs)
     }
 }
 
@@ -130,8 +133,11 @@ actual fun rememberPreviewFrames(): PreviewFrames {
     return remember(context) {
         val loader = AndroidPreviewFrameLoader(context)
         object : PreviewFrames {
+            override fun peek(sourcePath: String, positionMs: Long): ImageBitmap? =
+                loader.peek(sourcePath, positionMs)
+
             override suspend fun load(sourcePath: String, positionMs: Long): ImageBitmap? =
-                loader.load(sourcePath, positionMs)?.asImageBitmap()
+                loader.load(sourcePath, positionMs)
 
             override fun clear() = loader.clear()
         }

@@ -158,14 +158,26 @@ fun ClassicPlayerOsd(
                         onInteraction()
                     },
                 )
-                androidx.compose.material3.Slider(
+                me.xdan.aperture.ui.component.expressive.ExpressiveSlider(
                     value = if (isMuted) 0f else volume,
-                    onValueChange = {
-                        player.setVolume(it)
+                    onValueChange = { next ->
+                        if (isMuted && next > 0f) player.setMuted(false)
+                        player.setVolume(next.coerceIn(0f, 1f))
                         onInteraction()
                     },
-                    modifier = Modifier.width(120.dp),
+                    modifier = Modifier.width(128.dp),
                 )
+                Surface(
+                    shape = CircleShape,
+                    colors = SurfaceDefaults.colors(containerColor = Color.Black.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        text = if (isMuted) "Muted" else "${(volume * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
                 if (toggleFullscreen != null) {
                     ClassicPlayerControlIconButton(
                         icon = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
@@ -365,13 +377,24 @@ private fun ClassicPlayerSeekProgress(
     // desktop: where the mouse hovers over the bar, previewed without scrubbing
     var hoverFraction by remember { mutableStateOf<Float?>(null) }
     val previewTime = if (scrubbing) seekPosition else hoverFraction?.let { (it * duration).toLong() }
-    val previewPosition = previewTime?.let(PreviewFrameLoader::quantise) ?: -1L
+    val previewPosition = previewTime?.let { PreviewFrameLoader.quantise(it, duration) } ?: -1L
+
+    LaunchedEffect(mediaSource) {
+        previewBitmap = null
+    }
 
     LaunchedEffect(previewPosition, mediaSource) {
-        previewBitmap = null
         if (mediaSource.isNullOrBlank() || previewPosition < 0L) return@LaunchedEffect
-        delay(100)
-        previewBitmap = previewLoader.load(mediaSource, previewPosition)
+        // instant 0ms hit when already cached; keep the previous frame visible while decoding
+        // a new keyframe so scrubbing never flickers to a spinner
+        previewLoader.peek(mediaSource, previewPosition)?.let {
+            previewBitmap = it
+            return@LaunchedEffect
+        }
+        delay(25)
+        previewLoader.load(mediaSource, previewPosition)?.let { loaded ->
+            previewBitmap = loaded
+        }
     }
 
     DisposableEffect(previewLoader) {
@@ -547,11 +570,16 @@ private fun ClassicPlayerSeekProgress(
             }
     ) {
         if (previewTime != null) {
-            val previewWidth = 320.dp
-            val previewHeight = 180.dp
+            val previewWidth = 280.dp
+            val previewHeight = 158.dp
             val previewFraction = if (scrubbing) animatedProgress else hoverFraction ?: 0f
-            val previewX = ((maxWidth - previewWidth) * previewFraction)
+            val targetPreviewX = ((maxWidth - previewWidth) * previewFraction)
                 .coerceIn(0.dp, (maxWidth - previewWidth).coerceAtLeast(0.dp))
+            val previewX by animateDpAsState(
+                targetValue = targetPreviewX,
+                animationSpec = me.xdan.aperture.ui.theme.ApertureTheme.motion.brandFastSpatial(),
+                label = "classicPreviewX",
+            )
             Surface(
                 modifier = Modifier
                     .width(previewWidth)

@@ -9,36 +9,67 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.xdan.aperture.desktop.mpv.MpvFrameGrabber
+import java.util.concurrent.atomic.AtomicLong
 
-/** same cache size, quantum and 320×180 frame as the Android loader */
+/**
+ * Low-res desktop scrub frame loader with a 96-frame LRU cache, 0ms [peek], and latest-wins
+ * coalescing so rapid scrubbing never queues stale seeks behind earlier positions
+ */
 private class DesktopPreviewFrames : PreviewFrames {
     private val mutex = Mutex()
+    private val requestGen = AtomicLong(0L)
     private var grabber: MpvFrameGrabber? = null
     private var source: String? = null
     private val cache = object : LinkedHashMap<Long, ImageBitmap>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ImageBitmap>?) = size > CACHE_SIZE
     }
 
-    override suspend fun load(sourcePath: String, positionMs: Long): ImageBitmap? = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            val position = PreviewFrameLoader.quantise(positionMs)
-            if (source != sourcePath) {
-                cache.clear()
-                source = sourcePath
+    override fun peek(sourcePath: String, positionMs: Long): ImageBitmap? = synchronized(cache) {
+        if (source != sourcePath) return@synchronized null
+        cache[positionMs]
+    }
+
+    override suspend fun load(sourcePath: String, positionMs: Long): ImageBitmap? {
+        peek(sourcePath, positionMs)?.let { return it }
+        val gen = requestGen.incrementAndGet()
+        return withContext(Dispatchers.IO) {
+            if (requestGen.get() != gen) return@withContext null
+            mutex.withLock {
+                if (requestGen.get() != gen) return@withLock null
+                synchronized(cache) {
+                    if (source != sourcePath) {
+                        cache.clear()
+                        source = sourcePath
+                    } else {
+                        cache[positionMs]?.let { return@withLock it }
+                    }
+                }
+                val activeGrabber = grabber ?: MpvFrameGrabber.create()?.also { grabber = it } ?: return@withLock null
+                val frame = runCatching {
+                    activeGrabber.grab(
+                        path = sourcePath,
+                        positionMs = positionMs,
+                        width = PreviewFrameLoader.PREVIEW_WIDTH,
+                        height = PreviewFrameLoader.PREVIEW_HEIGHT,
+                        shouldCancel = { requestGen.get() != gen }
+                    )
+                }.getOrNull()?.use { it.toComposeImageBitmap() }
+                if (frame != null) {
+                    synchronized(cache) { cache[positionMs] = frame }
+                }
+                frame
             }
-            cache[position]?.let { return@withLock it }
-            val grabber = grabber ?: MpvFrameGrabber.create()?.also { grabber = it } ?: return@withLock null
-            val frame = runCatching { grabber.grab(sourcePath, position, 320, 180) }.getOrNull()
-                ?.use { it.toComposeImageBitmap() }
-            frame?.also { cache[position] = it }
         }
     }
 
     override fun clear() {
+        requestGen.incrementAndGet()
         val released = grabber
         grabber = null
-        source = null
-        cache.clear()
+        synchronized(cache) {
+            source = null
+            cache.clear()
+        }
         // off the UI thread, and only once any in-flight grab has finished with it
         if (released != null) {
             Thread({ kotlinx.coroutines.runBlocking { mutex.withLock { released.release() } } }, "mpv-preview-release").start()
@@ -46,7 +77,7 @@ private class DesktopPreviewFrames : PreviewFrames {
     }
 
     private companion object {
-        const val CACHE_SIZE = 10
+        const val CACHE_SIZE = 96
     }
 }
 

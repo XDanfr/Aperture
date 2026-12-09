@@ -11,9 +11,10 @@ import org.jetbrains.skia.ImageInfo
 import java.util.Locale
 
 /**
- * A silent, paused mpv instance that decodes single frames for the scrubbing preview, apart from
- * the playing instance (the desktop counterpart of Android's MediaMetadataRetriever). Seeks go to
- * keyframes, like OPTION_CLOSEST_SYNC, and frames are cropped to fill like the preview card
+ * A silent, paused mpv instance that decodes single low-res frames for the scrubbing preview,
+ * apart from the playing instance (the desktop counterpart of Android's MediaMetadataRetriever)
+ * configured for fast keyframe decoding and bounded demuxer buffering so even large 4K/Jellyfin
+ * streams scrub smoothly
  *
  * not thread-safe; callers serialise access
  */
@@ -29,24 +30,35 @@ internal class MpvFrameGrabber private constructor(private val lib: LibMpv, priv
         renderContext = result.value
     }
 
-    fun grab(path: String, positionMs: Long, width: Int, height: Int): Image? {
+    fun grab(
+        path: String,
+        positionMs: Long,
+        width: Int,
+        height: Int,
+        shouldCancel: () -> Boolean = { false }
+    ): Image? {
+        if (shouldCancel()) return null
         if (path != loadedPath) {
             lib.mpv_command(mpv, arrayOf("loadfile", path, "replace"))
-            if (!awaitEvent(LibMpv.EVENT_FILE_LOADED, failOn = LibMpv.EVENT_END_FILE)) {
+            if (!awaitEvent(LibMpv.EVENT_FILE_LOADED, failOn = LibMpv.EVENT_END_FILE, shouldCancel = shouldCancel)) {
                 loadedPath = null
                 return null
             }
             loadedPath = path
         }
+        if (shouldCancel()) return null
         lib.mpv_command(mpv, arrayOf("seek", String.format(Locale.ROOT, "%.3f", positionMs / 1000.0), "absolute+keyframes"))
-        if (!awaitEvent(LibMpv.EVENT_PLAYBACK_RESTART, failOn = LibMpv.EVENT_END_FILE)) return null
+        if (!awaitEvent(LibMpv.EVENT_PLAYBACK_RESTART, failOn = LibMpv.EVENT_END_FILE, timeoutSeconds = 3.0, shouldCancel = shouldCancel)) {
+            return null
+        }
 
         // the decoded frame reaches the render context shortly after the seek completes
-        repeat(50) {
+        repeat(80) {
+            if (shouldCancel()) return null
             if (lib.mpv_render_context_update(renderContext) and LibMpv.RENDER_UPDATE_FRAME != 0L) {
                 return render(width, height)
             }
-            Thread.sleep(10)
+            Thread.sleep(4)
         }
         return null
     }
@@ -75,10 +87,16 @@ internal class MpvFrameGrabber private constructor(private val lib: LibMpv, priv
         }
     }
 
-    private fun awaitEvent(id: Int, failOn: Int, timeoutSeconds: Double = 5.0): Boolean {
+    private fun awaitEvent(
+        id: Int,
+        failOn: Int,
+        timeoutSeconds: Double = 5.0,
+        shouldCancel: () -> Boolean = { false }
+    ): Boolean {
         val deadline = System.nanoTime() + (timeoutSeconds * 1e9).toLong()
         while (System.nanoTime() < deadline) {
-            val event = lib.mpv_wait_event(mpv, 0.25)
+            if (shouldCancel()) return false
+            val event = lib.mpv_wait_event(mpv, 0.04)
             when (event.getInt(LibMpv.EVENT_ID_OFFSET)) {
                 id -> return true
                 failOn, LibMpv.EVENT_SHUTDOWN -> return false
@@ -97,9 +115,26 @@ internal class MpvFrameGrabber private constructor(private val lib: LibMpv, priv
             val lib = LibMpv.instance ?: return null
             val mpv = lib.createHandle() ?: return null
             listOf(
-                "vo" to "libmpv", "aid" to "no", "sid" to "no", "pause" to "yes", "idle" to "yes",
-                "keep-open" to "always", "config" to "no", "terminal" to "no", "hwdec" to "no",
-                "input-default-bindings" to "no", "panscan" to "1",
+                "vo" to "libmpv",
+                "aid" to "no",
+                "sid" to "no",
+                "pause" to "yes",
+                "idle" to "yes",
+                "keep-open" to "always",
+                "config" to "no",
+                "terminal" to "no",
+                "hwdec" to "no",
+                "input-default-bindings" to "no",
+                "panscan" to "1",
+                // fast low-res decoding for instant scrub previews (local & large Jellyfin streams)
+                "vd-lavc-skiploopfilter" to "all",
+                "vd-lavc-fast" to "yes",
+                "vd-lavc-threads" to "2",
+                "vf" to "scale=320:-2:flags=fast_bilinear",
+                "cache" to "yes",
+                "demuxer-max-bytes" to "8MiB",
+                "demuxer-max-back-bytes" to "2MiB",
+                "demuxer-readahead-secs" to "2",
             ).forEach { (name, value) -> lib.mpv_set_option_string(mpv, name, value) }
             if (lib.mpv_initialize(mpv) < 0) {
                 lib.mpv_terminate_destroy(mpv)

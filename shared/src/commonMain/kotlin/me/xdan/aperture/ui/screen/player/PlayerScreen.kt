@@ -916,11 +916,18 @@ private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progr
     val wavy = isPlaying && !scrubbing && progress >= 0.05f
     val hoverPosition = if (!scrubbing) hoverFraction?.let { (it * duration).toLong() } else null
     val previewTime = if (scrubbing) seekPosition else hoverPosition
-    val previewPosition = previewTime?.let(PreviewFrameLoader::quantise) ?: -1L
+    val previewPosition = previewTime?.let { PreviewFrameLoader.quantise(it, duration) } ?: -1L
+    LaunchedEffect(mediaSource) { previewBitmap = null }
     LaunchedEffect(previewPosition, mediaSource) {
-        previewBitmap = null
         if (mediaSource.isNullOrBlank() || previewPosition < 0L) return@LaunchedEffect
-        delay(100); previewBitmap = previewLoader.load(mediaSource, previewPosition)
+        previewLoader.peek(mediaSource, previewPosition)?.let {
+            previewBitmap = it
+            return@LaunchedEffect
+        }
+        delay(25)
+        previewLoader.load(mediaSource, previewPosition)?.let { loaded ->
+            previewBitmap = loaded
+        }
     }
     DisposableEffect(previewLoader) { onDispose { previewLoader.clear() } }
     BoxWithConstraints(modifier = modifier.seekBarPointerInput(
@@ -935,9 +942,14 @@ private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progr
         layout(constraints.maxWidth, reportedHeight) { placeable.placeRelative(0, (reportedHeight - placeable.height) / 2) }
     }) {
         if (previewTime != null) {
-            val previewWidth = 320.dp; val previewHeight = 180.dp
+            val previewWidth = 280.dp; val previewHeight = 158.dp
             val previewFraction = if (scrubbing) animatedProgress else hoverFraction ?: 0f
-            val previewX = ((maxWidth - previewWidth) * previewFraction).coerceIn(0.dp, (maxWidth - previewWidth).coerceAtLeast(0.dp))
+            val targetPreviewX = ((maxWidth - previewWidth) * previewFraction).coerceIn(0.dp, (maxWidth - previewWidth).coerceAtLeast(0.dp))
+            val previewX by androidx.compose.animation.core.animateDpAsState(
+                targetValue = targetPreviewX,
+                animationSpec = ApertureTheme.motion.brandFastSpatial(),
+                label = "thinPreviewX",
+            )
             Surface(modifier = Modifier.width(previewWidth).wrapContentHeight().offset(x = previewX, y = -(previewHeight + 28.dp) / 2).align(Alignment.CenterStart), shape = RoundedCornerShape(24.dp), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)), tonalElevation = 6.dp) {
                 Column {
                     Box(modifier = Modifier.fillMaxWidth().height(previewHeight).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
