@@ -44,6 +44,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
@@ -541,10 +546,23 @@ private fun FeaturedCarousel(
                                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                                 modifier = Modifier
                                     .then(
-                                        if (drawerFocusRequester != null) {
+                                        if (drawerFocusRequester != null && index == 0) {
                                             Modifier.focusProperties { left = drawerFocusRequester }
                                         } else Modifier
                                     )
+                                    .onPreviewKeyEvent { event ->
+                                        if (!usesMouse &&
+                                            event.type == KeyEventType.KeyDown &&
+                                            event.key == Key.DirectionLeft &&
+                                            carouselState.activeItemIndex > 0 &&
+                                            featured.size > 1
+                                        ) {
+                                            carouselState.moveToPreviousItem(featured.size)
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
                                     .focusRequester(watchNowFocusRequester)
                                     .onFocusChanged {
                                         isWatchNowFocused = it.isFocused

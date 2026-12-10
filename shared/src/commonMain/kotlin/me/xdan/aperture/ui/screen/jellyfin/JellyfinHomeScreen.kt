@@ -61,6 +61,11 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
@@ -421,7 +426,20 @@ private fun SpotlightCarousel(
                                 shape = androidx.tv.material3.ButtonDefaults.shape(CircleShape),
                                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                                 modifier = Modifier
-                                    .then(if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
+                                    .then(if (drawerFocusRequester != null && index == 0) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
+                                    .onPreviewKeyEvent { event ->
+                                        if (!usesMouse &&
+                                            event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                            event.key == androidx.compose.ui.input.key.Key.DirectionLeft &&
+                                            carouselState.activeItemIndex > 0 &&
+                                            items.size > 1
+                                        ) {
+                                            carouselState.moveToPreviousItem(items.size)
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
                                     .focusRequester(requester)
                                     .onFocusChanged { if (it.isFocused) onFocused(requester) },
                                 colors = if (ApertureTheme.isMaterialTv) {

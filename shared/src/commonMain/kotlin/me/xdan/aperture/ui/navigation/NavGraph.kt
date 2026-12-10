@@ -47,6 +47,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -268,7 +273,7 @@ fun NavGraph(
         requestFocusWhenReady(null)
         drawerFocusHandoff = false
         drawerOpeningRequested = true
-        val requester = currentFocusKey?.let(drawerRequesters::get)
+        val requester = currentFocusKey?.let(drawerRequesters::get) ?: homeDrawerRequester
         // focus the intended item BEFORE opening. Opening first makes the TV
         // drawer grab Home, followed by our old delayed request to the real page
         val restored = requester?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
@@ -545,6 +550,18 @@ fun NavGraph(
                                         if (!drawerCanReceiveFocus || !intentionalEntry) {
                                             cancelFocusChange()
                                         }
+                                    }
+                                }
+                                .onPreviewKeyEvent { event ->
+                                    if (!usesMouse &&
+                                        event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                        event.key == androidx.compose.ui.input.key.Key.DirectionRight &&
+                                        drawerState.currentValue == DrawerValue.Open
+                                    ) {
+                                        closeDrawerAndRestoreFocus()
+                                        true
+                                    } else {
+                                        false
                                     }
                                 }
                                 .onFocusChanged { drawerHasFocus = it.hasFocus }
