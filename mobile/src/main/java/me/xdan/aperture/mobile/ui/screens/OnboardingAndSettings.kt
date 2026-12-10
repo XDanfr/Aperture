@@ -358,7 +358,6 @@ fun SettingsScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(if (pairedDevices.size > 1) "Switch (${pairedDevices.size})" else "Devices", maxLines = 1, softWrap = false)
                         }
-                        OutlinedButton(onClick = onPair) { Text("Pair another", maxLines = 1, softWrap = false) }
                         TextButton(onClick = { confirmForget = true }) {
                             Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
