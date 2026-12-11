@@ -10,6 +10,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,8 +24,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -32,12 +40,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -59,6 +69,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SubtitlesOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -75,6 +86,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -87,6 +99,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -101,6 +114,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +131,11 @@ import me.xdan.aperture.mobile.data.Library
 import me.xdan.aperture.mobile.data.LibraryEntry
 import me.xdan.aperture.mobile.data.LiveNowPlaying
 import me.xdan.aperture.mobile.ui.components.Artwork
+import androidx.compose.ui.graphics.ImageBitmap
+import me.xdan.aperture.companion.protocol.CompanionChapter
+import me.xdan.aperture.companion.protocol.NowPlaying
 import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
+import me.xdan.aperture.ui.component.SplitWaveProgress
 import me.xdan.aperture.mobile.ui.components.CompanionShapes
 import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
@@ -321,9 +339,12 @@ fun NowPlayingBar(
                         Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds")
                     }
                 }
-                LinearWavyProgressIndicator(
+                SplitWaveProgress(
                     progress = { progress.fraction.coerceAtLeast(0f) },
-                    amplitude = { waveAmplitude },
+                    wavy = np.isPlaying && !np.isBuffering,
+                    indicatorColor = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    splits = np.splitFractions(),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp, top = 2.dp)
                 )
             }
@@ -339,12 +360,14 @@ fun NowPlayingSheet(
     onDismiss: () -> Unit,
     onCommand: (CompanionCommand) -> Unit,
     onOpenDetails: ((LibraryEntry) -> Unit)? = null,
-    onFavourite: ((Long, Boolean) -> Unit)? = null
+    onFavourite: ((Long, Boolean) -> Unit)? = null,
+    loadFrame: suspend (Long) -> ImageBitmap? = { null },
 ) {
     val np = live.value
     val progress = rememberSmoothProgress(live)
     val haptics = LocalHapticFeedback.current
     val position = progress.positionMs.coerceAtLeast(0L)
+    var showChapters by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubValue by remember { mutableFloatStateOf(0f) }
     var activePopup by remember { mutableStateOf<NowPlayingPopup?>(null) }
@@ -545,9 +568,12 @@ fun NowPlayingSheet(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    LinearWavyProgressIndicator(
+                    SplitWaveProgress(
                         progress = { shownFraction },
-                        amplitude = { sheetWaveAmp },
+                        wavy = np.isPlaying && !np.isBuffering && !scrubbing,
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        splits = np.splitFractions(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -565,6 +591,27 @@ fun NowPlayingSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                np.chapters.chapterAt(displayMs)?.let { chapter ->
+                    ChapterChip(name = chapter.name, onClick = { showChapters = true })
+                }
+            }
+
+            np.skipLabel?.let { label ->
+                val skipInt = remember { MutableInteractionSource() }
+                Button(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.SkipSegment)
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    interactionSource = skipInt,
+                    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+                    modifier = Modifier.expressiveSquish(skipInt, pressedScaleX = 1.05f, pressedScaleY = 0.90f)
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, style = CompanionEmphasizedType.titleMediumEmphasized)
                 }
             }
 
@@ -882,6 +929,20 @@ fun NowPlayingSheet(
         )
         null -> Unit
     }
+
+    if (showChapters && np.chapters.isNotEmpty()) {
+        ChaptersSheet(
+            chapters = np.chapters,
+            current = np.chapters.chapterAt(position),
+            loadFrame = loadFrame,
+            onPick = { chapter ->
+                onCommand(CompanionCommand.SeekTo(chapter.startMs))
+                progress.fraction = if (np.durationMs > 0) chapter.startMs.toFloat() / np.durationMs else progress.fraction
+                showChapters = false
+            },
+            onDismiss = { showChapters = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -1190,6 +1251,72 @@ private fun VolumeControlSheet(
     }
 }
 
+/** the chapter playing now, with an arrow that opens the list of them (as on YouTube) */
+@Composable
+private fun ChapterChip(name: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(name, style = MaterialTheme.typography.titleSmall)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Chapters", modifier = Modifier.size(20.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChaptersSheet(
+    chapters: List<CompanionChapter>,
+    current: CompanionChapter?,
+    loadFrame: suspend (Long) -> ImageBitmap?,
+    onPick: (CompanionChapter) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Text("Chapters", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        LazyColumn(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            items(chapters, key = { it.startMs }) { chapter ->
+                ChapterRow(chapter, isCurrent = chapter == current, loadFrame = loadFrame, onClick = { onPick(chapter) })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChapterRow(chapter: CompanionChapter, isCurrent: Boolean, loadFrame: suspend (Long) -> ImageBitmap?, onClick: () -> Unit) {
+    // A frame a few seconds in: the very first one is often black
+    val thumbnail by produceState<ImageBitmap?>(null, chapter.startMs) {
+        value = loadFrame(chapter.startMs + minOf(5_000L, (chapter.endMs - chapter.startMs) / 4))
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).clip(MaterialTheme.shapes.large)
+            .background(if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(width = 112.dp, height = 63.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            thumbnail?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                chapter.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                formatClock(chapter.startMs),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun TrackChoiceRow(
     label: String,
@@ -1240,3 +1367,11 @@ private fun formatSubtitleDelay(delayMs: Long): String = when {
     abs(delayMs) < 1_000L -> String.format(Locale.getDefault(), "%+d ms", delayMs)
     else -> String.format(Locale.getDefault(), "%+.1f s", delayMs / 1_000f)
 }
+
+/** the TV's segment starts and ends as fractions of the runtime, for the split progress bar */
+internal fun NowPlaying.splitFractions(): List<Float> =
+    if (durationMs <= 0) emptyList()
+    else chapters.drop(1).map { it.startMs.toFloat() / durationMs }.filter { it > 0f && it < 1f }
+
+internal fun List<CompanionChapter>.chapterAt(positionMs: Long): CompanionChapter? =
+    lastOrNull { positionMs >= it.startMs } ?: firstOrNull()

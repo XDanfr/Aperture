@@ -50,6 +50,18 @@ class PlayerViewModel constructor(
     val media: StateFlow<MediaEntity?> = _media
     private val _nextEpisode = MutableStateFlow<MediaEntity?>(null)
     val nextEpisode: StateFlow<MediaEntity?> = _nextEpisode
+    private var segments: List<JellyfinPlayback.Segment> = emptyList()
+    private var segmentJob: kotlinx.coroutines.Job? = null
+    private val autoSkippedStarts = mutableSetOf<Long>()
+    private val _activeSegment = MutableStateFlow<JellyfinPlayback.Segment?>(null)
+    /** the intro, recap or credits playing now, for the Skip button */
+    val activeSegment: StateFlow<JellyfinPlayback.Segment?> = _activeSegment
+    private val _chapters = MutableStateFlow<List<PlayerChapter>>(emptyList())
+    /** What's playing, split at its Jellyfin segments, for the split progress bar */
+    val chapters: StateFlow<List<PlayerChapter>> = _chapters
+    private val _previewSource = MutableStateFlow<String?>(null)
+    /** what scrubbing previews and chapter thumbnails decode: the file, or the Jellyfin stream */
+    val previewSource: StateFlow<String?> = _previewSource
     private val _isOsdVisible = MutableStateFlow(true)
     val isOsdVisible: StateFlow<Boolean> = _isOsdVisible
     private val _onlineSubtitles = MutableStateFlow<OnlineSubtitleState>(OnlineSubtitleState.Idle)
@@ -178,6 +190,16 @@ class PlayerViewModel constructor(
         viewModelScope.launch { _nextEpisode.collect { companionHub.onNextEpisodeAvailable(it != null) } }
         viewModelScope.launch { _subtitleDelayMs.collect { companionHub.onSubtitleDelayChanged(it) } }
         viewModelScope.launch {
+            _chapters.collect { chapters ->
+                companionHub.onChaptersChanged(chapters.map { me.xdan.aperture.companion.protocol.CompanionChapter(it.name, it.startMs, it.endMs) })
+            }
+        }
+        viewModelScope.launch {
+            combine(_media, _previewSource) { media, preview -> preview ?: media?.filePath?.takeIf { it.isNotBlank() } }
+                .collect { companionHub.onFrameSourceChanged(it) }
+        }
+        viewModelScope.launch { _activeSegment.collect { companionHub.onSkipLabelChanged(it?.kind?.label) } }
+        viewModelScope.launch {
             companionHub.playerCommands.collect { command ->
                 when (command) {
                     me.xdan.aperture.companion.CompanionPlayerCommand.Toggle -> {
@@ -195,6 +217,7 @@ class PlayerViewModel constructor(
                         showOsdBriefly()
                     }
                     me.xdan.aperture.companion.CompanionPlayerCommand.NextEpisode -> playNextEpisode()
+                    me.xdan.aperture.companion.CompanionPlayerCommand.SkipSegment -> skipSegment()
                     is me.xdan.aperture.companion.CompanionPlayerCommand.Load -> {
                         saveProgressNow()
                         loadMedia(command.mediaId, command.fromStart)
@@ -256,6 +279,8 @@ class PlayerViewModel constructor(
     }
 
     fun loadMedia(mediaId: Long, startFromBeginning: Boolean = false) {
+        clearSegments()
+        _previewSource.value = null
         viewModelScope.launch {
             Log.d("PlayerViewModel", "Loading media: $mediaId")
             val mediaEntity = repository.getMediaById(mediaId)
@@ -668,6 +693,7 @@ class PlayerViewModel constructor(
         progressTrackerJob?.cancel()
         if (jellyfinItemId != itemId) finishJellyfinSession()
         jellyfinStream = null
+        _previewSource.value = null
         jellyfinItemId = itemId
         jellyfinNextId = null
         activeMediaId = null
@@ -680,6 +706,7 @@ class PlayerViewModel constructor(
         _audioDecoderName.value = null
         downloadedSubtitleFiles.clear()
         _onlineSubtitles.value = OnlineSubtitleState.Idle
+        clearSegments()
 
         val account = jellyfin.activeAccount()
         val entity = account?.let { jellyfin.item(it, itemId) }
@@ -711,6 +738,7 @@ class PlayerViewModel constructor(
             return
         }
         jellyfinStream = stream
+        _previewSource.value = stream.url
         Log.d("PlayerViewModel", "Jellyfin ${stream.method} for $itemId")
 
         player.setSubtitleDelay(_subtitleDelayMs.value)
@@ -731,7 +759,51 @@ class PlayerViewModel constructor(
         player.play()
         jellyfin.reportStart(stream, stream.startPositionMs)
         startJellyfinTracker(stream)
+        startSegmentWatcher(account, itemId)
         resetOsdTimer()
+    }
+
+    private fun clearSegments() {
+        segmentJob?.cancel()
+        segments = emptyList()
+        _chapters.value = emptyList()
+        autoSkippedStarts.clear()
+        _activeSegment.value = null
+    }
+
+    /** fetches the item's segments, then follows playback to show the Skip button or skip on its own */
+    private fun startSegmentWatcher(account: me.xdan.aperture.data.local.entity.JellyfinAccountEntity, itemId: String) {
+        segmentJob?.cancel()
+        segmentJob = viewModelScope.launch {
+            segments = jellyfin.segments(account, itemId)
+            // the runtime may only be known once the player has the stream
+            var duration = jellyfinStream?.durationMs ?: 0L
+            while (duration <= 0L) { delay(250); duration = player.duration }
+            _chapters.value = buildChapters(segments, duration)
+            Log.d("PlayerViewModel", "Jellyfin segments for $itemId: ${segments.size}")
+            if (segments.isEmpty()) return@launch
+            while (true) {
+                val position = player.currentPosition
+                // the last second is left alone: skipping there gains nothing, and the button would flash
+                val current = segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 }
+                if (current != null && current.kind.autoSkippable && preferences.autoSkipSegments.first() &&
+                    autoSkippedStarts.add(current.startMs)
+                ) {
+                    skipSegment(current)
+                } else {
+                    _activeSegment.value = current
+                }
+                delay(250)
+            }
+        }
+    }
+
+    /** Jumps past [segment] (the one playing now by default) */
+    fun skipSegment(segment: JellyfinPlayback.Segment? = _activeSegment.value) {
+        segment ?: return
+        val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        _activeSegment.value = null
+        player.seekTo(segment.endMs.coerceAtMost(duration))
     }
 
     private fun jellyfinMediaItem(stream: JellyfinPlayback.Stream): Pair<String, List<ExternalSubtitle>> {
@@ -760,12 +832,13 @@ class PlayerViewModel constructor(
      */
     fun onPlayerClosed() {
         progressTrackerJob?.cancel()
+        clearSegments()
         finishJellyfinSession()
     }
 
     /**
      * tells the server playback stopped. Runs outside the view model's scope, since this is also
-     * called as the player closes :p
+     * called as the player closes
      */
     private fun finishJellyfinSession(completed: Boolean = false) {
         val stream = jellyfinStream ?: return

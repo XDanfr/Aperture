@@ -63,6 +63,7 @@ sealed interface CompanionPlayerCommand {
     data class SeekTo(val positionMs: Long) : CompanionPlayerCommand
     data class SeekBy(val deltaMs: Long) : CompanionPlayerCommand
     data object NextEpisode : CompanionPlayerCommand
+    data object SkipSegment : CompanionPlayerCommand
     data class Load(val mediaId: Long, val fromStart: Boolean) : CompanionPlayerCommand
     data class LoadJellyfin(val itemId: String, val fromStart: Boolean) : CompanionPlayerCommand
     data class SelectAudioTrack(val trackId: String) : CompanionPlayerCommand
@@ -132,6 +133,10 @@ class CompanionHub(
         .stateIn(scope, SharingStarted.Eagerly, null)
     private val hasNextEpisode = MutableStateFlow(false)
     private val subtitleDelayMs = MutableStateFlow(0L)
+    private val skipLabel = MutableStateFlow<String?>(null)
+    private val chapters = MutableStateFlow<List<me.xdan.aperture.companion.protocol.CompanionChapter>>(emptyList())
+    @Volatile private var frameSource: String? = null
+    private val frames by lazy { me.xdan.aperture.ui.screen.player.CompanionFrames() }
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
 
     /** the active profile's server titles, so the revision moves when they (or their progress) change */
@@ -267,12 +272,27 @@ class CompanionHub(
 
     fun onPlaybackMedia(media: MediaEntity?) {
         playerMedia.value = media
-        if (media == null) hasNextEpisode.value = false
+        if (media == null) { hasNextEpisode.value = false; skipLabel.value = null; chapters.value = emptyList() }
     }
 
     /** called by the activity as the player screen enters or leaves the back stack */
     fun onPlayerVisible(visible: Boolean) {
         playerVisible.value = visible
+    }
+
+    /** the Skip button's label while a Jellyfin segment plays, null otherwise */
+    fun onSkipLabelChanged(label: String?) {
+        skipLabel.value = label
+    }
+
+    fun onChaptersChanged(value: List<me.xdan.aperture.companion.protocol.CompanionChapter>) {
+        chapters.value = value
+    }
+
+    /** the file or stream chapter thumbnails are decoded from; null when nothing plays */
+    fun onFrameSourceChanged(source: String?) {
+        if (source != frameSource) frames.clear()
+        frameSource = source
     }
 
     fun onNextEpisodeAvailable(available: Boolean) {
@@ -338,6 +358,8 @@ class CompanionHub(
             subtitleDelayMs = subtitleDelayMs.value,
             volume = player.volume.value,
             isMuted = player.isMuted.value,
+            skipLabel = skipLabel.value,
+            chapters = chapters.value,
         )
     }
 
@@ -417,7 +439,13 @@ class CompanionHub(
                 devices.remove(device.deviceId)
                 response.send(204, "")
             }
-            else -> response.error(404, "not_found")
+            else -> if (request.method == "GET" && request.path.startsWith(CompanionProtocol.PATH_FRAME)) {
+                val position = request.path.removePrefix(CompanionProtocol.PATH_FRAME).toLongOrNull()
+                    ?: return response.error(400, "bad_position")
+                val source = frameSource ?: return response.error(409, "nothing_playing")
+                val jpeg = frames.jpeg(source, position) ?: return response.error(404, "no_frame")
+                response.sendBytes(200, jpeg, "image/jpeg")
+            } else response.error(404, "not_found")
         }
     }
 
@@ -461,6 +489,7 @@ class CompanionHub(
             is CompanionCommand.SeekTo -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.SeekTo(command.positionMs))
             is CompanionCommand.SeekBy -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.SeekBy(command.deltaMs))
             CompanionCommand.NextEpisode -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.NextEpisode)
+            CompanionCommand.SkipSegment -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.SkipSegment)
             CompanionCommand.Stop -> playing && _navigation.tryEmit(CompanionNavigation.ExitPlayer)
             is CompanionCommand.SetFavorite -> {
                 val targetProfile = resolveProfile(requestedProfileId)

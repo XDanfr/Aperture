@@ -94,6 +94,8 @@ fun PlayerScreen(
 ) {
     val media by viewModel.media.collectAsState()
     val nextEpisode by viewModel.nextEpisode.collectAsState()
+    val activeSegment by viewModel.activeSegment.collectAsState()
+    val previewSource by viewModel.previewSource.collectAsState()
     val isOsdVisible by viewModel.isOsdVisible.collectAsState()
     val subtitleStyle by viewModel.subtitleStyle.collectAsState()
     val classicPlayerControls by viewModel.classicPlayerControls.collectAsState()
@@ -127,6 +129,7 @@ fun PlayerScreen(
     val quickMenuFocusRequester = remember { FocusRequester() }
     val noticeFocusRequester = remember { FocusRequester() }
     val nextEpisodeFocusRequester = remember { FocusRequester() }
+    val skipFocusRequester = remember { FocusRequester() }
     var nextEpisodeDismissed by remember(media?.id) { mutableStateOf(false) }
     var remainingMillis by remember(media?.id) { mutableLongStateOf(Long.MAX_VALUE) }
     var advancingEpisode by remember { mutableStateOf(false) }
@@ -150,6 +153,10 @@ fun PlayerScreen(
     val nextEpisodeVisible = nextEpisode != null && !nextEpisodeDismissed && !advancingEpisode &&
         remainingMillis <= 10_000L && playbackState == PlaybackStates.READY &&
         !isQuickMenuVisible && !noticeVisible
+    val skipVisible = activeSegment != null && !nextEpisodeVisible && !isQuickMenuVisible && !noticeVisible &&
+        playbackState == PlaybackStates.READY
+    // with the controls hidden the Skip button has focus, so OK skips, as in other Jellyfin clients
+    val skipFocused = skipVisible && !isOsdVisible
     fun advanceEpisode() {
         if (advancingEpisode || nextEpisode == null) return
         advancingEpisode = true
@@ -227,6 +234,7 @@ fun PlayerScreen(
     val desiredFocusRequester = when {
         noticeVisible -> noticeFocusRequester
         nextEpisodeVisible -> nextEpisodeFocusRequester
+        skipFocused -> skipFocusRequester
         isQuickMenuVisible -> quickMenuFocusRequester
         isOsdVisible -> controlsFocusRequester
         else -> playerFocusRequester
@@ -316,7 +324,7 @@ fun PlayerScreen(
                         backDispatcher()
                     }
                     true
-                } else if (noticeVisible || nextEpisodeVisible) false else if (keyEvent.type == KeyEventType.KeyDown) {
+                } else if (noticeVisible || nextEpisodeVisible || (skipFocused && keyEvent.key.isSkipButtonKey())) false else if (keyEvent.type == KeyEventType.KeyDown) {
                     if (isOsdVisible && !isQuickMenuVisible && !keyEvent.isBackKey()) {
                         viewModel.showOsdBriefly()
                     }
@@ -428,9 +436,12 @@ fun PlayerScreen(
             enter = fadeIn(animationSpec = tween(220)),
             exit = fadeOut(animationSpec = tween(220))
         ) {
+          val chapters by viewModel.chapters.collectAsState()
+          val splits = remember(chapters) { chapters.splitFractions(chapters.lastOrNull()?.endMs ?: 0L) }
+          androidx.compose.runtime.CompositionLocalProvider(LocalProgressSplits provides splits, LocalPlayerChapters provides chapters) {
             if (classicPlayerControls) {
                 ClassicPlayerOsd(
-                    media = media, mediaSource = media?.filePath, player = player,
+                    media = media, mediaSource = previewSource ?: media?.filePath, player = player,
                     isVisible = isOsdVisible && !isQuickMenuVisible,
                     videoDecoderName = videoDecoderName,
                     audioDecoderName = audioDecoderName,
@@ -447,7 +458,7 @@ fun PlayerScreen(
                 )
             } else {
                 ThinPlayerOsd(
-                    media = media, mediaSource = media?.filePath, player = player,
+                    media = media, mediaSource = previewSource ?: media?.filePath, player = player,
                     isVisible = isOsdVisible && !isQuickMenuVisible,
                     videoDecoderName = videoDecoderName,
                     audioDecoderName = audioDecoderName,
@@ -463,6 +474,7 @@ fun PlayerScreen(
                     onInitialScrubConsumed = { pendingScrubDirection = 0 }
                 )
             }
+          }
         }
 
         AnimatedVisibility(
@@ -484,6 +496,16 @@ fun PlayerScreen(
                 onClose = ::closeQuickMenu,
                 onLeavePlayerToOpenSubtitles = onLeavePlayerToOpenSubtitles
             )
+        }
+
+        AnimatedVisibility(
+            visible = skipVisible,
+            enter = fadeIn(ApertureTheme.motion.enter()) + slideInHorizontally(ApertureTheme.motion.enter()) { it / 4 },
+            exit = fadeOut(ApertureTheme.motion.exit()),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (isOsdVisible) 160.dp else 48.dp)
+        ) {
+            val label = activeSegment?.kind?.label ?: ""
+            SkipSegmentButton(label = label, focusRequester = skipFocusRequester, onSkip = { viewModel.skipSegment() })
         }
 
         AnimatedVisibility(
@@ -788,7 +810,11 @@ private fun ThinPlayerOsd(
         }
     }
     fun endHold() { holdDirection = 0; seekJob?.cancel(); seekJob = null }
+    // up while scrubbing: Left and Right jump between chapters (the split bar's pieces), as on YouTube.
+    val chapters = LocalPlayerChapters.current
+    var chapterMode by remember { mutableStateOf(false) }
     fun beginScrubbing(direction: Int, startHold: Boolean = true) {
+        if (isScrubbing && chapterMode) { endHold(); seekPosition = chapters.jump(seekPosition, direction).coerceIn(0L, duration); return }
         if (!isScrubbing) {
             originalPosition = player.currentPosition; seekPosition = originalPosition; wasPlayingBeforeScrub = isPlaying; isScrubbing = true; onScrubbingChanged(true); player.pause()
         }
@@ -819,11 +845,11 @@ private fun ThinPlayerOsd(
     }
     fun commitScrubbing() {
         if (!isScrubbing) return
-        endHold(); player.seekTo(seekPosition.coerceIn(0L, duration)); isScrubbing = false; onScrubbingChanged(false); if (wasPlayingBeforeScrub) player.play()
+        endHold(); chapterMode = false; player.seekTo(seekPosition.coerceIn(0L, duration)); isScrubbing = false; onScrubbingChanged(false); if (wasPlayingBeforeScrub) player.play()
     }
     fun cancelScrubbing(closeOsd: Boolean = false) {
         if (!isScrubbing) return
-        endHold(); player.seekTo(originalPosition.coerceIn(0L, duration)); isScrubbing = false; onScrubbingChanged(false); if (wasPlayingBeforeScrub) player.play(); controlsFocusRequester.requestFocus(); if (closeOsd) onCloseOsd()
+        endHold(); chapterMode = false; player.seekTo(originalPosition.coerceIn(0L, duration)); isScrubbing = false; onScrubbingChanged(false); if (wasPlayingBeforeScrub) player.play(); controlsFocusRequester.requestFocus(); if (closeOsd) onCloseOsd()
     }
     // desktop mouse scrubbing: the same scrubbing state as the D-pad, positioned directly
     fun pointerScrubTo(fraction: Float) {
@@ -842,7 +868,7 @@ private fun ThinPlayerOsd(
                 Key.DirectionLeft -> if (isScrubbing || playFocused) { beginScrubbing(-1); true } else false
                 Key.DirectionRight -> if (isScrubbing || playFocused) { beginScrubbing(1); true } else false
                 Key.DirectionCenter, Key.Enter -> if (isScrubbing) { commitScrubbing(); true } else false
-                Key.DirectionUp -> if (isScrubbing) { cancelScrubbing(closeOsd = true); true } else if (playFocused) { topFocusRequester.requestFocus(); true } else false
+                Key.DirectionUp -> if (isScrubbing && chapters.isNotEmpty()) { endHold(); chapterMode = !chapterMode; true } else if (isScrubbing) { cancelScrubbing(closeOsd = true); true } else if (playFocused) { topFocusRequester.requestFocus(); true } else false
                 Key.DirectionDown -> if (isScrubbing) { cancelScrubbing(); onQuickMenu(); true } else if (playFocused) { onQuickMenu(); true } else false
                 else -> false
             }
@@ -883,7 +909,7 @@ private fun ThinPlayerOsd(
             Spacer(Modifier.width(12.dp))
             Text(text = formatTime(currentPosition), style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.graphicsLayer { alpha = uiAlpha })
             Spacer(Modifier.width(10.dp))
-            PlayerSeekProgress(player = player, mediaSource = mediaSource, progress = if (duration > 0L) (currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f, isPlaying = isPlaying, scrubbing = isScrubbing, seekPosition = seekPosition, onPointerScrub = ::pointerScrubTo, onPointerScrubEnd = { commitScrubbing(); onInteraction() }, onHover = { onInteraction() }, modifier = Modifier.weight(1f).height(24.dp))
+            PlayerSeekProgress(player = player, mediaSource = mediaSource, progress = if (duration > 0L) (currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f, isPlaying = isPlaying, scrubbing = isScrubbing, chapterMode = chapterMode, seekPosition = seekPosition, onPointerScrub = ::pointerScrubTo, onPointerScrubEnd = { commitScrubbing(); onInteraction() }, onHover = { onInteraction() }, modifier = Modifier.weight(1f).height(24.dp))
             Spacer(Modifier.width(10.dp))
             Text(text = formatTime(duration), style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.graphicsLayer { alpha = uiAlpha })
         }
@@ -905,7 +931,7 @@ private fun ThinPlayerOsd(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progress: Float, isPlaying: Boolean, scrubbing: Boolean, seekPosition: Long, onPointerScrub: (Float) -> Unit = {}, onPointerScrubEnd: () -> Unit = {}, onHover: () -> Unit = {}, modifier: Modifier = Modifier) {
+private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progress: Float, isPlaying: Boolean, scrubbing: Boolean, seekPosition: Long, chapterMode: Boolean = false, onPointerScrub: (Float) -> Unit = {}, onPointerScrubEnd: () -> Unit = {}, onHover: () -> Unit = {}, modifier: Modifier = Modifier) {
     val duration = player.duration.coerceAtLeast(0L)
     var previewBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     val previewLoader = rememberPreviewFrames()
@@ -950,12 +976,13 @@ private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progr
                 animationSpec = ApertureTheme.motion.brandFastSpatial(),
                 label = "thinPreviewX",
             )
-            Surface(modifier = Modifier.width(previewWidth).wrapContentHeight().offset(x = previewX, y = -(previewHeight + 28.dp) / 2).align(Alignment.CenterStart), shape = RoundedCornerShape(24.dp), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)), tonalElevation = 6.dp) {
+            Surface(modifier = Modifier.width(previewWidth).wrapContentHeight().offset(x = previewX, y = -(previewHeight + 28.dp) / 2 - if (LocalPlayerChapters.current.isNotEmpty()) 32.dp else 0.dp).align(Alignment.CenterStart), shape = RoundedCornerShape(24.dp), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)), tonalElevation = 6.dp) {
                 Column {
                     Box(modifier = Modifier.fillMaxWidth().height(previewHeight).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                         if (previewBitmap != null) Image(bitmap = previewBitmap!!, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else LoadingIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     }
-                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        ChapterPreviewLabel(chapters = LocalPlayerChapters.current, positionMs = previewTime, chapterMode = chapterMode)
                         Text(text = formatTime(previewTime), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }

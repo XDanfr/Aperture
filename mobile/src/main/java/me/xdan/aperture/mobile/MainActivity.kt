@@ -667,7 +667,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             onDismiss = { nowPlayingExpanded = false },
             onCommand = viewModel::send,
             onOpenDetails = { openEntry = it },
-            onFavourite = { mediaId, fav -> viewModel.setFavourite(mediaId, fav) }
+            onFavourite = { mediaId, fav -> viewModel.setFavourite(mediaId, fav) },
+            loadFrame = viewModel::chapterFrame,
         )
     } else if (live == null) {
         nowPlayingExpanded = false
