@@ -81,6 +81,19 @@ sealed interface CompanionNavigation {
     data object ExitPlayer : CompanionNavigation
 }
 
+/** transient host-side notifications shown as a non-focusable corner pill on TV/desktop */
+sealed interface CompanionToast {
+    val deviceName: String
+    data class PlaybackStarted(
+        val profileName: String?,
+        override val deviceName: String,
+        val switchedProfile: Boolean
+    ) : CompanionToast
+    data class Connected(override val deviceName: String) : CompanionToast
+    data class Disconnected(override val deviceName: String) : CompanionToast
+    data class Unpaired(override val deviceName: String) : CompanionToast
+}
+
 sealed interface CompanionServerStatus {
     data object Stopped : CompanionServerStatus
     data object PermissionRequired : CompanionServerStatus
@@ -123,6 +136,12 @@ class CompanionHub(
 
     private val _navigation = MutableSharedFlow<CompanionNavigation>(extraBufferCapacity = 4)
     val navigation: SharedFlow<CompanionNavigation> = _navigation.asSharedFlow()
+
+    private val _toasts = MutableSharedFlow<CompanionToast>(extraBufferCapacity = 8)
+    val toasts: SharedFlow<CompanionToast> = _toasts.asSharedFlow()
+
+    private val activeEventStreams = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+    private val recentlyUnpaired = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     val pairedPhones = devices.devices
 
@@ -258,7 +277,12 @@ class CompanionHub(
         _pairing.value = null
     }
 
-    fun unpair(deviceId: String) = devices.remove(deviceId)
+    fun unpair(deviceId: String) {
+        val removed = devices.devices.value.firstOrNull { it.deviceId == deviceId }
+        recentlyUnpaired.add(deviceId)
+        devices.remove(deviceId)
+        if (removed != null) _toasts.tryEmit(CompanionToast.Unpaired(removed.name))
+    }
 
     fun pairingUri(session: PairingSession): String? {
         val running = _status.value as? CompanionServerStatus.Running ?: return null
@@ -422,11 +446,11 @@ class CompanionHub(
         when (request.method to request.path) {
             "GET" to CompanionProtocol.PATH_STATE -> response.send(200, json.encodeToString(TvState.serializer(), tvState.value))
             "GET" to CompanionProtocol.PATH_LIBRARY -> response.send(200, json.encodeToString(LibrarySnapshot.serializer(), librarySnapshot(requestedProfileId)))
-            "GET" to CompanionProtocol.PATH_EVENTS -> streamEvents(response)
+            "GET" to CompanionProtocol.PATH_EVENTS -> streamEvents(device, response)
             "POST" to CompanionProtocol.PATH_COMMAND -> {
                 val command = runCatching { json.decodeFromString(CompanionCommand.serializer(), request.body) }.getOrNull()
                     ?: return response.error(400, "bad_command")
-                val accepted = withContext(Dispatchers.Main) { dispatch(command, requestedProfileId) }
+                val accepted = withContext(Dispatchers.Main) { dispatch(command, device, requestedProfileId) }
                 if (accepted) response.send(204, "") else response.error(409, "nothing_playing")
             }
             "POST" to CompanionProtocol.PATH_COLORS -> {
@@ -436,7 +460,9 @@ class CompanionHub(
                 response.send(204, "")
             }
             "POST" to CompanionProtocol.PATH_UNPAIR -> {
+                recentlyUnpaired.add(device.deviceId)
                 devices.remove(device.deviceId)
+                _toasts.tryEmit(CompanionToast.Unpaired(device.name))
                 response.send(204, "")
             }
             else -> if (request.method == "GET" && request.path.startsWith(CompanionProtocol.PATH_FRAME)) {
@@ -449,9 +475,14 @@ class CompanionHub(
         }
     }
 
-    private suspend fun streamEvents(response: CompanionHttpServer.ResponseWriter) {
+    private suspend fun streamEvents(device: PairedPhone, response: CompanionHttpServer.ResponseWriter) {
         val stream = response.startEventStream()
         val json = CompanionProtocol.json
+        recentlyUnpaired.remove(device.deviceId)
+        val counter = activeEventStreams.computeIfAbsent(device.deviceId) { java.util.concurrent.atomic.AtomicInteger(0) }
+        if (counter.incrementAndGet() == 1) {
+            _toasts.tryEmit(CompanionToast.Connected(device.name))
+        }
         // the collector ends (via IOException) when the phone disconnects or the server stops
         kotlinx.coroutines.coroutineScope {
             val heartbeat = launch(Dispatchers.IO) {
@@ -466,23 +497,42 @@ class CompanionHub(
                 }
             } finally {
                 heartbeat.cancel()
+                if (counter.decrementAndGet() <= 0) {
+                    activeEventStreams.remove(device.deviceId, counter)
+                    if (!recentlyUnpaired.remove(device.deviceId) && _status.value is CompanionServerStatus.Running) {
+                        _toasts.tryEmit(CompanionToast.Disconnected(device.name))
+                    }
+                }
             }
         }
     }
 
-    private suspend fun dispatch(command: CompanionCommand, requestedProfileId: Long? = null): Boolean {
+    private suspend fun dispatch(
+        command: CompanionCommand,
+        device: PairedPhone,
+        requestedProfileId: Long? = null
+    ): Boolean {
         val playing = nowPlayingMedia.value != null
         return when (command) {
             is CompanionCommand.PlayMedia -> {
+                val targetProfile = resolveProfile(requestedProfileId)
+                val activeId = profiles.activeProfileId.first()
+                var switchedProfile = false
+                if (requestedProfileId != null && targetProfile != null && targetProfile.id != activeId) {
+                    profiles.selectProfile(targetProfile.id)
+                    switchedProfile = true
+                }
                 if (command.mediaId < 0) {
                     // A server title: its id maps back to the item
-                    val key = jellyfinKey(command.mediaId, requestedProfileId) ?: return false
+                    val key = jellyfinKey(command.mediaId, targetProfile?.id ?: requestedProfileId) ?: return false
                     if (playing) _playerCommands.tryEmit(CompanionPlayerCommand.LoadJellyfin(key.itemId, command.fromStart))
                     else _navigation.tryEmit(CompanionNavigation.PlayJellyfin(key, command.fromStart))
+                    _toasts.tryEmit(CompanionToast.PlaybackStarted(targetProfile?.name, device.name, switchedProfile))
                     return true
                 }
                 if (playing) _playerCommands.tryEmit(CompanionPlayerCommand.Load(command.mediaId, command.fromStart))
                 else _navigation.tryEmit(CompanionNavigation.Play(command.mediaId, command.fromStart))
+                _toasts.tryEmit(CompanionToast.PlaybackStarted(targetProfile?.name, device.name, switchedProfile))
                 true
             }
             CompanionCommand.TogglePlayback -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.Toggle)

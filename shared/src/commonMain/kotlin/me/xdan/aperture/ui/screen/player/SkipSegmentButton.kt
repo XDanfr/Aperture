@@ -27,13 +27,19 @@ import androidx.tv.material3.Text
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun SkipSegmentButton(label: String, focusRequester: FocusRequester, onSkip: () -> Unit, previewFocused: Boolean = false) {
+internal fun SkipSegmentButton(
+    label: String,
+    focusRequester: FocusRequester,
+    onSkip: () -> Unit,
+    previewFocused: Boolean = false,
+    modifier: Modifier = Modifier
+) {
     val scheme = MaterialTheme.colorScheme
     val idle = if (previewFocused) scheme.primary else scheme.surfaceVariant.copy(alpha = 0.92f)
     val idleContent = if (previewFocused) scheme.onPrimary else scheme.onSurface
     Button(
         onClick = onSkip,
-        modifier = Modifier.focusRequester(focusRequester),
+        modifier = modifier.focusRequester(focusRequester),
         shape = ButtonDefaults.shape(CircleShape),
         scale = ButtonDefaults.scale(scale = if (previewFocused) 1.08f else 1f, focusedScale = 1.08f, pressedScale = 0.95f),
         colors = ButtonDefaults.colors(

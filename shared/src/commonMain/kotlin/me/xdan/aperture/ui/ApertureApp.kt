@@ -4,17 +4,43 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.PhonelinkOff
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
+import androidx.tv.material3.Text
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.rememberNavBackStack
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import me.xdan.aperture.companion.CompanionHub
+import me.xdan.aperture.companion.CompanionToast
+import me.xdan.aperture.ui.platform.usesMouse
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.data.sponsor.SponsorVerificationManager
 import me.xdan.aperture.data.update.UpdateCheckState
 import me.xdan.aperture.platform.AppBuild
@@ -274,11 +300,18 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                     }
 
                     // A different profile has its own lists and progress, so start again from Home
+                    // if a companion phone handed off playback while switching profiles, preserve the
+                    // incoming Player on top and reset only the browsing stack beneath it
                     LaunchedEffect(backstack) {
                         snapshotFlow { activeProfileId }
                             .drop(1)
                             .collect {
-                                if (backstack.size > 1 || backstack.lastOrNull() !is Destination.Home) {
+                                val activePlayer = backstack.lastOrNull() as? Destination.Player
+                                if (activePlayer != null) {
+                                    backstack.clear()
+                                    backstack.add(Destination.Home)
+                                    backstack.add(activePlayer)
+                                } else if (backstack.size > 1 || backstack.lastOrNull() !is Destination.Home) {
                                     backstack.clear()
                                     backstack.add(Destination.Home)
                                 }
@@ -393,6 +426,15 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
 
             if (launchFinished) {
                 me.xdan.aperture.ui.screen.companion.CompanionPairingRequestHost()
+                CompanionToastOverlay(
+                    companionHub = companionHub,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(
+                            top = if (usesMouse) 68.dp else 28.dp,
+                            end = 28.dp
+                        )
+                )
             }
 
             if (snowActive) {
@@ -414,6 +456,102 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
 
 private const val SPONSOR_PROMPT_TEST_DELAY_MS = 2_500L
 private const val SPONSOR_PROMPT_LAUNCH_INTERVAL = 10
+private const val COMPANION_TOAST_DURATION_MS = 3_500L
 private const val KEY_LAUNCH_COUNT = "launch_count"
 private const val APP_VERSION_PREFERENCES = "app_version"
 private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun CompanionToastOverlay(
+    companionHub: CompanionHub,
+    modifier: Modifier = Modifier,
+) {
+    var activeToast by remember { mutableStateOf<CompanionToast?>(null) }
+    var visible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(companionHub) {
+        var hideJob: kotlinx.coroutines.Job? = null
+        companionHub.toasts.collect { toast ->
+            hideJob?.cancel()
+            activeToast = toast
+            visible = true
+            hideJob = launch {
+                delay(COMPANION_TOAST_DURATION_MS)
+                visible = false
+            }
+        }
+    }
+
+    val motion = ApertureTheme.motion
+    AnimatedVisibility(
+        visible = visible && activeToast != null,
+        enter = fadeIn(motion.brandFastEffects()) + slideInHorizontally(motion.brandFastSpatial()) { it / 3 },
+        exit = fadeOut(motion.brandFastEffects()) + slideOutHorizontally(motion.brandFastSpatial()) { it / 3 },
+        modifier = modifier,
+    ) {
+        val toast = activeToast ?: return@AnimatedVisibility
+        val icon = when (toast) {
+            is CompanionToast.PlaybackStarted -> Icons.Rounded.Smartphone
+            is CompanionToast.Connected -> Icons.Rounded.Smartphone
+            is CompanionToast.Disconnected -> Icons.Rounded.PhonelinkOff
+            is CompanionToast.Unpaired -> Icons.Rounded.LinkOff
+        }
+        val headline = when (toast) {
+            is CompanionToast.PlaybackStarted -> when {
+                toast.switchedProfile && !toast.profileName.isNullOrBlank() -> "Hi ${toast.profileName}!"
+                !toast.profileName.isNullOrBlank() -> "${toast.profileName} started playback"
+                else -> "Started playback"
+            }
+            is CompanionToast.Connected -> "Phone connected"
+            is CompanionToast.Disconnected -> "Phone disconnected"
+            is CompanionToast.Unpaired -> "Phone unpaired"
+        }
+        val accentTint = when (toast) {
+            is CompanionToast.PlaybackStarted, is CompanionToast.Connected -> MaterialTheme.colorScheme.primary
+            is CompanionToast.Disconnected, is CompanionToast.Unpaired -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        val shape = RoundedCornerShape(24.dp)
+        Surface(
+            shape = shape,
+            colors = SurfaceDefaults.colors(
+                containerColor = ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+            border = Border(
+                border = BorderStroke(1.dp, accentTint.copy(alpha = 0.38f)),
+                shape = shape,
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentTint,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = toast.deviceName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}

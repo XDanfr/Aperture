@@ -34,6 +34,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -84,12 +85,15 @@ fun ClassicPlayerOsd(
     onCloseOsd: () -> Unit,
     onPlayerBack: () -> Unit,
     initialScrubDirection: Int = 0,
-    onInitialScrubConsumed: () -> Unit = {}
+    onInitialScrubConsumed: () -> Unit = {},
+    skipSegmentLabel: String? = null,
+    onSkipSegment: () -> Unit = {}
 ) {
     val isPlaying by player.isPlaying.collectAsState()
     var currentPosition by remember { mutableLongStateOf(player.currentPosition) }
     var duration by remember { mutableLongStateOf(player.duration) }
     var isScrubbing by remember { mutableStateOf(false) }
+    val skipOsdFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         controlsFocusRequester.requestFocus()
@@ -237,6 +241,33 @@ fun ClassicPlayerOsd(
                 Spacer(Modifier.height(16.dp))
             }
 
+            if (skipSegmentLabel != null && !isScrubbing) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp)
+                        .graphicsLayer {
+                            alpha = scrubUiAlpha * entryAlpha
+                            val scale = (0.96f + (0.04f * scrubUiAlpha)) * entryScale
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    SkipSegmentButton(
+                        label = skipSegmentLabel,
+                        focusRequester = skipOsdFocusRequester,
+                        onSkip = {
+                            onSkipSegment()
+                            onInteraction()
+                        },
+                        modifier = Modifier.focusProperties {
+                            down = controlsFocusRequester
+                        }
+                    )
+                }
+            }
+
             val progress = if (duration > 0L) {
                 (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
             } else {
@@ -309,7 +340,13 @@ fun ClassicPlayerOsd(
                             if (isPlaying) player.pause() else player.play()
                             onInteraction()
                         },
-                        modifier = Modifier.focusRequester(controlsFocusRequester),
+                        modifier = Modifier
+                            .focusRequester(controlsFocusRequester)
+                            .then(
+                                if (skipSegmentLabel != null) {
+                                    Modifier.focusProperties { up = skipOsdFocusRequester }
+                                } else Modifier
+                            ),
                         iconSize = 64.dp
                     )
                     Spacer(Modifier.width(32.dp))

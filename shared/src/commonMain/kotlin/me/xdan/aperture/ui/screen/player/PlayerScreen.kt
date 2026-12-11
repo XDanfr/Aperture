@@ -155,8 +155,18 @@ fun PlayerScreen(
         !isQuickMenuVisible && !noticeVisible
     val skipVisible = activeSegment != null && !nextEpisodeVisible && !isQuickMenuVisible && !noticeVisible &&
         playbackState == PlaybackStates.READY
-    // with the controls hidden the Skip button has focus, so OK skips, as in other Jellyfin clients
-    val skipFocused = skipVisible && !isOsdVisible
+    var skipDockedInOsd by remember(activeSegment?.startMs, activeSegment?.kind) { mutableStateOf(false) }
+    LaunchedEffect(activeSegment?.startMs, activeSegment?.kind, playbackState) {
+        if (activeSegment != null && playbackState == PlaybackStates.READY) {
+            delay(SKIP_FLOATING_TIMEOUT_MS)
+            skipDockedInOsd = true
+        }
+    }
+    // float briefly when the segment begins, then dock inside the OSD so it hides with the OSD
+    val floatingSkipVisible = skipVisible && !skipDockedInOsd && !isOsdVisible
+    // with the controls hidden and the floating pill up, OK skips immediately
+    val skipFocused = floatingSkipVisible
+    val skipOsdLabel = activeSegment?.kind?.label?.takeIf { skipVisible }
     fun advanceEpisode() {
         if (advancingEpisode || nextEpisode == null) return
         advancingEpisode = true
@@ -281,6 +291,7 @@ fun PlayerScreen(
             }
             isQuickMenuVisible -> closeQuickMenu()
             nextEpisodeVisible -> nextEpisodeDismissed = true
+            floatingSkipVisible -> skipDockedInOsd = true
             isOsdVisible -> viewModel.hideOsd()
             else -> {
                 if (isPlaying) player.pause()
@@ -454,7 +465,9 @@ fun PlayerScreen(
                     onCloseOsd = viewModel::hideOsd,
                     onPlayerBack = ::saveProgressAndBack,
                     initialScrubDirection = pendingScrubDirection,
-                    onInitialScrubConsumed = { pendingScrubDirection = 0 }
+                    onInitialScrubConsumed = { pendingScrubDirection = 0 },
+                    skipSegmentLabel = skipOsdLabel,
+                    onSkipSegment = { viewModel.skipSegment() }
                 )
             } else {
                 ThinPlayerOsd(
@@ -471,7 +484,9 @@ fun PlayerScreen(
                     onCloseOsd = viewModel::hideOsd,
                     onPlayerBack = ::saveProgressAndBack,
                     initialScrubDirection = pendingScrubDirection,
-                    onInitialScrubConsumed = { pendingScrubDirection = 0 }
+                    onInitialScrubConsumed = { pendingScrubDirection = 0 },
+                    skipSegmentLabel = skipOsdLabel,
+                    onSkipSegment = { viewModel.skipSegment() }
                 )
             }
           }
@@ -499,10 +514,10 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible = skipVisible,
+            visible = floatingSkipVisible,
             enter = fadeIn(ApertureTheme.motion.enter()) + slideInHorizontally(ApertureTheme.motion.enter()) { it / 4 },
             exit = fadeOut(ApertureTheme.motion.exit()),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (isOsdVisible) 160.dp else 48.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 48.dp)
         ) {
             val label = activeSegment?.kind?.label ?: ""
             SkipSegmentButton(label = label, focusRequester = skipFocusRequester, onSkip = { viewModel.skipSegment() })
@@ -785,7 +800,9 @@ private fun ThinPlayerOsd(
     onCloseOsd: () -> Unit,
     onPlayerBack: () -> Unit,
     initialScrubDirection: Int = 0,
-    onInitialScrubConsumed: () -> Unit = {}
+    onInitialScrubConsumed: () -> Unit = {},
+    skipSegmentLabel: String? = null,
+    onSkipSegment: () -> Unit = {}
 ) {
     val isPlaying by player.isPlaying.collectAsState()
     var currentPosition by remember { mutableLongStateOf(player.currentPosition) }
@@ -793,6 +810,7 @@ private fun ThinPlayerOsd(
     var isScrubbing by remember { mutableStateOf(false) }
     var playFocused by remember { mutableStateOf(false) }
     val topFocusRequester = remember { FocusRequester() }
+    val skipOsdFocusRequester = remember { FocusRequester() }
     var originalPosition by remember { mutableLongStateOf(player.currentPosition) }
     var seekPosition by remember { mutableLongStateOf(player.currentPosition) }
     var wasPlayingBeforeScrub by remember { mutableStateOf(false) }
@@ -868,7 +886,7 @@ private fun ThinPlayerOsd(
                 Key.DirectionLeft -> if (isScrubbing || playFocused) { beginScrubbing(-1); true } else false
                 Key.DirectionRight -> if (isScrubbing || playFocused) { beginScrubbing(1); true } else false
                 Key.DirectionCenter, Key.Enter -> if (isScrubbing) { commitScrubbing(); true } else false
-                Key.DirectionUp -> if (isScrubbing && chapters.isNotEmpty()) { endHold(); chapterMode = !chapterMode; true } else if (isScrubbing) { cancelScrubbing(closeOsd = true); true } else if (playFocused) { topFocusRequester.requestFocus(); true } else false
+                Key.DirectionUp -> if (isScrubbing && chapters.isNotEmpty()) { endHold(); chapterMode = !chapterMode; true } else if (isScrubbing) { cancelScrubbing(closeOsd = true); true } else if (playFocused) { if (skipSegmentLabel != null) skipOsdFocusRequester.requestFocus() else topFocusRequester.requestFocus(); true } else false
                 Key.DirectionDown -> if (isScrubbing) { cancelScrubbing(); onQuickMenu(); true } else if (playFocused) { onQuickMenu(); true } else false
                 else -> false
             }
@@ -900,6 +918,31 @@ private fun ThinPlayerOsd(
                     DecoderBadge(label = "VID", name = videoDecoderName, isHdr = isHdr)
                     DecoderBadge(label = "AUD", name = audioDecoderName)
                 }
+            }
+        }
+        if (skipSegmentLabel != null && !isScrubbing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 84.dp)
+                    .graphicsLayer {
+                        alpha = uiAlpha * entryAlpha
+                        val scale = (0.97f + (0.03f * uiAlpha)) * entryScale
+                        scaleX = scale; scaleY = scale
+                    }
+            ) {
+                SkipSegmentButton(
+                    label = skipSegmentLabel,
+                    focusRequester = skipOsdFocusRequester,
+                    onSkip = {
+                        onSkipSegment()
+                        onInteraction()
+                    },
+                    modifier = Modifier.focusProperties {
+                        up = topFocusRequester
+                        down = controlsFocusRequester
+                    }
+                )
             }
         }
         Row(modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart), verticalAlignment = Alignment.CenterVertically) {
@@ -1027,3 +1070,5 @@ private fun formatTime(ms: Long): String {
     val seconds = totalSeconds % 60
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%02d:%02d".format(minutes, seconds)
 }
+
+private const val SKIP_FLOATING_TIMEOUT_MS = 6_000L

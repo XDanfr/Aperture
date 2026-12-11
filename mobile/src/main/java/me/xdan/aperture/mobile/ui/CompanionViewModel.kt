@@ -81,6 +81,27 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     val feedback: StateFlow<CompanionFeedback?> = _feedback.asStateFlow()
     private var feedbackJob: Job? = null
 
+    init {
+        viewModelScope.launch {
+            var previous: me.xdan.aperture.mobile.data.ConnectionState? = null
+            repository.connection.collect { current ->
+                val name = settings.pairedTv.value?.name ?: "device"
+                when {
+                    previous is me.xdan.aperture.mobile.data.ConnectionState.Offline &&
+                        current is me.xdan.aperture.mobile.data.ConnectionState.Connected -> {
+                        showFeedback("Reconnected to $name")
+                    }
+                    previous != null &&
+                        previous !is me.xdan.aperture.mobile.data.ConnectionState.Revoked &&
+                        current is me.xdan.aperture.mobile.data.ConnectionState.Revoked -> {
+                        showFeedback("Unpaired by $name", isError = true)
+                    }
+                }
+                previous = current
+            }
+        }
+    }
+
     fun showFeedback(
         message: String,
         actionLabel: String? = null,
