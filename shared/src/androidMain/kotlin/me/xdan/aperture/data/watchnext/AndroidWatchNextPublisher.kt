@@ -17,8 +17,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.xdan.aperture.data.jellyfin.JellyfinCatalog
+import me.xdan.aperture.data.local.entity.JellyfinAccountEntity
 import me.xdan.aperture.data.local.entity.MediaEntity
 import me.xdan.aperture.data.local.entity.PlaybackProgressEntity
 import me.xdan.aperture.data.remote.api.TmdbApi
@@ -52,16 +54,20 @@ class AndroidWatchNextPublisher(
         syncJob = scope.launch {
             runCatching {
                 val jellyfinFlow = jellyfinCatalog.activeAccount.flatMapLatest { account ->
-                    account?.let { jellyfinCatalog.continueWatching(it, MAX_ITEMS) } ?: flowOf(emptyList())
+                    if (account == null) {
+                        flowOf(null to emptyList())
+                    } else {
+                        jellyfinCatalog.continueWatching(account, MAX_ITEMS).map { account to it }
+                    }
                 }
                 combine(
                     repository.getAllProgress(),
                     jellyfinFlow,
-                ) { progressList, jellyfinItems ->
-                    progressList to jellyfinItems
-                }.collectLatest { (progressList, jellyfinItems) ->
+                ) { progressList, (account, jellyfinContinue) ->
+                    Triple(progressList, account, jellyfinContinue)
+                }.collectLatest { (progressList, account, jellyfinContinue) ->
                     delay(1_500L)
-                    runCatching { syncWatchNext(progressList, jellyfinItems) }
+                    runCatching { syncWatchNext(progressList, account, jellyfinContinue) }
                         .onFailure { Log.w(TAG, "Failed to sync Watch Next programs", it) }
                 }
             }.onFailure { Log.w(TAG, "Watch Next observer stopped", it) }
@@ -70,13 +76,32 @@ class AndroidWatchNextPublisher(
 
     private suspend fun syncWatchNext(
         progressList: List<PlaybackProgressEntity>,
-        jellyfinItems: List<CatalogItem>,
+        jellyfinAccount: JellyfinAccountEntity?,
+        jellyfinContinue: List<CatalogItem>,
     ) {
         val localRecords = buildLocalRecords(progressList)
         val now = System.currentTimeMillis()
-        val jellyfinRecords = jellyfinItems.mapIndexed { idx, item ->
+        val jellyfinContinueRecords = jellyfinContinue.mapIndexed { idx, item ->
             fromJellyfin(item, fallbackTimestamp = now - idx * 1_000L)
         }
+        val continueProviderIds = jellyfinContinueRecords.mapTo(mutableSetOf()) { it.providerId }
+        val continueShowTitles = jellyfinContinueRecords
+            .filter { it.isEpisode }
+            .mapTo(mutableSetOf()) { it.title.lowercase() }
+        val jellyfinNextUpItems = jellyfinAccount?.let { jellyfinCatalog.nextUp(it, MAX_ITEMS) }.orEmpty()
+        val jellyfinNextUpRecords = jellyfinNextUpItems
+            .mapIndexedNotNull { idx, item ->
+                val record = fromJellyfin(
+                    item,
+                    fallbackTimestamp = now - (jellyfinContinueRecords.size + idx + 1) * 1_000L,
+                )
+                if (record.providerId in continueProviderIds) return@mapIndexedNotNull null
+                if (record.isEpisode && record.title.lowercase() in continueShowTitles) return@mapIndexedNotNull null
+                continueProviderIds.add(record.providerId)
+                if (record.isEpisode) continueShowTitles.add(record.title.lowercase())
+                record
+            }
+        val jellyfinRecords = jellyfinContinueRecords + jellyfinNextUpRecords
 
         val desired = (localRecords + jellyfinRecords)
             .sortedByDescending { it.lastEngagementMs }
@@ -144,7 +169,7 @@ class AndroidWatchNextPublisher(
         }
         Log.i(
             TAG,
-            "Synced ${desired.size} Watch Next items (local=${localRecords.size}, jellyfin=${jellyfinRecords.size}, inserted=$inserted, updated=$updated, deleted=$deleted)",
+            "Synced ${desired.size} Watch Next items (local=${localRecords.size}, jellyfinContinue=${jellyfinContinueRecords.size}, jellyfinNextUp=${jellyfinNextUpRecords.size}, inserted=$inserted, updated=$updated, deleted=$deleted)",
         )
     }
 

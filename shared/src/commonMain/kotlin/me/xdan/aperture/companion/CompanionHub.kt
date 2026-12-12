@@ -158,6 +158,9 @@ class CompanionHub(
     private val frames by lazy { me.xdan.aperture.ui.screen.player.CompanionFrames() }
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
 
+    /** bumped when a companion mutates a non-active profile so SSE subscribers refresh its snapshot */
+    private val secondaryProfileRevision = MutableStateFlow(0L)
+
     /** the active profile's server titles, so the revision moves when they (or their progress) change */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val serverTitles = combine(profiles.activeLibraryMode, jellyfin.activeAccount) { mode, account -> account?.takeIf { mode.usesJellyfin } }
@@ -168,15 +171,21 @@ class CompanionHub(
             }
         }
 
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     private val libraryRevision = combine(
-        mediaRepository.getAllMedia(),
-        mediaRepository.getAllProgress(),
-        profiles.activeLibraryMode,
-        serverTitles,
-        // the phone's Library tab mirrors the sidebar's order and icons
-        sidebar.layout
-    ) { media, progress, mode, server, layout ->
-        (((media.hashCode() * 31 + progress.hashCode()) * 31 + mode.hashCode()) * 31 + server) * 31 + layout.hashCode()
+        combine(
+            mediaRepository.getAllMedia(),
+            mediaRepository.getAllProgress(),
+            profiles.activeLibraryMode,
+            serverTitles,
+            // the phone's Library tab mirrors the sidebar's order and icons
+            sidebar.layout
+        ) { media, progress, mode, server, layout ->
+            (((media.hashCode() * 31 + progress.hashCode()) * 31 + mode.hashCode()) * 31 + server) * 31 + layout.hashCode()
+        },
+        secondaryProfileRevision
+    ) { base, secondary ->
+        base * 31 + secondary.hashCode()
     }
         .distinctUntilChanged()
         .debounce(500)
@@ -544,17 +553,21 @@ class CompanionHub(
             is CompanionCommand.SetFavorite -> {
                 val targetProfile = resolveProfile(requestedProfileId)
                 val activeId = profiles.activeProfileId.first()
+                val isSecondary = targetProfile != null && targetProfile.id != activeId
                 if (command.mediaId < 0) {
                     val key = jellyfinKey(command.mediaId, targetProfile?.id) ?: return false
                     val account = targetProfile?.let { jellyfinDao.accountForProfileOnce(it.id) } ?: jellyfin.activeAccount.first() ?: return false
-                    jellyfin.setFavorite(account, key.itemId, command.favorite)
-                } else if (targetProfile != null && targetProfile.id != activeId) {
+                    val ok = jellyfin.setFavorite(account, key.itemId, command.favorite)
+                    if (ok && isSecondary) secondaryProfileRevision.value++
+                    ok
+                } else if (isSecondary && targetProfile != null) {
                     val media = mediaDao.getMediaById(targetProfile.id, command.mediaId)
                     if (media?.type == "EPISODE") {
                         mediaDao.setShowFavorite(targetProfile.id, media.title, command.favorite, now())
                     } else {
                         mediaDao.setFavorite(targetProfile.id, command.mediaId, command.favorite, now())
                     }
+                    secondaryProfileRevision.value++
                     true
                 } else {
                     mediaRepository.setFavorite(command.mediaId, command.favorite)
@@ -584,12 +597,13 @@ class CompanionHub(
             else -> me.xdan.aperture.domain.model.LibraryMode.LOCAL
         }
 
-    /** server titles by their companion id, from the last snapshot (or looked up) */
-    private val jellyfinIds = java.util.concurrent.ConcurrentHashMap<Long, me.xdan.aperture.domain.model.MediaKey.Jellyfin>()
+    /** server titles by (accountId, companion display id), from the last snapshot (or looked up) */
+    private val jellyfinIds = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, me.xdan.aperture.domain.model.MediaKey.Jellyfin>()
 
     private suspend fun jellyfinKey(id: Long, requestedProfileId: Long? = null): me.xdan.aperture.domain.model.MediaKey.Jellyfin? {
-        jellyfinIds[id]?.let { return it }
         val account = requestedProfileId?.let { jellyfinDao.accountForProfileOnce(it) } ?: jellyfin.activeAccount.first() ?: return null
+        val cacheKey = account.id to id
+        jellyfinIds[cacheKey]?.let { return it }
         var item: me.xdan.aperture.data.local.entity.RemoteItemEntity? = null
         for (type in listOf("MOVIE", "EPISODE", "SERIES")) {
             item = jellyfinDao.itemsOfType(account.id, type).first()
@@ -597,7 +611,7 @@ class CompanionHub(
             if (item != null) break
         }
         if (item == null) return null
-        return me.xdan.aperture.domain.model.MediaKey.Jellyfin(account.id, item.itemId).also { jellyfinIds[id] = it }
+        return me.xdan.aperture.domain.model.MediaKey.Jellyfin(account.id, item.itemId).also { jellyfinIds[cacheKey] = it }
     }
 
     /**
@@ -626,7 +640,7 @@ class CompanionHub(
             .filter { it.itemId !in alsoLocal }
             .map { entity ->
                 val id = me.xdan.aperture.ui.screen.player.PlayerViewModel.jellyfinDisplayId(entity.itemId)
-                jellyfinIds[id] = me.xdan.aperture.domain.model.MediaKey.Jellyfin(account.id, entity.itemId)
+                jellyfinIds[account.id to id] = me.xdan.aperture.domain.model.MediaKey.Jellyfin(account.id, entity.itemId)
                 val catalog = images.item(entity)
                 val episode = entity.type == "EPISODE"
                 CompanionMedia(

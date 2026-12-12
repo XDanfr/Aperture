@@ -10,7 +10,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.key
@@ -105,31 +107,52 @@ actual fun Dialog(
     onDismissRequest: () -> Unit,
     properties: androidx.compose.ui.window.DialogProperties,
     content: @Composable () -> Unit
-) = androidx.compose.ui.window.Dialog(onDismissRequest, properties) {
-    // registered before the content's handlers, so those win, as on Android
-    BackHandler(enabled = properties.dismissOnBackPress, onBack = onDismissRequest)
-    if (properties.usePlatformDefaultWidth || !properties.dismissOnClickOutside) {
-        // compose closes default-width dialogs on outside clicks itself
-        me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(flakeCount = 24) {
-            content()
+) {
+    val morphOrigin = androidx.compose.runtime.remember {
+        if (!properties.usePlatformDefaultWidth && properties.dismissOnClickOutside) {
+            MorphOriginTracker.consume()
+        } else null
+    }
+    var closing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val dismissScope = androidx.compose.runtime.rememberCoroutineScope()
+    val dismissWithMorph: () -> Unit = {
+        if (!closing) {
+            if (morphOrigin != null) {
+                closing = true
+                dismissScope.launch {
+                    kotlinx.coroutines.delay(160L)
+                    onDismissRequest()
+                }
+            } else {
+                onDismissRequest()
+            }
         }
-    } else {
-        // Full-window dialogs draw their own scrim, so Compose never sees a click "outside". A
-        // click that no panel took (panels are Surfaces, which absorb clicks) landed on the scrim
-        val morphOrigin = androidx.compose.runtime.remember { MorphOriginTracker.consume() }
-        me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(
-            modifier = androidx.compose.ui.Modifier.fillMaxSize(),
-            flakeCount = 24,
-        ) {
-            androidx.compose.foundation.layout.Box(
-                androidx.compose.ui.Modifier.fillMaxSize().onBackgroundClick(onClick = onDismissRequest),
-                // compose centres dialog content itself; this full-window Box must keep doing so
-                contentAlignment = androidx.compose.ui.Alignment.Center
+    }
+    androidx.compose.ui.window.Dialog(dismissWithMorph, properties) {
+        // registered before the content's handlers, so those win, as on Android
+        BackHandler(enabled = properties.dismissOnBackPress, onBack = dismissWithMorph)
+        if (properties.usePlatformDefaultWidth || !properties.dismissOnClickOutside) {
+            // compose closes default-width dialogs on outside clicks itself
+            me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(flakeCount = 24) {
+                content()
+            }
+        } else {
+            // Full-window dialogs draw their own scrim, so Compose never sees a click "outside". A
+            // click that no panel took (panels are Surfaces, which absorb clicks) landed on the scrim
+            me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(
+                modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                flakeCount = 24,
             ) {
                 androidx.compose.foundation.layout.Box(
-                    modifier = androidx.compose.ui.Modifier.morphFromOrigin(morphOrigin, visible = true)
+                    androidx.compose.ui.Modifier.fillMaxSize().onBackgroundClick(onClick = dismissWithMorph),
+                    // compose centres dialog content itself; this full-window Box must keep doing so
+                    contentAlignment = androidx.compose.ui.Alignment.Center
                 ) {
-                    content()
+                    androidx.compose.foundation.layout.Box(
+                        modifier = androidx.compose.ui.Modifier.morphFromOrigin(morphOrigin, visible = !closing)
+                    ) {
+                        content()
+                    }
                 }
             }
         }
