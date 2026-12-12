@@ -52,6 +52,10 @@ class PlayerViewModel constructor(
     val nextEpisode: StateFlow<MediaEntity?> = _nextEpisode
     private var segments: List<JellyfinPlayback.Segment> = emptyList()
     private var segmentJob: kotlinx.coroutines.Job? = null
+    private var trickplayJob: kotlinx.coroutines.Job? = null
+    private val _trickplay = MutableStateFlow<TrickplaySpec?>(null)
+    /** Jellyfin Trickplay sprite metadata for Tier-1 instant scrub previews; null when unavailable */
+    val trickplay: StateFlow<TrickplaySpec?> = _trickplay
     private val autoSkippedStarts = mutableSetOf<Long>()
     private val _activeSegment = MutableStateFlow<JellyfinPlayback.Segment?>(null)
     /** the intro, recap or credits playing now, for the Skip button */
@@ -280,6 +284,8 @@ class PlayerViewModel constructor(
 
     fun loadMedia(mediaId: Long, startFromBeginning: Boolean = false) {
         clearSegments()
+        trickplayJob?.cancel()
+        _trickplay.value = null
         _previewSource.value = null
         viewModelScope.launch {
             Log.d("PlayerViewModel", "Loading media: $mediaId")
@@ -693,6 +699,8 @@ class PlayerViewModel constructor(
         progressTrackerJob?.cancel()
         if (jellyfinItemId != itemId) finishJellyfinSession()
         jellyfinStream = null
+        trickplayJob?.cancel()
+        _trickplay.value = null
         _previewSource.value = null
         jellyfinItemId = itemId
         jellyfinNextId = null
@@ -760,6 +768,10 @@ class PlayerViewModel constructor(
         jellyfin.reportStart(stream, stream.startPositionMs)
         startJellyfinTracker(stream)
         startSegmentWatcher(account, itemId)
+        trickplayJob?.cancel()
+        trickplayJob = viewModelScope.launch {
+            _trickplay.value = jellyfin.trickplay(account, itemId, stream.mediaSourceId)
+        }
         resetOsdTimer()
     }
 

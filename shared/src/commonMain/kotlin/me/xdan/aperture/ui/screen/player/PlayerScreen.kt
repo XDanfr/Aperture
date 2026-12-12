@@ -306,7 +306,7 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             // desktop: moving the mouse brings the controls back, as in any desktop player, and
-            // the cursor hides with them while video plays
+            // the cursor hides with them while video plays :p
             .onMouseMove(enabled = !noticeVisible && !nextEpisodeVisible && !isQuickMenuVisible) {
                 viewModel.showOsdBriefly()
             }
@@ -448,8 +448,13 @@ fun PlayerScreen(
             exit = fadeOut(animationSpec = tween(220))
         ) {
           val chapters by viewModel.chapters.collectAsState()
+          val trickplaySpec by viewModel.trickplay.collectAsState()
           val splits = remember(chapters) { chapters.splitFractions(chapters.lastOrNull()?.endMs ?: 0L) }
-          androidx.compose.runtime.CompositionLocalProvider(LocalProgressSplits provides splits, LocalPlayerChapters provides chapters) {
+          androidx.compose.runtime.CompositionLocalProvider(
+              LocalProgressSplits provides splits,
+              LocalPlayerChapters provides chapters,
+              LocalTrickplaySpec provides trickplaySpec,
+          ) {
             if (classicPlayerControls) {
                 ClassicPlayerOsd(
                     media = media, mediaSource = previewSource ?: media?.filePath, player = player,
@@ -978,6 +983,8 @@ private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progr
     val duration = player.duration.coerceAtLeast(0L)
     var previewBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     val previewLoader = rememberPreviewFrames()
+    val trickplaySpec = LocalTrickplaySpec.current
+    val trickplayLoader = remember(trickplaySpec) { trickplaySpec?.let(::TrickplayPreviewLoader) }
     // desktop: where the mouse hovers over the bar, previewed without scrubbing
     var hoverFraction by remember { mutableStateOf<Float?>(null) }
     val targetProgress = if (scrubbing && duration > 0L) (seekPosition.toFloat() / duration).coerceIn(0f, 1f) else progress.coerceIn(0f, 1f)
@@ -985,20 +992,37 @@ private fun PlayerSeekProgress(player: PlayerEngine, mediaSource: String?, progr
     val wavy = isPlaying && !scrubbing && progress >= 0.05f
     val hoverPosition = if (!scrubbing) hoverFraction?.let { (it * duration).toLong() } else null
     val previewTime = if (scrubbing) seekPosition else hoverPosition
-    val previewPosition = previewTime?.let { PreviewFrameLoader.quantise(it, duration) } ?: -1L
-    LaunchedEffect(mediaSource) { previewBitmap = null }
-    LaunchedEffect(previewPosition, mediaSource) {
-        if (mediaSource.isNullOrBlank() || previewPosition < 0L) return@LaunchedEffect
-        previewLoader.peek(mediaSource, previewPosition)?.let {
+    val previewPosition = previewTime?.let {
+        trickplaySpec?.quantise(it) ?: PreviewFrameLoader.quantise(it, duration)
+    } ?: -1L
+    LaunchedEffect(mediaSource, trickplaySpec) { previewBitmap = null }
+    LaunchedEffect(previewPosition, mediaSource, trickplayLoader) {
+        if (previewPosition < 0L) return@LaunchedEffect
+        // tier 1: Jellyfin Trickplay sprite sheet (0ms peek if sheet cached, tiny JPEG tile otherwise)
+        if (trickplayLoader != null) {
+            trickplayLoader.peek(previewPosition)?.let {
+                previewBitmap = it
+                return@LaunchedEffect
+            }
+            trickplayLoader.load(previewPosition)?.let { loaded ->
+                previewBitmap = loaded
+                return@LaunchedEffect
+            }
+        }
+        // tier 2 fallback: keyframe decode via MediaMetadataRetriever / libmpv
+        if (mediaSource.isNullOrBlank()) return@LaunchedEffect
+        val tier2Pos = PreviewFrameLoader.quantise(previewPosition, duration)
+        previewLoader.peek(mediaSource, tier2Pos)?.let {
             previewBitmap = it
             return@LaunchedEffect
         }
         delay(25)
-        previewLoader.load(mediaSource, previewPosition)?.let { loaded ->
+        previewLoader.load(mediaSource, tier2Pos)?.let { loaded ->
             previewBitmap = loaded
         }
     }
     DisposableEffect(previewLoader) { onDispose { previewLoader.clear() } }
+    DisposableEffect(trickplayLoader) { onDispose { trickplayLoader?.clear() } }
     BoxWithConstraints(modifier = modifier.seekBarPointerInput(
         onHover = { fraction -> hoverFraction = fraction; if (fraction != null) onHover() },
         onScrubStart = onPointerScrub,

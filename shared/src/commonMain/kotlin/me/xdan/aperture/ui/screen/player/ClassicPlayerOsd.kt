@@ -393,6 +393,8 @@ private fun ClassicPlayerSeekProgress(
     var wasPlayingBeforeScrub by remember { mutableStateOf(false) }
     var previewBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     val previewLoader = rememberPreviewFrames()
+    val trickplaySpec = LocalTrickplaySpec.current
+    val trickplayLoader = remember(trickplaySpec) { trickplaySpec?.let(::TrickplayPreviewLoader) }
     var holdDirection by remember { mutableIntStateOf(0) }
     var seekJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val scope = rememberCoroutineScope()
@@ -414,28 +416,45 @@ private fun ClassicPlayerSeekProgress(
     // desktop: where the mouse hovers over the bar, previewed without scrubbing
     var hoverFraction by remember { mutableStateOf<Float?>(null) }
     val previewTime = if (scrubbing) seekPosition else hoverFraction?.let { (it * duration).toLong() }
-    val previewPosition = previewTime?.let { PreviewFrameLoader.quantise(it, duration) } ?: -1L
+    val previewPosition = previewTime?.let {
+        trickplaySpec?.quantise(it) ?: PreviewFrameLoader.quantise(it, duration)
+    } ?: -1L
 
-    LaunchedEffect(mediaSource) {
+    LaunchedEffect(mediaSource, trickplaySpec) {
         previewBitmap = null
     }
 
-    LaunchedEffect(previewPosition, mediaSource) {
-        if (mediaSource.isNullOrBlank() || previewPosition < 0L) return@LaunchedEffect
-        // instant 0ms hit when already cached; keep the previous frame visible while decoding
-        // a new keyframe so scrubbing never flickers to a spinner
-        previewLoader.peek(mediaSource, previewPosition)?.let {
+    LaunchedEffect(previewPosition, mediaSource, trickplayLoader) {
+        if (previewPosition < 0L) return@LaunchedEffect
+        // tier 1: Jellyfin Trickplay sprite sheet (instant 0ms peek if sheet cached)
+        if (trickplayLoader != null) {
+            trickplayLoader.peek(previewPosition)?.let {
+                previewBitmap = it
+                return@LaunchedEffect
+            }
+            trickplayLoader.load(previewPosition)?.let { loaded ->
+                previewBitmap = loaded
+                return@LaunchedEffect
+            }
+        }
+        // tier 2 fallback: keyframe decode via MediaMetadataRetriever / libmpv
+        if (mediaSource.isNullOrBlank()) return@LaunchedEffect
+        val tier2Pos = PreviewFrameLoader.quantise(previewPosition, duration)
+        previewLoader.peek(mediaSource, tier2Pos)?.let {
             previewBitmap = it
             return@LaunchedEffect
         }
         delay(25)
-        previewLoader.load(mediaSource, previewPosition)?.let { loaded ->
+        previewLoader.load(mediaSource, tier2Pos)?.let { loaded ->
             previewBitmap = loaded
         }
     }
 
     DisposableEffect(previewLoader) {
         onDispose { previewLoader.clear() }
+    }
+    DisposableEffect(trickplayLoader) {
+        onDispose { trickplayLoader?.clear() }
     }
 
     val handleSize by animateDpAsState(

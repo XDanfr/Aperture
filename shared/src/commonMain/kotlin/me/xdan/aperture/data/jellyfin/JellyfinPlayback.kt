@@ -8,6 +8,7 @@ import me.xdan.aperture.data.local.entity.RemoteItemEntity
 import kotlinx.coroutines.flow.first
 import me.xdan.aperture.platform.Log
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.mediaSegmentApi
 import org.jellyfin.sdk.model.api.MediaSegmentType
@@ -109,6 +110,46 @@ class JellyfinPlayback(
         val body = connection.inputStream.bufferedReader().use { it.readText() }
         parseIntroSkipperSegments(body)
     }.getOrDefault(emptyList())
+
+    /**
+     * Jellyfin 10.9+ Trickplay sprite metadata for fast scrubbing previews
+     * picks the smallest resolution >= 240px wide (typically 320px) for crisp yet tiny tile JPEGs,
+     * returning null if the server has no Trickplay sprites for this item
+     */
+    suspend fun trickplay(
+        account: JellyfinAccountEntity,
+        itemId: String,
+        mediaSourceId: String,
+    ): me.xdan.aperture.ui.screen.player.TrickplaySpec? = withContext(Dispatchers.IO) {
+        val api = clients.forAccount(account) ?: return@withContext null
+        val id = itemId.toUUIDOrNull() ?: return@withContext null
+        val base = api.baseUrl?.trimEnd('/') ?: return@withContext null
+        val token = api.accessToken ?: return@withContext null
+        val item = runCatching { api.libraryApi.getItem(id).content }.getOrNull() ?: return@withContext null
+        val allSources = item.trickplay ?: return@withContext null
+        val byWidth = allSources[mediaSourceId]
+            ?: allSources[mediaSourceId.replace("-", "")]
+            ?: allSources.values.firstOrNull()
+            ?: return@withContext null
+        val chosen = byWidth.values
+            .filter { it.width > 0 && it.height > 0 && it.tileWidth > 0 && it.tileHeight > 0 && it.thumbnailCount > 0 && it.interval > 0 }
+            .let { valid ->
+                valid.filter { it.width >= 240 }.minByOrNull { it.width }
+                    ?: valid.maxByOrNull { it.width }
+            } ?: return@withContext null
+        me.xdan.aperture.ui.screen.player.TrickplaySpec(
+            baseUrl = base,
+            itemId = itemId,
+            mediaSourceId = mediaSourceId,
+            accessToken = token,
+            width = chosen.width,
+            height = chosen.height,
+            tileWidth = chosen.tileWidth,
+            tileHeight = chosen.tileHeight,
+            thumbnailCount = chosen.thumbnailCount,
+            intervalMs = chosen.interval,
+        ).takeIf { it.isValid() }
+    }
 
     suspend fun activeAccount(): JellyfinAccountEntity? = activeAccountFlow.first()
 
