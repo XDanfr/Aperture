@@ -454,7 +454,7 @@ fun CategoryDetailScreen(
                         onContentFocused(it)
                     }
                     Box(modifier = Modifier.zIndex(if (isFocused) 1f else 0f)) {
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = visible,
                             enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.94f),
                         ) {

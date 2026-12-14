@@ -75,7 +75,7 @@ import me.xdan.aperture.mobile.ui.components.PosterGridMinSize
 import me.xdan.aperture.mobile.ui.components.SectionTitle
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 
-internal enum class SearchFilter(val label: String) {
+enum class SearchFilter(val label: String) {
     ALL("All"),
     MOVIES("Movies"),
     SHOWS("TV shows"),
