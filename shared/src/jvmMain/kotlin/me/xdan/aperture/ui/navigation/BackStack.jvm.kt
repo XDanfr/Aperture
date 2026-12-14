@@ -18,6 +18,9 @@ private val destinationConfiguration = SavedStateConfiguration {
             subclass(Destination.Movies::class)
             subclass(Destination.Shows::class)
             subclass(Destination.MyList::class)
+            subclass(Destination.Categories::class)
+            subclass(Destination.Category::class)
+            subclass(Destination.Library::class)
             subclass(Destination.Settings::class)
             subclass(Destination.Player::class)
         }

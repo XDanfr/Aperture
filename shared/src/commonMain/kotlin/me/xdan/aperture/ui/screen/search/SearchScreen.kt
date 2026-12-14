@@ -47,7 +47,7 @@ fun SearchScreen(
     drawerFocusRequester: FocusRequester?,
     contentEntryFocusRequester: FocusRequester,
     onContentFocused: (FocusRequester) -> Unit,
-    showInlineSearchBar: Boolean = !usesMouse,
+    showInlineSearchBar: Boolean = true,
 ) {
     val query by viewModel.query.collectAsState()
     val results by viewModel.results.collectAsState()

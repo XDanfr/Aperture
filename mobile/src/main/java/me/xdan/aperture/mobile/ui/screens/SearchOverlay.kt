@@ -75,10 +75,11 @@ import me.xdan.aperture.mobile.ui.components.PosterGridMinSize
 import me.xdan.aperture.mobile.ui.components.SectionTitle
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 
-private enum class SearchFilter(val label: String) {
+internal enum class SearchFilter(val label: String) {
     ALL("All"),
     MOVIES("Movies"),
     SHOWS("TV shows"),
+    MY_LIST("My List"),
     DISCOVER("Discover")
 }
 
@@ -87,11 +88,12 @@ private enum class SearchFilter(val label: String) {
 fun SearchOverlay(
     library: Library?,
     onDismiss: () -> Unit,
-    onOpen: (LibraryEntry) -> Unit
+    onOpen: (LibraryEntry) -> Unit,
+    initialFilter: SearchFilter = SearchFilter.ALL,
 ) {
     val state = rememberTextFieldState()
     val query = state.text.toString()
-    var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
+    var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     val focusRequester = remember { FocusRequester() }
     val haptics = LocalHapticFeedback.current
 
@@ -132,6 +134,12 @@ fun SearchOverlay(
             }
             SearchFilter.SHOWS -> rawResults.filter {
                 it is LibraryEntry.Show || (it is LibraryEntry.Movie && !library.isDiscover(it.media) && it.media.type == CompanionMediaType.TV_SHOW)
+            }
+            SearchFilter.MY_LIST -> rawResults.filter { entry ->
+                when (entry) {
+                    is LibraryEntry.Movie -> entry.media.isFavorite
+                    is LibraryEntry.Show -> entry.group.episodes.any { it.isFavorite }
+                }
             }
             SearchFilter.DISCOVER -> rawResults.filter {
                 it is LibraryEntry.Movie && library.isDiscover(it.media)

@@ -102,10 +102,23 @@ private fun GroupedShowsGrid(
     onContentFocused: (FocusRequester) -> Unit,
     onActiveMediaChanged: (Long) -> Unit
 ) {
-    val groups = grid.items
+    val screenFilter = me.xdan.aperture.ui.navigation.LocalScreenFilterQuery.current.trim()
+    val groups = remember(grid.items, screenFilter) {
+        if (screenFilter.isEmpty()) grid.items
+        else grid.items.filter { entry ->
+            when (entry) {
+                is GridEntry.Local -> entry.value.title.contains(screenFilter, ignoreCase = true) ||
+                    entry.value.representative.year?.toString()?.contains(screenFilter) == true ||
+                    entry.value.representative.genres?.contains(screenFilter, ignoreCase = true) == true
+                is GridEntry.Remote -> entry.item.title.contains(screenFilter, ignoreCase = true) ||
+                    entry.item.year?.toString()?.contains(screenFilter) == true ||
+                    entry.item.genres.any { it.contains(screenFilter, ignoreCase = true) }
+            }
+        }
+    }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     // A new sort or filter starts from the top; the grid would otherwise stay anchored to a title
-    LaunchedEffect(grid.query) { gridState.scrollToItem(0) }
+    LaunchedEffect(grid.query, screenFilter) { gridState.scrollToItem(0) }
     val jump = me.xdan.aperture.ui.component.rememberGridJump(gridState)
     Row(Modifier.fillMaxSize().graphicsLayer { clip = false }) {
         Column(
@@ -181,7 +194,11 @@ private fun GroupedShowsGrid(
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.Tv,
                         title = "No matches",
-                        subtitle = "Nothing matches these filters. Try clearing one above.",
+                        subtitle = if (screenFilter.isNotEmpty()) {
+                            "No TV shows match \"$screenFilter\"."
+                        } else {
+                            "Nothing matches these filters. Try clearing one above."
+                        },
                         seed = "shows-empty-filter",
                     )
                 }
@@ -265,7 +282,26 @@ private fun EpisodeRows(
     onContentFocused: (FocusRequester) -> Unit,
     onActiveMediaChanged: (Long) -> Unit
 ) {
-    val firstEpisode = groups.first().episodes.first()
+    val screenFilter = me.xdan.aperture.ui.navigation.LocalScreenFilterQuery.current.trim()
+    val filteredGroups = remember(groups, screenFilter) {
+        if (screenFilter.isEmpty()) groups
+        else groups.filter { g ->
+            g.title.contains(screenFilter, ignoreCase = true) ||
+                g.episodes.any { ep -> ep.episodeTitle?.contains(screenFilter, ignoreCase = true) == true }
+        }
+    }
+    if (filteredGroups.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            ExpressiveEmptyState(
+                icon = Icons.Rounded.Tv,
+                title = "No matches",
+                subtitle = "No TV shows match \"$screenFilter\".",
+                seed = "shows-episodes-empty-filter",
+            )
+        }
+        return
+    }
+    val firstEpisode = filteredGroups.first().episodes.first()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -285,7 +321,7 @@ private fun EpisodeRows(
                 )
             }
         }
-        groups.forEach { group ->
+        filteredGroups.forEach { group ->
             item(key = "show:${group.title}") {
                 Column(
                     modifier = Modifier.graphicsLayer { clip = false },

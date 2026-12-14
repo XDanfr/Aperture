@@ -59,14 +59,27 @@ fun MoviesScreen(
     onRemoteClick: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { _, _ -> }
 ) {
     val grid by viewModel.movieGrid.collectAsState()
-    val movies = grid.items
+    val screenFilter = me.xdan.aperture.ui.navigation.LocalScreenFilterQuery.current.trim()
+    val movies = remember(grid.items, screenFilter) {
+        if (screenFilter.isEmpty()) grid.items
+        else grid.items.filter { entry ->
+            when (entry) {
+                is GridEntry.Local -> entry.value.title.contains(screenFilter, ignoreCase = true) ||
+                    entry.value.year?.toString()?.contains(screenFilter) == true ||
+                    entry.value.genres?.contains(screenFilter, ignoreCase = true) == true
+                is GridEntry.Remote -> entry.item.title.contains(screenFilter, ignoreCase = true) ||
+                    entry.item.year?.toString()?.contains(screenFilter) == true ||
+                    entry.item.genres.any { it.contains(screenFilter, ignoreCase = true) }
+            }
+        }
+    }
     if (grid.total == 0) {
         EmptyLibrary("No movies found.", drawerFocusRequester, contentEntryFocusRequester, onContentFocused)
         return
     }
     val gridState = rememberLazyGridState()
     // A new sort or filter starts from the top; the grid would otherwise stay anchored to a title
-    LaunchedEffect(grid.query) { gridState.scrollToItem(0) }
+    LaunchedEffect(grid.query, screenFilter) { gridState.scrollToItem(0) }
     val jump = rememberGridJump(gridState)
     val controlsRequester = remember { FocusRequester() }
 
@@ -146,7 +159,11 @@ fun MoviesScreen(
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.Movie,
                         title = "No matches",
-                        subtitle = "Nothing matches these filters. Try clearing one above.",
+                        subtitle = if (screenFilter.isNotEmpty()) {
+                            "No movies match \"$screenFilter\"."
+                        } else {
+                            "Nothing matches these filters. Try clearing one above."
+                        },
                         seed = "movies-empty-filter",
                     )
                 }

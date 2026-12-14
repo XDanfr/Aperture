@@ -21,6 +21,13 @@ sealed interface Destination : NavKey {
     data object MyList : Destination
 
     @Serializable
+    data object Categories : Destination
+
+    /** Titles belonging to a single genre/category, opened from [Categories] */
+    @Serializable
+    data class Category(val name: String) : Destination
+
+    @Serializable
     data object Settings : Destination
 
     /** A Jellyfin library for the active profile's account */

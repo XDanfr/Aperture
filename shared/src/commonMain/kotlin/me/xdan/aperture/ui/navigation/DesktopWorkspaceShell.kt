@@ -65,6 +65,23 @@ import me.xdan.aperture.ui.theme.ApertureTheme
 private val RAIL_ICON_SLOT_WIDTH = 52.dp
 
 /**
+ * current desktop top-bar filter query scoped to the active browsing screen
+ * (Movies, TV Shows, My List, Jellyfin Libraries / Discover, Categories, and inside a Category)
+ * always empty on Home, Search, Settings, and on Android TV
+ */
+val LocalScreenFilterQuery = staticCompositionLocalOf { "" }
+
+internal fun Destination.supportsDesktopTopFilter(): Boolean = when (this) {
+    is Destination.Movies,
+    is Destination.Shows,
+    is Destination.MyList,
+    is Destination.Library,
+    is Destination.Categories,
+    is Destination.Category -> true
+    else -> false
+}
+
+/**
  * native desktop Material 3 Expressive workspace shell — intentionally distinct from TV's
  * leanback NavigationDrawer. Pairs a spring-collapsible tonal sidebar rail (fixed leading icon
  * column for jank-free open/close) with a functional top search bar and rounded content canvas
@@ -101,6 +118,8 @@ internal fun DesktopWorkspaceShell(
             is Destination.Movies -> "Movies"
             is Destination.Shows -> "TV Shows"
             is Destination.MyList -> "My List"
+            is Destination.Categories -> "Categories"
+            is Destination.Category -> currentDestination.name
             is Destination.Search -> "Search"
             is Destination.Settings -> "Settings"
             is Destination.Library -> sidebarEntries.firstOrNull { it.destination == currentDestination }?.label ?: "Library"
@@ -394,7 +413,9 @@ internal fun DesktopWorkspaceShell(
 
                 Spacer(Modifier.weight(1f))
 
-                // functional live Search Bar
+                // contextual in-screen filter bar: hidden on Home, Search, and Settings;
+                // narrows down Movies, TV Shows, My List, Discover, Libraries, and Categories
+                if (currentDestination.supportsDesktopTopFilter()) {
                 var searchFocused by remember { mutableStateOf(false) }
                 val searchBorder by animateColorAsState(
                     if (searchFocused) ApertureTheme.colorScheme.primary
@@ -413,7 +434,7 @@ internal fun DesktopWorkspaceShell(
                     color = searchBg,
                     border = BorderStroke(if (searchFocused) 1.5.dp else 1.dp, searchBorder),
                     modifier = Modifier
-                        .widthIn(min = 260.dp, max = 380.dp)
+                        .widthIn(min = 240.dp, max = 360.dp)
                         .height(38.dp)
                         .clickable {
                             runCatching { searchFocusRequester.requestFocus() }
@@ -432,12 +453,7 @@ internal fun DesktopWorkspaceShell(
                         )
                         BasicTextField(
                             value = searchQuery,
-                            onValueChange = { next ->
-                                onSearchQueryChange(next)
-                                if (next.isNotEmpty() && currentDestination !is Destination.Search) {
-                                    onSelectDestination(Destination.Search)
-                                }
-                            },
+                            onValueChange = onSearchQueryChange,
                             singleLine = true,
                             cursorBrush = SolidColor(ApertureTheme.colorScheme.primary),
                             textStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(
@@ -448,19 +464,17 @@ internal fun DesktopWorkspaceShell(
                                 .focusRequester(searchFocusRequester)
                                 .onFocusChanged { state ->
                                     searchFocused = state.isFocused
-                                    if (state.isFocused && currentDestination !is Destination.Search) {
-                                        onSelectDestination(Destination.Search)
-                                    }
                                 }
                                 .textInputFocusTracking(),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
                                     if (searchQuery.isEmpty()) {
                                         Text(
-                                            text = "Search library…",
+                                            text = "Filter $pageTitle…",
                                             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                                             color = ApertureTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     inner()
@@ -478,7 +492,7 @@ internal fun DesktopWorkspaceShell(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = "Clear filter",
                                     tint = ApertureTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(15.dp),
                                 )
@@ -497,6 +511,7 @@ internal fun DesktopWorkspaceShell(
                             }
                         }
                     }
+                }
                 }
 
                 DesktopToolbarIconButton(

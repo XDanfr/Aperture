@@ -143,11 +143,13 @@ fun NavGraph(
     val moviesDrawerRequester = remember { FocusRequester() }
     val showsDrawerRequester = remember { FocusRequester() }
     val myListDrawerRequester = remember { FocusRequester() }
+    val categoriesDrawerRequester = remember { FocusRequester() }
     val settingsDrawerRequester = remember { FocusRequester() }
     val homeContentEntryRequester = remember { FocusRequester() }
     val searchContentEntryRequester = remember { FocusRequester() }
     val settingsContentEntryRequester = remember { FocusRequester() }
     val myListContentEntryRequester = remember { FocusRequester() }
+    val categoriesContentEntryRequester = remember { FocusRequester() }
     val moviesContentEntryRequester = remember { FocusRequester() }
     val showsContentEntryRequester = remember { FocusRequester() }
     // mutable: each Jellyfin library adds its own entry ("library:<id>")
@@ -158,6 +160,7 @@ fun NavGraph(
             "movies" to moviesDrawerRequester,
             "shows" to showsDrawerRequester,
             "my_list" to myListDrawerRequester,
+            "categories" to categoriesDrawerRequester,
             "settings" to settingsDrawerRequester
         )
     }
@@ -168,6 +171,7 @@ fun NavGraph(
             "movies" to moviesContentEntryRequester,
             "shows" to showsContentEntryRequester,
             "my_list" to myListContentEntryRequester,
+            "categories" to categoriesContentEntryRequester,
             "settings" to settingsContentEntryRequester
         )
     }
@@ -259,6 +263,9 @@ fun NavGraph(
         if (destination is Destination.MyList) {
             lastFocusedRequesters.remove("my_list")
         }
+        if (destination is Destination.Categories) {
+            lastFocusedRequesters.remove("categories")
+        }
         if (destination is Destination.Settings) {
             lastFocusedRequesters.remove("settings")
             settingsRestoreFocusKey = null
@@ -291,13 +298,21 @@ fun NavGraph(
     val titleBarInsetDp = LocalDesktopTitleBarInset.current.dp
     // desktop: persistent collapsible sidebar rail, completely independent of TV drawer focus handoffs.
     var desktopSidebarOpen by remember { mutableStateOf(true) }
+    var desktopScreenFilterQuery by remember { mutableStateOf("") }
+    LaunchedEffect(currentDestination) {
+        desktopScreenFilterQuery = ""
+    }
     val toggleDesktopSidebar: () -> Unit = {
         desktopSidebarOpen = !desktopSidebarOpen
     }
     DisposableEffect(desktopShortcuts, currentDestination) {
         desktopShortcuts?.openSearch = {
-            navigateFromDrawer(Destination.Search)
-            if (usesMouse) runCatching { desktopSearchFocusRequester.requestFocus() }
+            if (currentDestination.supportsDesktopTopFilter()) {
+                runCatching { desktopSearchFocusRequester.requestFocus() }
+            } else {
+                navigateFromDrawer(Destination.Search)
+                if (usesMouse) runCatching { searchContentEntryRequester.requestFocus() }
+            }
         }
         desktopShortcuts?.openSettings = { navigateFromDrawer(Destination.Settings) }
         desktopShortcuts?.toggleSidebar = toggleDesktopSidebar
@@ -503,6 +518,9 @@ fun NavGraph(
             Box(Modifier.fillMaxSize()) {
                 if (usesMouse) {
                     val activeProfile = profiles.firstOrNull { it.id == activeProfileId }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalScreenFilterQuery provides desktopScreenFilterQuery
+                    ) {
                     DesktopWorkspaceShell(
                         sidebarOpen = desktopSidebarOpen,
                         onToggleSidebar = toggleDesktopSidebar,
@@ -510,8 +528,8 @@ fun NavGraph(
                         currentDestination = backstack.lastOrNull { it !is Destination.Player } ?: Destination.Home,
                         sidebarEntries = sidebarEntries,
                         activeProfile = activeProfile,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = searchViewModel::onQueryChange,
+                        searchQuery = desktopScreenFilterQuery,
+                        onSearchQueryChange = { desktopScreenFilterQuery = it },
                         searchFocusRequester = desktopSearchFocusRequester,
                         onSelectHome = {
                             if (currentDestination !is Destination.Home) {
@@ -529,6 +547,7 @@ fun NavGraph(
                         },
                         content = browsingContent,
                     )
+                    }
                 } else {
                 NavigationDrawer(
                     modifier = Modifier
@@ -543,7 +562,7 @@ fun NavGraph(
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
                                         // after the handoff. Automatic Enter must still not
-                                        // reopen the sidebar; Back or Left explicitly does
+                                        // reopen the sidebar; Back or Left explicitly does :)
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
                                             requestedFocusDirection == FocusDirection.Left
@@ -858,6 +877,8 @@ fun NavGraph(
             ) {
                 if (drawerState.currentValue == DrawerValue.Open) {
                     closeDrawerAndRestoreFocus()
+                } else if (currentDestination is Destination.Category && backstack.size > 1) {
+                    backstack.removeAt(backstack.lastIndex)
                 } else {
                     openDrawer()
                 }
@@ -972,6 +993,8 @@ private fun Destination.focusKey(): String? = when (this) {
     Destination.Movies -> "movies"
     Destination.Shows -> "shows"
     Destination.MyList -> "my_list"
+    Destination.Categories -> "categories"
+    is Destination.Category -> "category:${name}"
     Destination.Settings -> "settings"
     is Destination.Library -> "library:$libraryId"
     is Destination.Player -> null
@@ -1005,6 +1028,7 @@ internal fun sidebarCandidates(
             .filterNot { mode.usesLocal && it.collectionType in setOf("movies", "tvshows") }
             .forEach { add(SidebarEntry("library:${it.id}", it.name, libraryIcon(it), Destination.Library(it.id))) }
     }
+    add(SidebarEntry("categories", "Categories", Icons.Rounded.Category, Destination.Categories))
     add(SidebarEntry("my_list", "My List", Icons.AutoMirrored.Rounded.PlaylistAdd, Destination.MyList))
 }
 
@@ -1156,7 +1180,32 @@ private fun NavContent(
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused,
-                            showInlineSearchBar = !usesMouse,
+                            showInlineSearchBar = true,
+                        )
+                        me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
+                    }
+                    is Destination.Categories -> {
+                        me.xdan.aperture.ui.screen.categories.CategoriesScreen(
+                            viewModel = koinViewModel(),
+                            onOpenCategory = { name -> backstack.add(Destination.Category(name)) },
+                            drawerFocusRequester = drawerFocusRequester,
+                            contentEntryFocusRequester = contentEntryFocusRequester,
+                            onContentFocused = contentFocused,
+                        )
+                    }
+                    is Destination.Category -> {
+                        me.xdan.aperture.ui.screen.categories.CategoryDetailScreen(
+                            categoryName = destination.name,
+                            viewModel = koinViewModel(),
+                            onBack = {
+                                if (backstack.size > 1) backstack.removeAt(backstack.lastIndex)
+                            },
+                            onMediaClick = mediaClick,
+                            onMediaLongClick = mediaLongClick,
+                            onRemoteClick = { item, from -> details.open(item, from) },
+                            drawerFocusRequester = drawerFocusRequester,
+                            contentEntryFocusRequester = contentEntryFocusRequester,
+                            onContentFocused = contentFocused,
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }

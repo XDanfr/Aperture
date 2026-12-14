@@ -51,10 +51,19 @@ fun JellyfinLibraryScreen(
     onContentFocused: (FocusRequester) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
-    val items = state.items
+    val screenFilter = me.xdan.aperture.ui.navigation.LocalScreenFilterQuery.current.trim()
+    val items = remember(state.items, screenFilter) {
+        val raw = state.items ?: return@remember null
+        if (screenFilter.isEmpty()) raw
+        else raw.filter { item ->
+            item.title.contains(screenFilter, ignoreCase = true) ||
+                item.year?.toString()?.contains(screenFilter) == true ||
+                item.genres.any { it.contains(screenFilter, ignoreCase = true) }
+        }
+    }
     val gridState = rememberLazyGridState()
     // A new sort or filter starts from the top; the grid would otherwise stay anchored to a title
-    LaunchedEffect(state.query) { gridState.scrollToItem(0) }
+    LaunchedEffect(state.query, screenFilter) { gridState.scrollToItem(0) }
     val scope = rememberCoroutineScope()
     val cardRequesters = remember { mutableMapOf<Int, FocusRequester>() }
     // where focus goes after a letter jump, once the target card has been composed
@@ -111,7 +120,11 @@ fun JellyfinLibraryScreen(
                 }
                 items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        if (state.query.isFiltered) "Nothing matches these filters." else "This library is empty, or still syncing.",
+                        when {
+                            screenFilter.isNotEmpty() -> "Nothing in ${state.name} matches \"$screenFilter\"."
+                            state.query.isFiltered -> "Nothing matches these filters."
+                            else -> "This library is empty, or still syncing."
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

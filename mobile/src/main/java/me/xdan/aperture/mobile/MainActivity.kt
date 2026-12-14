@@ -144,6 +144,7 @@ import me.xdan.aperture.mobile.ui.screens.NowPlayingSheet
 import me.xdan.aperture.mobile.ui.screens.OnboardingScreen
 import me.xdan.aperture.mobile.ui.screens.PairingPage
 import me.xdan.aperture.mobile.ui.screens.ProfileSwitcherSheet
+import me.xdan.aperture.mobile.ui.screens.SearchFilter
 import me.xdan.aperture.mobile.ui.screens.SearchOverlay
 import me.xdan.aperture.mobile.ui.screens.SettingsScreen
 import me.xdan.aperture.mobile.ui.screens.profileAccentColor
@@ -285,6 +286,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     var tabId by rememberSaveable { mutableStateOf(NavTabIds.HOME) }
     var pairing by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchInitialFilter by remember { mutableStateOf(SearchFilter.ALL) }
     var customizeLibraryOpen by remember { mutableStateOf(false) }
     var deviceSwitcherOpen by remember { mutableStateOf(false) }
     var profileSwitcherOpen by remember { mutableStateOf(false) }
@@ -313,6 +315,19 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     val visibleTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
     val activeTab = visibleTabs.firstOrNull { it.id == tabId } ?: visibleTabs.first()
     if (tabId != activeTab.id) tabId = activeTab.id
+    val openContextualSearch: () -> Unit = {
+        val lib = library
+        val collection = activeTab.collectionKey?.let { key -> lib?.collections?.firstOrNull { it.key == key } }
+        searchInitialFilter = when {
+            activeTab.id == NavTabIds.DISCOVER -> SearchFilter.DISCOVER
+            activeTab.id == NavTabIds.MY_LIST -> SearchFilter.MY_LIST
+            collection?.kind == me.xdan.aperture.companion.protocol.CollectionKind.MOVIES -> SearchFilter.MOVIES
+            collection?.kind == me.xdan.aperture.companion.protocol.CollectionKind.SHOWS -> SearchFilter.SHOWS
+            collection?.kind == me.xdan.aperture.companion.protocol.CollectionKind.DISCOVER -> SearchFilter.DISCOVER
+            else -> SearchFilter.ALL
+        }
+        searchOpen = true
+    }
 
     if (pairing) {
         PairingPage(viewModel, onDone = { pairing = false })
@@ -357,7 +372,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             activeDeviceKind = pairedTv?.deviceKind.takeIf { pairedDevices.isNotEmpty() },
                             onOpenProfileSwitcher = { profileSwitcherOpen = true },
                             onOpenDeviceSwitcher = { deviceSwitcherOpen = true },
-                            onOpenSearch = { searchOpen = true },
+                            onOpenSearch = openContextualSearch,
                             onCustomizeLibrary = { customizeLibraryOpen = true },
                         )
                     }
@@ -484,7 +499,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                         onOpen = onOpen,
                         onPlay = { media -> viewModel.playOnTv(media.id) },
                         onResume = { media -> openEntry = lib.entryFor(media) },
-                        onOpenSearch = { searchOpen = true },
+                        onOpenSearch = openContextualSearch,
                         librarySource = tvState?.librarySource.orEmpty(),
                         showHomeBar = isFloatingNav,
                         activeProfileName = activeBrowsingProfile?.name.takeIf { profiles.size > 1 },
@@ -500,7 +515,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             viewModel = viewModel,
                             contentPadding = contentPadding,
                             onPair = { pairing = true },
-                            onOpenSearch = { searchOpen = true },
+                            onOpenSearch = openContextualSearch,
                             onCustomizeLibrary = { customizeLibraryOpen = true },
                             onOpenDeviceSwitcher = { deviceSwitcherOpen = true },
                             onOpenProfileSwitcher = { profileSwitcherOpen = true },
@@ -514,14 +529,14 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             library = lib,
                             contentPadding = contentPadding,
                             onOpen = onOpen,
-                            onOpenSearch = { searchOpen = true },
+                            onOpenSearch = openContextualSearch,
                             showHeader = isFloatingNav,
                         )
                         current.id == NavTabIds.MY_LIST -> MyListTabScreen(
                             library = lib,
                             contentPadding = contentPadding,
                             onOpen = onOpen,
-                            onOpenSearch = { searchOpen = true },
+                            onOpenSearch = openContextualSearch,
                             showHeader = isFloatingNav,
                         )
                         current.collectionKey != null -> {
@@ -532,7 +547,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                                     library = lib,
                                     contentPadding = contentPadding,
                                     onOpen = onOpen,
-                                    onOpenSearch = { searchOpen = true },
+                                    onOpenSearch = openContextualSearch,
                                     showHeader = isFloatingNav,
                                 )
                             } else {
@@ -541,7 +556,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                                     libraryOrder = libraryOrder,
                                     contentPadding = contentPadding,
                                     onOpen = onOpen,
-                                    onOpenSearch = { searchOpen = true },
+                                    onOpenSearch = openContextualSearch,
                                     onCustomizeLibrary = { customizeLibraryOpen = true },
                                     showHeader = isFloatingNav,
                                     onSubpageHeaderChange = { librarySubpageHeader = it },
@@ -553,7 +568,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             libraryOrder = libraryOrder,
                             contentPadding = contentPadding,
                             onOpen = onOpen,
-                            onOpenSearch = { searchOpen = true },
+                            onOpenSearch = openContextualSearch,
                             onCustomizeLibrary = { customizeLibraryOpen = true },
                             showHeader = isFloatingNav,
                             onSubpageHeaderChange = { librarySubpageHeader = it },
@@ -632,7 +647,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             SearchOverlay(
                 library = library,
                 onDismiss = { searchOpen = false },
-                onOpen = { entry -> openEntry = entry }
+                onOpen = { entry -> openEntry = entry },
+                initialFilter = searchInitialFilter,
             )
         }
     }

@@ -60,7 +60,23 @@ fun MyListScreen(
     contentEntryFocusRequester: FocusRequester,
     onContentFocused: (FocusRequester) -> Unit
 ) {
-    val media by viewModel.entries.collectAsState()
+    val allMedia by viewModel.entries.collectAsState()
+    val screenFilter = me.xdan.aperture.ui.navigation.LocalScreenFilterQuery.current.trim()
+    val media = remember(allMedia, screenFilter) {
+        if (screenFilter.isEmpty()) allMedia
+        else allMedia.filter { entry ->
+            when (entry) {
+                is me.xdan.aperture.domain.catalog.BrowseEntry.Local ->
+                    entry.media.title.contains(screenFilter, ignoreCase = true) ||
+                        entry.media.year?.toString()?.contains(screenFilter) == true ||
+                        entry.media.genres?.contains(screenFilter, ignoreCase = true) == true
+                is me.xdan.aperture.domain.catalog.BrowseEntry.Remote ->
+                    entry.item.title.contains(screenFilter, ignoreCase = true) ||
+                        entry.item.year?.toString()?.contains(screenFilter) == true ||
+                        entry.item.genres.any { it.contains(screenFilter, ignoreCase = true) }
+            }
+        }
+    }
 
     // focus Pull (TV only — desktop shouldn't snap focus on open)
     LaunchedEffect(media.isNotEmpty()) {
@@ -88,8 +104,12 @@ fun MyListScreen(
         ) {
             ExpressiveEmptyState(
                 icon = Icons.Rounded.BookmarkBorder,
-                title = "Your List is empty",
-                subtitle = "Bookmark movies and shows from their details panel to keep them handy here.",
+                title = if (allMedia.isNotEmpty() && screenFilter.isNotEmpty()) "No matches" else "Your List is empty",
+                subtitle = if (allMedia.isNotEmpty() && screenFilter.isNotEmpty()) {
+                    "Nothing in My List matches \"$screenFilter\"."
+                } else {
+                    "Bookmark movies and shows from their details panel to keep them handy here."
+                },
                 seed = "mylist-empty",
             )
         }
