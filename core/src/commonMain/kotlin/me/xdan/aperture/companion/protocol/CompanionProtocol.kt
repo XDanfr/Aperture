@@ -305,8 +305,24 @@ data class TvState(
     val librarySource: String = "",
     /** all profiles on the TV, so a phone can browse independently without switching the TV */
     val profiles: List<CompanionProfile> = emptyList(),
-    val activeProfileId: Long? = null
+    val activeProfileId: Long? = null,
+    /** stable fingerprint of the active profile's Jellyfin server (serverId or normalised host:port), for shared-library detection. */
+    val jellyfinServerId: String? = null,
+    val jellyfinServerName: String? = null
 )
+
+/** produces a canonical identifier for matching Jellyfin servers across TV, desktop, and mobile */
+fun jellyfinServerFingerprint(serverId: String?, baseUrl: String?): String? {
+    val id = serverId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    if (id != null) return "id:$id"
+    val raw = baseUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val stripped = raw
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .trimEnd('/')
+        .lowercase()
+    return stripped.takeIf { it.isNotEmpty() }?.let { "url:$it" }
+}
 
 @Serializable
 sealed interface CompanionCommand {

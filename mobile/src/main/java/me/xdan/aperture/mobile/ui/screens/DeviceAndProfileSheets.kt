@@ -116,14 +116,27 @@ fun DeviceSwitcherSheet(
                 ) {
                     itemsIndexed(devices, key = { _, d -> d.stableKey }) { idx, device ->
                         val isActive = device.stableKey == activeDevice?.stableKey
+                        val sharesJellyfinLibrary = !isActive &&
+                            !device.jellyfinServerId.isNullOrBlank() &&
+                            device.jellyfinServerId == activeDevice?.jellyfinServerId
                         val statusText = if (isActive) {
                             when (connection) {
-                                ConnectionState.Connected -> "Connected · ${device.host}"
+                                ConnectionState.Connected -> listOfNotNull(
+                                    "Connected",
+                                    device.jellyfinServerName,
+                                    device.host
+                                ).joinToString(" · ")
                                 ConnectionState.Connecting -> "Connecting…"
                                 is ConnectionState.Offline -> "Offline · ${device.host}"
                                 ConnectionState.Revoked -> "Removed on ${device.noun}"
                                 ConnectionState.NotPaired -> device.host
                             }
+                        } else if (sharesJellyfinLibrary) {
+                            listOfNotNull(
+                                "Same Jellyfin library",
+                                device.jellyfinServerName ?: device.noun,
+                                device.host
+                            ).joinToString(" · ")
                         } else {
                             "${device.noun} · ${device.host}"
                         }

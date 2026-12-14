@@ -161,6 +161,7 @@ class TvRepository(
     private fun applyState(state: TvState) {
         _tvState.value = state
         settings.updateDeviceKind(state.deviceKind, state.deviceOs)
+        settings.updateJellyfinServer(state.jellyfinServerId, state.jellyfinServerName)
         settings.setLastTvTheme(syncedThemeId(state, settings.deviceId))
         _nowPlaying.value = state.nowPlaying?.let { LiveNowPlaying(it, SystemClock.elapsedRealtime()) }
     }

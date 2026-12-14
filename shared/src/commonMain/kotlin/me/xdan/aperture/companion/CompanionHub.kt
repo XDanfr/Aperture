@@ -198,7 +198,11 @@ class CompanionHub(
 
     fun setThemePhone(deviceId: String) = devices.setThemePhone(deviceId)
 
-    private val profileSummary = combine(profiles.profiles, profiles.activeProfile) { all, active -> all to active }
+    private val profileSummary = combine(
+        profiles.profiles,
+        profiles.activeProfile,
+        jellyfin.activeAccount
+    ) { all, active, account -> Triple(all, active, account) }
 
     private val tvState: StateFlow<TvState> = combine(
         preferences.themeId,
@@ -206,8 +210,10 @@ class CompanionHub(
         libraryRevision,
         themePhone,
         profileSummary
-    ) { themeId, nowPlaying, revision, phone, (allProfiles, profile) ->
+    ) { themeId, nowPlaying, revision, phone, (allProfiles, profile, account) ->
         val matching = phone.takeIf { themeId == PhoneThemeId }
+        val usesJellyfin = profile?.libraryMode == "JELLYFIN" || profile?.libraryMode == "HYBRID"
+        val activeServer = account?.takeIf { usesJellyfin }
         TvState(
             devices.tvName, themeId, nowPlaying, revision.toLong(), matching?.deviceId, matching?.colors,
             deviceKind = platform.deviceKind, deviceOs = platform.deviceOs, profileName = profile?.name,
@@ -224,7 +230,11 @@ class CompanionHub(
                     activeOnTv = p.id == profile?.id
                 )
             },
-            activeProfileId = profile?.id
+            activeProfileId = profile?.id,
+            jellyfinServerId = activeServer?.let {
+                me.xdan.aperture.companion.protocol.jellyfinServerFingerprint(it.serverId, it.baseUrl)
+            },
+            jellyfinServerName = activeServer?.serverName?.takeIf { it.isNotBlank() }
         )
     }.stateIn(scope, SharingStarted.Eagerly, TvState(devices.tvName, "purple", deviceKind = platform.deviceKind, deviceOs = platform.deviceOs))
 

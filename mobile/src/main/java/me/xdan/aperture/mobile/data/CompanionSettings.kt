@@ -24,7 +24,10 @@ data class PairedTv(
     /** A [me.xdan.aperture.companion.protocol.DeviceKind] */
     val deviceKind: String = DeviceKind.TV,
     /** A [me.xdan.aperture.companion.protocol.DeviceOs]; blank until a newer server says */
-    val deviceOs: String = ""
+    val deviceOs: String = "",
+    /** fingerprint of this device's active Jellyfin server, used to detect shared libraries */
+    val jellyfinServerId: String? = null,
+    val jellyfinServerName: String? = null
 ) {
     /** stable key even for older servers that didn't send a tvId */
     val stableKey: String get() = tvId.ifBlank { "$host:$port" }
@@ -113,6 +116,12 @@ class CompanionSettings(context: Context) {
         val newOs = os.ifBlank { tv.deviceOs }
         if (tv.deviceKind == kind && tv.deviceOs == newOs) return
         savePairedTv(tv.copy(deviceKind = kind, deviceOs = newOs))
+    }
+
+    fun updateJellyfinServer(serverId: String?, serverName: String?) {
+        val tv = _pairedTv.value ?: return
+        if (tv.jellyfinServerId == serverId && tv.jellyfinServerName == serverName) return
+        savePairedTv(tv.copy(jellyfinServerId = serverId, jellyfinServerName = serverName))
     }
 
     fun removeDevice(stableKey: String): PairedTv? {
