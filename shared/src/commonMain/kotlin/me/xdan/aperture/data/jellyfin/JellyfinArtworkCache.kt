@@ -4,6 +4,10 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import me.xdan.aperture.util.BackdropImageUsage
+import me.xdan.aperture.util.ScreenMetrics
+import me.xdan.aperture.util.backdropImageSpec
+import me.xdan.aperture.util.backdropImageUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -51,6 +55,9 @@ class JellyfinArtworkCache(
     private val _progress = MutableStateFlow(Progress())
     val progress: StateFlow<Progress> = _progress.asStateFlow()
     private val running = Mutex()
+    private val screenMetrics by lazy {
+        runCatching { org.koin.java.KoinJavaComponent.get<ScreenMetrics>(ScreenMetrics::class.java) }.getOrNull()
+    }
 
     /** Prepares every title of [account]; a second call while one runs waits for it */
     suspend fun prepare(account: JellyfinAccountEntity) = running.withLock {
@@ -119,9 +126,18 @@ class JellyfinArtworkCache(
     private suspend fun prepareTitle(images: JellyfinImages, entity: RemoteItemEntity) {
         val item = images.item(entity)
         val themeArtwork = item.backdrop ?: item.poster ?: return
-        // A saved colour means this title's artwork was fetched before
+        val backdropUrl = item.backdrop?.let { raw ->
+            val spec = screenMetrics?.let { backdropImageSpec(it, BackdropImageUsage.HOME) }
+            if (spec != null && !raw.startsWith("http://") && !raw.startsWith("https://")) {
+                backdropImageUrl(raw, spec)
+            } else raw
+        }
+        val logoUrl = item.logo?.let { me.xdan.aperture.ui.component.artworkUrl(it, "w500") }
+        // warm disk cache for backdrop, logo, poster, and thumb even if palette was already seeded
+        listOfNotNull(item.poster, backdropUrl, item.backdrop, item.thumb, logoUrl, item.logo)
+            .distinct()
+            .forEach { download(it) }
         if (palettes.hasSeed(themeArtwork)) return
-        listOfNotNull(item.poster, item.backdrop, item.thumb, item.logo).distinct().forEach { download(it) }
         try {
             palettes.seed(themeArtwork)
         } catch (e: CancellationException) {

@@ -347,6 +347,14 @@ private fun FeaturedCarousel(
     val backdropSpec = remember(screenMetrics) {
         backdropImageSpec(screenMetrics, BackdropImageUsage.HOME)
     }
+    val spotlightPrefetchItems = remember(featured) {
+        featured.map { me.xdan.aperture.ui.component.ArtworkPrefetchItem(it.backdropPath, it.logoPath) }
+    }
+    me.xdan.aperture.ui.component.PrefetchArtwork(
+        items = spotlightPrefetchItems,
+        backdropSpec = backdropSpec,
+        activeIndex = carouselState.activeItemIndex,
+    )
 
     LaunchedEffect(
         carouselState.activeItemIndex,
