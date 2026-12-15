@@ -295,6 +295,13 @@ private fun SpotlightCarousel(
     allowUnfocusedTheme: Boolean
 ) {
     val carouselState = androidx.tv.material3.rememberCarouselState()
+    val spotlightPrefetchItems = remember(items) {
+        items.map { me.xdan.aperture.ui.component.ArtworkPrefetchItem(it.backdrop ?: it.poster, it.logo) }
+    }
+    me.xdan.aperture.ui.component.PrefetchArtwork(
+        items = spotlightPrefetchItems,
+        activeIndex = carouselState.activeItemIndex,
+    )
     val activeArtwork = me.xdan.aperture.ui.component.LocalActiveArtwork.current
     val primary = ApertureTheme.colorScheme.primary
     val requesters = remember(items.map { it.key }) { List(items.size) { FocusRequester() } }

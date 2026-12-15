@@ -181,6 +181,20 @@ private fun CinematicAmbientMode(
             .background(MaterialTheme.colorScheme.background)
     ) {
         AmbientGlassBackdrop(glassBackdrop, Modifier.fillMaxSize()) {
+            val ambientPrefetchItems = remember(media) {
+                media.map { me.xdan.aperture.ui.component.ArtworkPrefetchItem(it.backdrop, it.logo) }
+            }
+            val ambientBackdropSpec = remember(screenMetrics) {
+                backdropImageSpec(screenMetrics, BackdropImageUsage.AMBIENT)
+            }
+            val activeAmbientIndex = remember(media, current?.id) {
+                media.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
+            }
+            me.xdan.aperture.ui.component.PrefetchArtwork(
+                items = ambientPrefetchItems,
+                backdropSpec = ambientBackdropSpec,
+                activeIndex = activeAmbientIndex,
+            )
             current?.let { item ->
                 CinematicArtwork(
                     media = item,
