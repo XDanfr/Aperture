@@ -73,7 +73,7 @@ fun PrefetchArtwork(
                     builder.size(target.widthPx, target.heightPx)
                 }
                 if (target.isLogo) {
-                    builder.readablePixels()
+                    builder.bitmapConfig(coil3.request.BitmapConfig.ARGB_8888)
                 }
                 enqueuePrefetch(imageLoader, builder.build())
             }
