@@ -69,7 +69,6 @@ fun PrefetchArtwork(
             targets.forEach { target ->
                 val builder = ImageRequest.Builder(context)
                     .data(target.url)
-                    .crossfade(false)
                 if (target.widthPx > 0 && target.heightPx > 0) {
                     builder.size(target.widthPx, target.heightPx)
                 }

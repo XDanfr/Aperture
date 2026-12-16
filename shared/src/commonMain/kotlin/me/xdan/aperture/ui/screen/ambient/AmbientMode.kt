@@ -181,11 +181,12 @@ private fun CinematicAmbientMode(
             .background(MaterialTheme.colorScheme.background)
     ) {
         AmbientGlassBackdrop(glassBackdrop, Modifier.fillMaxSize()) {
+            val ambientScreenMetrics = org.koin.compose.koinInject<me.xdan.aperture.util.ScreenMetrics>()
             val ambientPrefetchItems = remember(media) {
                 media.map { me.xdan.aperture.ui.component.ArtworkPrefetchItem(it.backdrop, it.logo) }
             }
-            val ambientBackdropSpec = remember(screenMetrics) {
-                backdropImageSpec(screenMetrics, BackdropImageUsage.AMBIENT)
+            val ambientBackdropSpec = remember(ambientScreenMetrics) {
+                backdropImageSpec(ambientScreenMetrics, BackdropImageUsage.AMBIENT)
             }
             val activeAmbientIndex = remember(media, current?.id) {
                 media.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
