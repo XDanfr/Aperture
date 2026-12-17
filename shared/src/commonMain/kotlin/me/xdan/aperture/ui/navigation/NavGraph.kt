@@ -281,17 +281,12 @@ fun NavGraph(
         drawerFocusHandoff = false
         drawerOpeningRequested = true
         val requester = currentFocusKey?.let(drawerRequesters::get) ?: homeDrawerRequester
-        // focus the intended item BEFORE opening. Opening first makes the TV
-        // drawer grab Home, followed by our old delayed request to the real page
-        val restored = requester?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
-        if (restored) {
-            drawerState.setValue(DrawerValue.Open)
+        // open the drawer first so its items are composed and attached, then focus
+        // the intended item; requesting focus on a collapsed/unattached drawer item
+        // can fall back to the first/Discover item
+        drawerState.setValue(DrawerValue.Open)
+        requestFocusWhenReady(requester) {
             drawerOpeningRequested = false
-        } else {
-            requestFocusWhenReady(requester) { focused ->
-                if (focused) drawerState.setValue(DrawerValue.Open)
-                drawerOpeningRequested = false
-            }
         }
     }
     val desktopShortcuts = LocalDesktopShortcuts.current
@@ -562,7 +557,7 @@ fun NavGraph(
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
                                         // after the handoff. Automatic Enter must still not
-                                        // reopen the sidebar; Back or Left explicitly does :)
+                                        // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
                                             requestedFocusDirection == FocusDirection.Left
