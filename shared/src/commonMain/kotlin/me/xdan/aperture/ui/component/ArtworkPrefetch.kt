@@ -8,6 +8,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.xdan.aperture.data.artwork.readablePixels
 import me.xdan.aperture.util.BackdropImageSpec
 import me.xdan.aperture.util.backdropImageUrl
 
@@ -73,7 +74,7 @@ fun PrefetchArtwork(
                     builder.size(target.widthPx, target.heightPx)
                 }
                 if (target.isLogo) {
-                    builder.bitmapConfig(coil3.request.BitmapConfig.ARGB_8888)
+                    builder.readablePixels()
                 }
                 enqueuePrefetch(imageLoader, builder.build())
             }
