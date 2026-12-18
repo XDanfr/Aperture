@@ -195,6 +195,8 @@ private fun CinematicAmbientMode(
                 items = ambientPrefetchItems,
                 backdropSpec = ambientBackdropSpec,
                 activeIndex = activeAmbientIndex,
+                memoryLookahead = 0,
+                diskPrefetchLimit = 12,
             )
             current?.let { item ->
                 CinematicArtwork(

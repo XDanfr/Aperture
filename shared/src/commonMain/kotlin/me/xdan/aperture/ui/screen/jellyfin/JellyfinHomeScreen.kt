@@ -24,6 +24,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import me.xdan.aperture.util.BackdropImageUsage
+import me.xdan.aperture.util.ScreenMetrics
+import me.xdan.aperture.util.backdropImageSpec
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -303,11 +309,16 @@ private fun SpotlightCarousel(
     allowUnfocusedTheme: Boolean
 ) {
     val carouselState = androidx.tv.material3.rememberCarouselState()
+    val screenMetrics = org.koin.compose.koinInject<ScreenMetrics>()
+    val backdropSpec = remember(screenMetrics) {
+        backdropImageSpec(screenMetrics, BackdropImageUsage.HOME)
+    }
     val spotlightPrefetchItems = remember(items) {
         items.map { me.xdan.aperture.ui.component.ArtworkPrefetchItem(it.backdrop ?: it.poster, it.logo) }
     }
     me.xdan.aperture.ui.component.PrefetchArtwork(
         items = spotlightPrefetchItems,
+        backdropSpec = backdropSpec,
         activeIndex = carouselState.activeItemIndex,
     )
     val spotlightFillProgress = me.xdan.aperture.ui.component.rememberSpotlightAutoAdvanceProgress(
@@ -373,7 +384,20 @@ private fun SpotlightCarousel(
                 val requester = if (entryFocusRequester != null && index == carouselState.activeItemIndex) entryFocusRequester else requesters[index]
                 Box(Modifier.fillMaxSize()) {
                     if (item.backdrop != null) {
-                        AsyncImage(model = item.backdrop, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        val platformContext = LocalPlatformContext.current
+                        val backdropRequest = remember(item.backdrop, backdropSpec, platformContext) {
+                            ImageRequest.Builder(platformContext)
+                                .data(item.backdrop)
+                                .size(backdropSpec.widthPx, backdropSpec.heightPx)
+                                .crossfade(false)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = backdropRequest,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     } else {
                         me.xdan.aperture.ui.component.ArtworkFallback(title = item.title, isFocused = false, modifier = Modifier.fillMaxSize())
                     }

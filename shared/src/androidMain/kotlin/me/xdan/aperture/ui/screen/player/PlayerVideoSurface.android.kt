@@ -49,6 +49,10 @@ actual fun PlayerVideoSurface(output: Any?, useGLSurface: Boolean, resizeMode: I
                 view.subtitleView?.visibility = View.GONE
                 view.resizeMode = resizeMode
             },
+            onRelease = { view ->
+                Log.d("PlayerScreen", "Releasing PlayerView")
+                view.player = null
+            },
             modifier = modifier.focusProperties { canFocus = false }
         )
     }

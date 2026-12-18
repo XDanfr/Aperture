@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.media3.common.text.CueGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ class PlayerEngineManager(
 ) : PlayerEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val collectorJobs = mutableListOf<Job>()
     private var currentEngine: PlayerEngine? = null
     private val listeners = mutableListOf<PlayerEngine.Listener>()
 
@@ -93,6 +95,30 @@ class PlayerEngineManager(
         return message.contains("decoding") || message.contains("codec") || message.contains("renderer")
     }
 
+    private fun attachCollectorsLocked(engine: PlayerEngine) {
+        collectorJobs.forEach { it.cancel() }
+        collectorJobs.clear()
+        collectorJobs += scope.launch { engine.videoDecoderName.collect { name -> _videoDecoderName.value = name } }
+        collectorJobs += scope.launch { engine.audioDecoderName.collect { name -> _audioDecoderName.value = name } }
+        collectorJobs += scope.launch { engine.tracks.collect { t -> _tracks.value = t } }
+        collectorJobs += scope.launch { engine.cues.collect { c -> _cues.value = c } }
+        collectorJobs += scope.launch { engine.videoOutput.collect { p -> _nativePlayer.value = p } }
+    }
+
+    private fun releaseCurrentEngineLocked() {
+        collectorJobs.forEach { it.cancel() }
+        collectorJobs.clear()
+        val oldEngine = currentEngine
+        currentEngine = null
+        _nativePlayer.value = null
+        _videoDecoderName.value = null
+        _audioDecoderName.value = null
+        _tracks.value = PlayerTracks.EMPTY
+        _cues.value = CueGroup.EMPTY_TIME_ZERO
+        oldEngine?.removeListener(engineListener)
+        oldEngine?.release()
+    }
+
     private fun performFallback() {
         val position = currentPosition
         val uri = lastMediaUri ?: return
@@ -104,26 +130,18 @@ class PlayerEngineManager(
         scope.launch {
             commandMutex.withLock {
                 Log.d("PlayerEngineManager", "Fallback lock acquired")
-                val oldEngine = currentEngine
-                oldEngine?.removeListener(engineListener)
-                oldEngine?.release()
-                currentEngine = null
-                _nativePlayer.value = null
+                val resumePosition = currentEngine?.currentPosition ?: position
+                releaseCurrentEngineLocked()
                 
                 val engine = factory.createExoPlayerEngine(forceSoftware = true, forceNoTunneling = true)
                 engine.addListener(engineListener)
-                
-                scope.launch { engine.videoDecoderName.collect { name -> _videoDecoderName.value = name } }
-                scope.launch { engine.audioDecoderName.collect { name -> _audioDecoderName.value = name } }
-                scope.launch { engine.tracks.collect { t -> _tracks.value = t } }
-                scope.launch { engine.cues.collect { c -> _cues.value = c } }
-                scope.launch { engine.videoOutput.collect { p -> _nativePlayer.value = p } }
+                attachCollectorsLocked(engine)
                 
                 currentEngine = engine
                 Log.d("PlayerEngineManager", "Compatibility engine created, restarting media")
                 
                 engine.setMedia(uri, subs)
-                engine.seekTo(position)
+                engine.seekTo(resumePosition)
                 engine.play()
             }
         }
@@ -152,12 +170,7 @@ class PlayerEngineManager(
             
             engine.also {
                 it.addListener(engineListener)
-                // Use a single supervisor scope for all collectors to avoid leaks
-                scope.launch { it.videoDecoderName.collect { name -> _videoDecoderName.value = name } }
-                scope.launch { it.audioDecoderName.collect { name -> _audioDecoderName.value = name } }
-                scope.launch { it.tracks.collect { t -> _tracks.value = t } }
-                scope.launch { it.cues.collect { c -> _cues.value = c } }
-                scope.launch { it.videoOutput.collect { p -> _nativePlayer.value = p } }
+                attachCollectorsLocked(it)
                 currentEngine = it
             }
         }
@@ -191,11 +204,7 @@ class PlayerEngineManager(
     override fun release() {
         scope.launch {
             commandMutex.withLock {
-                val engine = currentEngine
-                engine?.removeListener(engineListener)
-                engine?.release()
-                currentEngine = null
-                _nativePlayer.value = null
+                releaseCurrentEngineLocked()
             }
         }
     }

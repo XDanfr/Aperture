@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import coil3.ImageLoader
 import coil3.compose.LocalPlatformContext
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,31 +14,36 @@ import me.xdan.aperture.util.BackdropImageSpec
 import me.xdan.aperture.util.backdropImageUrl
 
 /**
- * warms Coil's disk and memory caches for upcoming Spotlight/Ambient artwork
- * (backdrops + clearlogos) in the background so slide transitions and entry
- * into Ambient mode don't stall on first-time network/decode
+ * warms Coil caches for upcoming Spotlight/Ambient artwork (backdrops + clearlogos)
+ * Only the first [memoryLookahead] entries near [activeIndex] are decoded into memory;
+ * remaining entries up to [diskPrefetchLimit] warm the disk cache only so large lists
+ * don't flood GPU/DMA-BUF memory on constrained TV devices
  */
 @Composable
 fun PrefetchArtwork(
     items: List<ArtworkPrefetchItem>,
     backdropSpec: BackdropImageSpec? = null,
     activeIndex: Int = 0,
-    lookahead: Int = 3,
+    memoryLookahead: Int = 2,
+    diskPrefetchLimit: Int = 10,
 ) {
     val context = LocalPlatformContext.current
     val imageLoader = remember(context) { coil3.SingletonImageLoader.get(context) }
+    val diskQueued = remember(imageLoader) { java.util.concurrent.ConcurrentHashMap.newKeySet<String>() }
 
-    val targets = remember(items, backdropSpec, activeIndex, lookahead) {
+    val targets = remember(items, backdropSpec, activeIndex, memoryLookahead, diskPrefetchLimit) {
         if (items.isEmpty()) return@remember emptyList()
+        val limit = diskPrefetchLimit.coerceAtLeast(memoryLookahead)
         val ordered = buildList {
-            for (offset in 0..lookahead) {
+            for (offset in 0 until items.size) {
                 items.getOrNull((activeIndex + offset) % items.size)?.let(::add)
             }
-            items.forEach(::add)
         }.distinctBy { it.backdrop ?: it.logo }
+            .take(limit)
 
         buildList {
-            ordered.forEach { entry ->
+            ordered.forEachIndexed { idx, entry ->
+                val keepInMemory = idx < memoryLookahead
                 entry.backdrop?.takeIf { it.isNotBlank() }?.let { raw ->
                     val url = if (backdropSpec != null && !raw.startsWith("http://") && !raw.startsWith("https://") && !raw.startsWith("content://")) {
                         backdropImageUrl(raw, backdropSpec)
@@ -51,13 +57,22 @@ fun PrefetchArtwork(
                                 widthPx = backdropSpec?.widthPx ?: -1,
                                 heightPx = backdropSpec?.heightPx ?: -1,
                                 isLogo = false,
+                                keepInMemory = keepInMemory,
                             )
                         )
                     }
                 }
                 entry.logo?.takeIf { it.isNotBlank() }?.let { raw ->
                     artworkUrl(raw, "w500")?.let { url ->
-                        add(PrefetchTarget(url = url, widthPx = -1, heightPx = -1, isLogo = true))
+                        add(
+                            PrefetchTarget(
+                                url = url,
+                                widthPx = -1,
+                                heightPx = -1,
+                                isLogo = true,
+                                keepInMemory = keepInMemory,
+                            )
+                        )
                     }
                 }
             }
@@ -68,12 +83,16 @@ fun PrefetchArtwork(
         if (targets.isEmpty()) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             targets.forEach { target ->
+                if (!target.keepInMemory && !diskQueued.add(target.url)) return@forEach
                 val builder = ImageRequest.Builder(context)
                     .data(target.url)
+                    .memoryCachePolicy(if (target.keepInMemory) CachePolicy.ENABLED else CachePolicy.DISABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .networkCachePolicy(CachePolicy.ENABLED)
                 if (target.widthPx > 0 && target.heightPx > 0) {
                     builder.size(target.widthPx, target.heightPx)
                 }
-                if (target.isLogo) {
+                if (target.isLogo && target.keepInMemory) {
                     builder.readablePixels()
                 }
                 enqueuePrefetch(imageLoader, builder.build())
@@ -92,6 +111,7 @@ private data class PrefetchTarget(
     val widthPx: Int,
     val heightPx: Int,
     val isLogo: Boolean,
+    val keepInMemory: Boolean,
 )
 
 private fun enqueuePrefetch(imageLoader: ImageLoader, request: ImageRequest) {

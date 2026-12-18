@@ -30,8 +30,14 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
+@Composable
+internal expect fun rememberAmbientGlassBlurEnabled(): Boolean
+
 @Stable
-internal class AmbientGlassBackdropState(val layer: GraphicsLayer) {
+internal class AmbientGlassBackdropState(
+    val layer: GraphicsLayer?,
+    val enabled: Boolean
+) {
     var origin by mutableStateOf(Offset.Zero)
 }
 
@@ -39,29 +45,35 @@ internal val LocalAmbientGlassBackdrop = staticCompositionLocalOf<AmbientGlassBa
 
 @Composable
 internal fun rememberAmbientGlassBackdrop(): AmbientGlassBackdropState {
-    val layer = rememberGraphicsLayer()
-    return remember(layer) { AmbientGlassBackdropState(layer) }
+    val enabled = rememberAmbientGlassBlurEnabled()
+    val layer = if (enabled) rememberGraphicsLayer() else null
+    return remember(layer, enabled) { AmbientGlassBackdropState(layer = layer, enabled = enabled) }
 }
 
-/** record artwork only: glass and foreground content must never feed back into this layer */
+/** record artwork only when backdrop blur is enabled on this device */
 @Composable
 internal fun AmbientGlassBackdrop(
     state: AmbientGlassBackdropState,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val layer = state.layer
+    if (!state.enabled || layer == null) {
+        Box(modifier = modifier, content = content)
+        return
+    }
     Box(
         modifier = modifier
             .onGloballyPositioned { state.origin = it.positionInRoot() }
             .drawWithContent {
-                state.layer.record { this@drawWithContent.drawContent() }
-                drawLayer(state.layer)
+                layer.record { this@drawWithContent.drawContent() }
+                drawLayer(layer)
             },
         content = content
     )
 }
 
-/** frost only the small card region; the logo, wordmark and clock stay in a separate sharp layer */
+/** frost only the small card region; falls back to translucent fill when blur is disabled */
 @Composable
 internal fun AmbientGlassSurface(
     accent: Color,
@@ -70,14 +82,18 @@ internal fun AmbientGlassSurface(
     content: @Composable () -> Unit
 ) {
     val backdrop = LocalAmbientGlassBackdrop.current
+    val backdropLayer = backdrop?.layer
+    val canTryBlur = backdrop != null && backdrop.enabled && backdropLayer != null
     val radius = with(LocalDensity.current) { 32.dp.toPx() }
-    val blur = remember(radius) { BlurEffect(radius, radius, TileMode.Clamp) }
-    val canBlur = backdrop != null && blur.isSupported()
+    val blur = remember(canTryBlur, radius) {
+        if (canTryBlur) BlurEffect(radius, radius, TileMode.Clamp) else null
+    }
+    val canBlur = canTryBlur && blur != null && blur.isSupported()
     var origin by remember { mutableStateOf(Offset.Zero) }
     val base = Color(0xFF111014)
     val tint = lerp(base, accent, 0.06f).copy(alpha = if (canBlur) 0.68f else 0.88f)
     Box(modifier = modifier.clip(shape)) {
-        if (canBlur && backdrop != null) {
+        if (canBlur && backdropLayer != null) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -85,7 +101,7 @@ internal fun AmbientGlassSurface(
                     .graphicsLayer { renderEffect = blur }
                     .drawBehind {
                         val offset = backdrop.origin - origin
-                        translate(offset.x, offset.y) { drawLayer(backdrop.layer) }
+                        translate(offset.x, offset.y) { drawLayer(backdropLayer) }
                     }
             )
         }

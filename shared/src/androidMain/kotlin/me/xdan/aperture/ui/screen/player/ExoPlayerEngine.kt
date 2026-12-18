@@ -134,6 +134,12 @@ class ExoPlayerEngine(
     }
 
     override fun release() {
+        _videoOutput.value = null
+        _tracks.value = PlayerTracks.EMPTY
+        _cues.value = androidx.media3.common.text.CueGroup.EMPTY_TIME_ZERO
+        _videoDecoderName.value = null
+        _audioDecoderName.value = null
+        exoPlayer.clearVideoSurface()
         exoPlayer.removeListener(exoListener)
         exoPlayer.removeAnalyticsListener(analyticsListener)
         exoPlayer.release()
