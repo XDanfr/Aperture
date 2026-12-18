@@ -163,8 +163,8 @@ class JellyfinArtworkCache(
     }
 
     private companion object {
-        val TITLE_TYPES = listOf("MOVIE", "SERIES", "VIDEO")
-        val PREPARED_LIBRARIES = setOf("movies", "tvshows")
+        val TITLE_TYPES = listOf("MOVIE", "SERIES", "VIDEO", "BOX_SET")
+        val PREPARED_LIBRARIES = setOf("movies", "tvshows", "boxsets")
         const val PARALLEL_DOWNLOADS = 4
         const val RECENT_POSTERS = 24
     }

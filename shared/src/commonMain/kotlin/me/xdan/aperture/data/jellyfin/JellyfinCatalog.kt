@@ -75,6 +75,27 @@ class JellyfinCatalog(
         return dao.observeEpisodes(account.id, seriesId).map { rows -> rows.map(images::item) }
     }
 
+    /** titles belonging to a Jellyfin Collection (BoxSet), fetched live from the server */
+    suspend fun collectionItems(account: JellyfinAccountEntity, collectionId: String): List<CatalogItem> = withContext(Dispatchers.IO) {
+        val api = accounts.api(account) ?: return@withContext emptyList()
+        val parentUuid = collectionId.toUUIDOrNull() ?: return@withContext emptyList()
+        val images = JellyfinImages(account.baseUrl)
+        runCatching {
+            api.libraryApi.getItems(
+                userId = JellyfinIds.toUuid(account.userId),
+                parentId = parentUuid,
+                recursive = false,
+                includeItemTypes = RemoteItemMapping.indexedKinds,
+                fields = RemoteItemMapping.fields,
+                enableUserData = true,
+                imageTypeLimit = 1,
+                enableImageTypes = RemoteItemMapping.imageTypes,
+            ).content.items.mapNotNull { dto ->
+                RemoteItemMapping.toEntity(dto, account.id, null, 0)?.let(images::item)
+            }
+        }.getOrDefault(emptyList())
+    }
+
     /**
      * adds or removes a server favourite (My List for Jellyfin titles). The index updates first so
      * the button responds at once, and goes back if the server says no
@@ -186,7 +207,7 @@ class JellyfinCatalog(
         val where = buildList {
             add("accountId = ?")
             add("libraryId = ?")
-            add("type IN ('MOVIE', 'SERIES', 'VIDEO')")
+            add("type IN ('MOVIE', 'SERIES', 'VIDEO', 'BOX_SET')")
             if (query.unwatchedOnly) add("played = 0")
             if (query.favouritesOnly) add("isFavorite = 1")
             if (query.genre != null) add("instr('|' || COALESCE(genres, '') || '|', ?) > 0")

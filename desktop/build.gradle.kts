@@ -96,7 +96,16 @@ compose.desktop {
                 // makes both.
                 iconFile.set(project.file("icons/Aperture.icns"))
                 infoPlist {
-                    extraKeysRawXml = "  <key>CFBundleIconName</key>\n  <string>Aperture</string>\n"
+                    extraKeysRawXml = """
+                        |  <key>CFBundleIconName</key>
+                        |  <string>Aperture</string>
+                        |  <key>NSLocalNetworkUsageDescription</key>
+                        |  <string>Aperture connects to Jellyfin media servers and paired companion devices on your local network.</string>
+                        |  <key>NSBonjourServices</key>
+                        |  <array>
+                        |    <string>_aperture._tcp</string>
+                        |  </array>
+                    """.trimMargin() + "\n"
                 }
             }
             windows {

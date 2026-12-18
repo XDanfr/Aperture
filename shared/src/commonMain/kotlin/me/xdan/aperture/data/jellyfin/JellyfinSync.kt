@@ -237,6 +237,7 @@ class JellyfinSync(
             CollectionType.MOVIES.serialName,
             CollectionType.TVSHOWS.serialName,
             CollectionType.HOMEVIDEOS.serialName,
+            CollectionType.BOXSETS.serialName,
             null
         )
     }

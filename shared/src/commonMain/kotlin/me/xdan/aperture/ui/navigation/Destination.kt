@@ -34,6 +34,14 @@ sealed interface Destination : NavKey {
     @Serializable
     data class Library(val libraryId: String) : Destination
 
+    /** hub for unselected/hidden sidebar sections (e.g. Discover, Home Media, My List). */
+    @Serializable
+    data object LibraryHub : Destination
+
+    /** titles belonging to a Jellyfin Collection (BoxSet) */
+    @Serializable
+    data class Collection(val collectionId: String, val title: String) : Destination
+
     @Serializable
     data class Player(
         val media: me.xdan.aperture.domain.model.MediaKey,

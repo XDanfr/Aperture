@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.People
@@ -128,6 +129,7 @@ fun SettingsScreen(
     val spotlightSettings by viewModel.spotlightSettings.collectAsState()
     val selectedThemeId by viewModel.themeId.collectAsState()
     val seasonalTouches by viewModel.seasonalTouches.collectAsState()
+    val expressiveFlourishes by viewModel.expressiveFlourishes.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val openSubtitlesSession by viewModel.openSubtitlesSession.collectAsState()
     val hiddenMedia by viewModel.hiddenMedia.collectAsState()
@@ -374,6 +376,34 @@ fun SettingsScreen(
                     trailingContent = {
                         ExpressiveToggle(
                             checked = seasonalTouches,
+                            onCheckedChange = null,
+                            isFocused = false
+                        )
+                    }
+                )
+            }
+
+            item {
+                SettingsItem(
+                    title = "Expressive Flourishes",
+                    subtitle = if (expressiveFlourishes) {
+                        "On · Extra decorative Material 3 Expressive shapes on Spotlight and surfaces"
+                    } else {
+                        "Off · Cleaner Spotlight without decorative corner shapes"
+                    },
+                    icon = Icons.Rounded.AutoAwesome,
+                    drawerFocusRequester = drawerFocusRequester,
+                    focusRequester = contentEntryFocusRequester.takeIf {
+                        restoreFocusKey == SETTINGS_EXPRESSIVE_FLOURISHES_FOCUS_KEY
+                    },
+                    onFocused = { requester ->
+                        onFocusKeyChanged(SETTINGS_EXPRESSIVE_FLOURISHES_FOCUS_KEY)
+                        onContentFocused(requester)
+                    },
+                    onClick = { viewModel.setExpressiveFlourishes(!expressiveFlourishes) },
+                    trailingContent = {
+                        ExpressiveToggle(
+                            checked = expressiveFlourishes,
                             onCheckedChange = null,
                             isFocused = false
                         )
@@ -1058,6 +1088,7 @@ private const val SETTINGS_PROFILES_FOCUS_KEY = "profiles"
 private const val SETTINGS_JELLYFIN_FOCUS_KEY = "jellyfin"
 private const val SETTINGS_THEME_FOCUS_KEY = "theme"
 private const val SETTINGS_SEASONAL_TOUCHES_FOCUS_KEY = "seasonal_touches"
+private const val SETTINGS_EXPRESSIVE_FLOURISHES_FOCUS_KEY = "expressive_flourishes"
 private const val SETTINGS_SIDEBAR_FOCUS_KEY = "sidebar"
 private const val SETTINGS_HOME_ROWS_FOCUS_KEY = "home_rows"
 private const val SETTINGS_AMBIENT_FOCUS_KEY = "ambient"

@@ -61,6 +61,11 @@ class SettingsViewModel constructor(
         SharingStarted.WhileSubscribed(5_000),
         true
     )
+    val expressiveFlourishes = userPreferencesRepository.expressiveFlourishes.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        false
+    )
     val showPresentationMode = userPreferencesRepository.showPresentationMode.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -196,6 +201,10 @@ class SettingsViewModel constructor(
 
     fun setRoundedSpotlight(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setRoundedSpotlight(enabled) }
+    }
+
+    fun setExpressiveFlourishes(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setExpressiveFlourishes(enabled) }
     }
 
     fun setAutoSkipSegments(enabled: Boolean) {

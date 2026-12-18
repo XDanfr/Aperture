@@ -10,8 +10,14 @@ import java.time.ZoneOffset
 
 /** what the index keeps from each item. Kept small so large libraries sync in seconds. */
 internal object RemoteItemMapping {
-    /** movies, shows, episodes and home videos (a home video library's clips are plain Videos) */
-    val indexedKinds = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE, BaseItemKind.VIDEO)
+    /** movies, shows, episodes, home videos and collections (boxsets) */
+    val indexedKinds = listOf(
+        BaseItemKind.MOVIE,
+        BaseItemKind.SERIES,
+        BaseItemKind.EPISODE,
+        BaseItemKind.VIDEO,
+        BaseItemKind.BOX_SET,
+    )
 
     val fields = listOf(
         ItemFields.PROVIDER_IDS,
@@ -31,6 +37,7 @@ internal object RemoteItemMapping {
         BaseItemKind.SERIES -> TYPE_SERIES
         BaseItemKind.EPISODE -> TYPE_EPISODE
         BaseItemKind.VIDEO -> TYPE_VIDEO
+        BaseItemKind.BOX_SET -> TYPE_COLLECTION
         else -> null
     }
 
@@ -98,4 +105,5 @@ internal object RemoteItemMapping {
     const val TYPE_SERIES = "SERIES"
     const val TYPE_EPISODE = "EPISODE"
     const val TYPE_VIDEO = "VIDEO"
+    const val TYPE_COLLECTION = "BOX_SET"
 }

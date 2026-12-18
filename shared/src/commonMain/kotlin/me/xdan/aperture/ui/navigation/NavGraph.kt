@@ -104,11 +104,35 @@ fun NavGraph(
     val allJellyfinLibraries by jellyfinCatalog.libraries.collectAsState(emptyList())
     val sidebarRepository: me.xdan.aperture.domain.sidebar.SidebarRepository = org.koin.compose.koinInject()
     val sidebarLayout by sidebarRepository.layout.collectAsState(me.xdan.aperture.domain.sidebar.SidebarLayout())
-    val sidebarEntries = remember(libraryMode, allJellyfinLibraries, sidebarLayout) {
-        val available = sidebarCandidates(libraryMode, allJellyfinLibraries)
-        val byKey = available.associateBy { it.key }
-        sidebarLayout.arrange(available.map { it.key }).mapNotNull(byKey::get)
+    val allSidebarCandidates = remember(libraryMode, allJellyfinLibraries) {
+        sidebarCandidates(libraryMode, allJellyfinLibraries)
+    }
+    val hiddenLibraryHubEntries = remember(allSidebarCandidates, allJellyfinLibraries, sidebarLayout) {
+        val libById = allJellyfinLibraries.associateBy { it.id }
+        allSidebarCandidates
+            .filter { it.key in sidebarLayout.hidden }
+            .map { entry ->
+                val resolvedIcon = SidebarIcons.byId(sidebarLayout.icons[entry.key]) ?: entry.icon
+                val libId = (entry.destination as? Destination.Library)?.libraryId
+                me.xdan.aperture.ui.screen.libraryhub.LibraryHubEntry(
+                    key = entry.key,
+                    label = entry.label,
+                    icon = resolvedIcon,
+                    destination = entry.destination,
+                    libraryId = libId,
+                    primaryImageTag = libId?.let { libById[it]?.primaryImageTag },
+                )
+            }
+    }
+    val sidebarEntries = remember(allSidebarCandidates, sidebarLayout, hiddenLibraryHubEntries) {
+        val byKey = allSidebarCandidates.associateBy { it.key }
+        val visible = sidebarLayout.arrange(allSidebarCandidates.map { it.key }).mapNotNull(byKey::get)
             .map { entry -> SidebarIcons.byId(sidebarLayout.icons[entry.key])?.let { entry.copy(icon = it) } ?: entry }
+        if (hiddenLibraryHubEntries.isNotEmpty()) {
+            visible + SidebarEntry("library_hub", "Library", Icons.Rounded.VideoLibrary, Destination.LibraryHub)
+        } else {
+            visible
+        }
     }
     val mediaActionsViewModel: MediaActionsViewModel = koinViewModel()
     val mediaActionState by mediaActionsViewModel.state.collectAsState()
@@ -144,12 +168,14 @@ fun NavGraph(
     val showsDrawerRequester = remember { FocusRequester() }
     val myListDrawerRequester = remember { FocusRequester() }
     val categoriesDrawerRequester = remember { FocusRequester() }
+    val libraryHubDrawerRequester = remember { FocusRequester() }
     val settingsDrawerRequester = remember { FocusRequester() }
     val homeContentEntryRequester = remember { FocusRequester() }
     val searchContentEntryRequester = remember { FocusRequester() }
     val settingsContentEntryRequester = remember { FocusRequester() }
     val myListContentEntryRequester = remember { FocusRequester() }
     val categoriesContentEntryRequester = remember { FocusRequester() }
+    val libraryHubContentEntryRequester = remember { FocusRequester() }
     val moviesContentEntryRequester = remember { FocusRequester() }
     val showsContentEntryRequester = remember { FocusRequester() }
     // mutable: each Jellyfin library adds its own entry ("library:<id>")
@@ -161,6 +187,7 @@ fun NavGraph(
             "shows" to showsDrawerRequester,
             "my_list" to myListDrawerRequester,
             "categories" to categoriesDrawerRequester,
+            "library_hub" to libraryHubDrawerRequester,
             "settings" to settingsDrawerRequester
         )
     }
@@ -172,6 +199,7 @@ fun NavGraph(
             "shows" to showsContentEntryRequester,
             "my_list" to myListContentEntryRequester,
             "categories" to categoriesContentEntryRequester,
+            "library_hub" to libraryHubContentEntryRequester,
             "settings" to settingsContentEntryRequester
         )
     }
@@ -466,7 +494,8 @@ fun NavGraph(
                     },
                     backstack = backstack,
                     displayedDestinations = backstack.filterNot { it is Destination.Player },
-                    browsingPaused = !showDrawer || selectedMediaId != null || contextMediaId != null,
+                    libraryHubEntries = hiddenLibraryHubEntries,
+                    browsingPaused = !showDrawer || selectedMediaId != null || contextMediaId != null || drawerState.currentValue == DrawerValue.Open,
                     drawerRequesters = drawerRequesters,
                     contentEntryRequesters = contentEntryRequesters,
                     homeRestoreFocusKey = homeRestoreFocusKey,
@@ -818,6 +847,7 @@ fun NavGraph(
                         onPlayLocalDirect = {},
                         backstack = backstack,
                         displayedDestinations = listOf(currentDestination),
+                        libraryHubEntries = hiddenLibraryHubEntries,
                         browsingPaused = true,
                         drawerRequesters = emptyMap(),
                         contentEntryRequesters = contentEntryRequesters,
@@ -872,7 +902,13 @@ fun NavGraph(
             ) {
                 if (drawerState.currentValue == DrawerValue.Open) {
                     closeDrawerAndRestoreFocus()
-                } else if (currentDestination is Destination.Category && backstack.size > 1) {
+                } else if (
+                    backstack.size > 1 && (
+                        currentDestination is Destination.Category ||
+                            currentDestination is Destination.Collection ||
+                            backstack.getOrNull(backstack.lastIndex - 1) is Destination.LibraryHub
+                        )
+                ) {
                     backstack.removeAt(backstack.lastIndex)
                 } else {
                     openDrawer()
@@ -992,6 +1028,8 @@ private fun Destination.focusKey(): String? = when (this) {
     is Destination.Category -> "category:${name}"
     Destination.Settings -> "settings"
     is Destination.Library -> "library:$libraryId"
+    Destination.LibraryHub -> "library_hub"
+    is Destination.Collection -> "collection:$collectionId"
     is Destination.Player -> null
 }
 
@@ -1032,6 +1070,7 @@ private fun libraryIcon(library: me.xdan.aperture.data.local.entity.RemoteLibrar
     library.collectionType == "movies" -> Icons.Rounded.Movie
     library.collectionType == "tvshows" -> Icons.Rounded.Tv
     library.collectionType == "homevideos" -> Icons.Rounded.Videocam
+    library.collectionType == "boxsets" -> Icons.Rounded.CollectionsBookmark
     library.isDiscover -> Icons.Rounded.Explore
     else -> Icons.Rounded.Folder
 }
@@ -1044,6 +1083,7 @@ private fun NavContent(
     onPlayLocalDirect: (Long) -> Unit,
     backstack: NavBackStack<Destination>,
     displayedDestinations: List<Destination>,
+    libraryHubEntries: List<me.xdan.aperture.ui.screen.libraryhub.LibraryHubEntry>,
     browsingPaused: Boolean,
     onMediaClick: (String, Long, FocusRequester, Boolean) -> Unit,
     onMediaLongClick: (String, me.xdan.aperture.data.local.entity.MediaEntity, FocusRequester, Boolean, Boolean, Boolean) -> Unit,
@@ -1133,6 +1173,14 @@ private fun NavContent(
             }
             // one details panel and long-press menu per page, for its Jellyfin titles
             val details = me.xdan.aperture.ui.screen.jellyfin.rememberJellyfinDetails()
+            val openCatalogItem: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { item, from ->
+                val jfKey = item.key as? MediaKey.Jellyfin
+                if (item.kind == me.xdan.aperture.domain.catalog.CatalogItem.Kind.COLLECTION && jfKey != null) {
+                    backstack.add(Destination.Collection(jfKey.itemId, item.title))
+                } else {
+                    details.open(item, from)
+                }
+            }
             Box(
                 Modifier.fillMaxSize()
                     .onFocusChanged { pageHasFocus = it.hasFocus }
@@ -1145,7 +1193,8 @@ private fun NavContent(
                     is Destination.Home -> if (libraryMode == me.xdan.aperture.domain.model.LibraryMode.JELLYFIN) {
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinHomeScreen(
                             viewModel = koinViewModel(),
-                            onItemClick = { item, from -> details.open(item, from) },
+                            browsingPaused = currentBrowsingPaused || details.item != null || details.menu != null,
+                            onItemClick = openCatalogItem,
                             onPlayDirect = { key -> onPlayJellyfin(key, false) },
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
@@ -1171,7 +1220,7 @@ private fun NavContent(
                             viewModel = searchViewModel,
                             onMediaClick = mediaClick,
                             onMediaLongClick = mediaLongClick,
-                            onRemoteClick = { item, from -> details.open(item, from) },
+                            onRemoteClick = openCatalogItem,
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused,
@@ -1197,7 +1246,7 @@ private fun NavContent(
                             },
                             onMediaClick = mediaClick,
                             onMediaLongClick = mediaLongClick,
-                            onRemoteClick = { item, from -> details.open(item, from) },
+                            onRemoteClick = openCatalogItem,
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused,
@@ -1209,7 +1258,7 @@ private fun NavContent(
                             viewModel = koinViewModel(),
                             onMediaClick = mediaClick,
                             onMediaLongClick = mediaLongClick,
-                            onRemoteClick = { item, from -> details.open(item, from) },
+                            onRemoteClick = openCatalogItem,
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused
@@ -1225,7 +1274,7 @@ private fun NavContent(
                         contentEntryFocusRequester = contentEntryFocusRequester,
                         onContentFocused = contentFocused,
                         onActiveMediaChanged = onActiveMediaChanged,
-                            onRemoteClick = { item, from -> details.open(item, from) }
+                            onRemoteClick = openCatalogItem
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }
@@ -1242,7 +1291,7 @@ private fun NavContent(
                         contentEntryFocusRequester = contentEntryFocusRequester,
                         onContentFocused = contentFocused,
                         onActiveMediaChanged = onActiveMediaChanged,
-                            onRemoteClick = { item, from -> details.open(item, from) }
+                            onRemoteClick = openCatalogItem
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }
@@ -1260,10 +1309,33 @@ private fun NavContent(
                             viewModel = koinViewModel(key = "library:${destination.libraryId}") {
                                 org.koin.core.parameter.parametersOf(destination.libraryId)
                             },
-                            onItemClick = { item, from -> details.open(item, from) },
+                            onItemClick = openCatalogItem,
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused
+                        )
+                        me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
+                    }
+                    is Destination.LibraryHub -> {
+                        me.xdan.aperture.ui.screen.libraryhub.LibraryHubScreen(
+                            entries = libraryHubEntries,
+                            onOpenDestination = { target -> backstack.add(target) },
+                            drawerFocusRequester = drawerFocusRequester,
+                            contentEntryFocusRequester = contentEntryFocusRequester,
+                            onContentFocused = contentFocused,
+                        )
+                    }
+                    is Destination.Collection -> {
+                        me.xdan.aperture.ui.screen.jellyfin.JellyfinCollectionScreen(
+                            collectionId = destination.collectionId,
+                            collectionTitle = destination.title,
+                            onBack = {
+                                if (backstack.size > 1) backstack.removeAt(backstack.lastIndex)
+                            },
+                            onItemClick = openCatalogItem,
+                            drawerFocusRequester = drawerFocusRequester,
+                            contentEntryFocusRequester = contentEntryFocusRequester,
+                            onContentFocused = contentFocused,
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }

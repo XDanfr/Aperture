@@ -76,6 +76,8 @@ internal fun Destination.supportsDesktopTopFilter(): Boolean = when (this) {
     is Destination.Shows,
     is Destination.MyList,
     is Destination.Library,
+    is Destination.LibraryHub,
+    is Destination.Collection,
     is Destination.Categories,
     is Destination.Category -> true
     else -> false
@@ -123,6 +125,8 @@ internal fun DesktopWorkspaceShell(
             is Destination.Search -> "Search"
             is Destination.Settings -> "Settings"
             is Destination.Library -> sidebarEntries.firstOrNull { it.destination == currentDestination }?.label ?: "Library"
+            is Destination.LibraryHub -> "Library"
+            is Destination.Collection -> currentDestination.title
             else -> "Aperture"
         }
     }

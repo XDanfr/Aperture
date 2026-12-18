@@ -35,7 +35,7 @@ data class CatalogItem(
     val dateAdded: Long? = null,
     val libraryId: String? = null
 ) {
-    enum class Kind { MOVIE, SHOW, EPISODE, VIDEO }
+    enum class Kind { MOVIE, SHOW, EPISODE, VIDEO, COLLECTION }
 
     /** "S1 · E2" for episodes */
     val episodeLabel: String?
@@ -57,6 +57,7 @@ class JellyfinImages(private val baseUrl: String) {
             "SERIES" -> CatalogItem.Kind.SHOW
             "EPISODE" -> CatalogItem.Kind.EPISODE
             "VIDEO" -> CatalogItem.Kind.VIDEO
+            "BOX_SET" -> CatalogItem.Kind.COLLECTION
             else -> CatalogItem.Kind.MOVIE
         }
         val poster = image(entity.itemId, "Primary", entity.primaryImageTag, POSTER_WIDTH)

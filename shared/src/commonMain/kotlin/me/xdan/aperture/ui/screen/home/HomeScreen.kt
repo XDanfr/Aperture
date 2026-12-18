@@ -101,6 +101,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.homeState.collectAsState()
     val roundedSpotlight by viewModel.roundedSpotlight.collectAsState()
+    val expressiveFlourishes by viewModel.expressiveFlourishes.collectAsState()
     var displayedState by remember { mutableStateOf(state) }
     LaunchedEffect(state, browsingPaused) {
         if (!browsingPaused) displayedState = state
@@ -174,6 +175,7 @@ fun HomeScreen(
                     onOpenLibrary = onOpenLibrary,
                     onPlayDirect = onPlayDirect,
                     roundedSpotlight = roundedSpotlight,
+                    expressiveFlourishes = expressiveFlourishes,
                     browsingPaused = browsingPaused
                 )
             }
@@ -196,6 +198,7 @@ private fun HomeContent(
     onOpenLibrary: (Destination) -> Unit,
     onPlayDirect: ((Long) -> Unit)?,
     roundedSpotlight: Boolean,
+    expressiveFlourishes: Boolean,
     browsingPaused: Boolean
 ) {
     val currentlyBrowsingPaused by rememberUpdatedState(browsingPaused)
@@ -290,6 +293,7 @@ private fun HomeContent(
                     onPlayDirect = onPlayDirect,
                     allowUnfocusedArtworkUpdates = allowUnfocusedSpotlightUpdates,
                     roundedSpotlight = roundedSpotlight,
+                    expressiveFlourishes = expressiveFlourishes,
                     browsingPaused = browsingPaused
                 )
             }
@@ -333,6 +337,7 @@ private fun FeaturedCarousel(
     onPlayDirect: ((Long) -> Unit)?,
     allowUnfocusedArtworkUpdates: Boolean,
     roundedSpotlight: Boolean,
+    expressiveFlourishes: Boolean,
     browsingPaused: Boolean
 ) {
     if (featured.isEmpty()) return
@@ -354,6 +359,12 @@ private fun FeaturedCarousel(
         items = spotlightPrefetchItems,
         backdropSpec = backdropSpec,
         activeIndex = carouselState.activeItemIndex,
+    )
+    val spotlightFillProgress = me.xdan.aperture.ui.component.rememberSpotlightAutoAdvanceProgress(
+        itemCount = featured.size,
+        activeIndex = carouselState.activeItemIndex,
+        paused = browsingPaused,
+        onAdvance = { carouselState.moveToNextItem(featured.size) },
     )
 
     LaunchedEffect(
@@ -424,7 +435,7 @@ private fun FeaturedCarousel(
             Carousel(
                 itemCount = featured.size,
                 carouselState = carouselState,
-                autoScrollDurationMillis = if (browsingPaused) Long.MAX_VALUE else CarouselDefaults.TimeToDisplayItemMillis,
+                autoScrollDurationMillis = Long.MAX_VALUE,
                 contentTransformStartToEnd = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
                     (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { -it / 24 }),
                 contentTransformEndToStart = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { -it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
@@ -474,16 +485,18 @@ private fun FeaturedCarousel(
                     }
                     HeroScrimOverlay(rounded = roundedSpotlight || usesMouse)
 
-                    // subtle M3 Expressive watermark silhouette tucked at top-right
-                    ExpressiveWatermarkShape(
-                        shape = MaterialShapes.SoftBurst.toShape(),
-                        tint = ApertureTheme.colorScheme.primary.copy(alpha = 0.09f),
-                        size = 210.dp,
-                        rotationDegrees = 16f,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .graphicsLayer { translationX = 52f; translationY = -52f }
-                    )
+                    // subtle M3 Expressive watermark silhouette tucked at top-right (opt-in via Settings)
+                    if (expressiveFlourishes) {
+                        ExpressiveWatermarkShape(
+                            shape = MaterialShapes.SoftBurst.toShape(),
+                            tint = ApertureTheme.colorScheme.primary.copy(alpha = 0.09f),
+                            size = 210.dp,
+                            rotationDegrees = 16f,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .graphicsLayer { translationX = 52f; translationY = -52f }
+                        )
+                    }
 
                     Column(
                         modifier = Modifier
@@ -664,35 +677,12 @@ private fun FeaturedCarousel(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.42f))
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        featured.indices.forEach { dotIdx ->
-                            val active = dotIdx == carouselState.activeItemIndex
-                            val dotWidth by animateDpAsState(
-                                targetValue = if (active) 22.dp else 7.dp,
-                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
-                                label = "dotW",
-                            )
-                            val dotColor by animateColorAsState(
-                                targetValue = if (active) ApertureTheme.colorScheme.primary else Color.White.copy(alpha = 0.42f),
-                                animationSpec = ApertureTheme.motion.brandFastEffects(),
-                                label = "dotC",
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(dotWidth)
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                            )
-                        }
-                    }
+                    me.xdan.aperture.ui.component.SpotlightProgressDots(
+                        count = featured.size,
+                        activeIndex = carouselState.activeItemIndex,
+                        activeProgress = spotlightFillProgress,
+                        activeColor = ApertureTheme.colorScheme.primary,
+                    )
 
                     if (usesMouse) {
                         androidx.compose.material3.Surface(

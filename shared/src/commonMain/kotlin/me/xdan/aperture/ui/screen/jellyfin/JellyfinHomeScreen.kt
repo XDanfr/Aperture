@@ -89,6 +89,8 @@ class JellyfinHomeViewModel(
     /** the same setting as the local Home: a rounded card, or edge to edge */
     val roundedSpotlight: StateFlow<Boolean> = preferences.roundedSpotlight
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val expressiveFlourishes: StateFlow<Boolean> = preferences.expressiveFlourishes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     data class Row(val key: String, val title: String, val items: List<CatalogItem>, val landscape: Boolean = false)
     data class State(
@@ -158,6 +160,7 @@ class JellyfinHomeViewModel(
 @Composable
 fun JellyfinHomeScreen(
     viewModel: JellyfinHomeViewModel,
+    browsingPaused: Boolean = false,
     onItemClick: (CatalogItem, FocusRequester) -> Unit,
     onPlayDirect: ((me.xdan.aperture.domain.model.MediaKey.Jellyfin) -> Unit)? = null,
     drawerFocusRequester: FocusRequester? = null,
@@ -166,6 +169,7 @@ fun JellyfinHomeScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val roundedSpotlight by viewModel.roundedSpotlight.collectAsState()
+    val expressiveFlourishes by viewModel.expressiveFlourishes.collectAsState()
     val rows = state.rows
     if (rows == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp)) }
@@ -213,6 +217,8 @@ fun JellyfinHomeScreen(
                 SpotlightCarousel(
                     items = spotlight,
                     rounded = roundedSpotlight,
+                    expressiveFlourishes = expressiveFlourishes,
+                    browsingPaused = browsingPaused,
                     onOpen = onItemClick,
                     onPlayDirect = onPlayDirect,
                     entryFocusRequester = null,
@@ -287,6 +293,8 @@ fun JellyfinHomeScreen(
 private fun SpotlightCarousel(
     items: List<CatalogItem>,
     rounded: Boolean,
+    expressiveFlourishes: Boolean,
+    browsingPaused: Boolean,
     onOpen: (CatalogItem, FocusRequester) -> Unit,
     onPlayDirect: ((me.xdan.aperture.domain.model.MediaKey.Jellyfin) -> Unit)?,
     entryFocusRequester: FocusRequester?,
@@ -301,6 +309,12 @@ private fun SpotlightCarousel(
     me.xdan.aperture.ui.component.PrefetchArtwork(
         items = spotlightPrefetchItems,
         activeIndex = carouselState.activeItemIndex,
+    )
+    val spotlightFillProgress = me.xdan.aperture.ui.component.rememberSpotlightAutoAdvanceProgress(
+        itemCount = items.size,
+        activeIndex = carouselState.activeItemIndex,
+        paused = browsingPaused,
+        onAdvance = { carouselState.moveToNextItem(items.size) },
     )
     val activeArtwork = me.xdan.aperture.ui.component.LocalActiveArtwork.current
     val primary = ApertureTheme.colorScheme.primary
@@ -347,6 +361,7 @@ private fun SpotlightCarousel(
             androidx.tv.material3.Carousel(
                 itemCount = items.size,
                 carouselState = carouselState,
+                autoScrollDurationMillis = Long.MAX_VALUE,
                 contentTransformStartToEnd = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
                     (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { -it / 24 }),
                 contentTransformEndToStart = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { -it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
@@ -363,15 +378,17 @@ private fun SpotlightCarousel(
                         me.xdan.aperture.ui.component.ArtworkFallback(title = item.title, isFocused = false, modifier = Modifier.fillMaxSize())
                     }
                     HeroScrimOverlay(rounded = rounded || usesMouse)
-                    ExpressiveWatermarkShape(
-                        shape = MaterialShapes.Flower.toShape(),
-                        tint = primary.copy(alpha = 0.09f),
-                        size = 210.dp,
-                        rotationDegrees = 16f,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .graphicsLayer { translationX = 52f; translationY = -52f }
-                    )
+                    if (expressiveFlourishes) {
+                        ExpressiveWatermarkShape(
+                            shape = MaterialShapes.Flower.toShape(),
+                            tint = primary.copy(alpha = 0.09f),
+                            size = 210.dp,
+                            rotationDegrees = 16f,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .graphicsLayer { translationX = 52f; translationY = -52f }
+                        )
+                    }
                     Column(
                         Modifier
                             .align(Alignment.BottomStart)
@@ -525,21 +542,12 @@ private fun SpotlightCarousel(
                             }
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        items.indices.forEach { dotIdx ->
-                            val active = dotIdx == carouselState.activeItemIndex
-                            val dotWidth by animateDpAsState(if (active) 22.dp else 7.dp, ApertureTheme.motion.brandFastSpatial(), label = "jfDotW")
-                            val dotColor by animateColorAsState(if (active) primary else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.42f), ApertureTheme.motion.brandFastEffects(), label = "jfDotC")
-                            Box(Modifier.width(dotWidth).height(7.dp).clip(CircleShape).background(dotColor))
-                        }
-                    }
+                    me.xdan.aperture.ui.component.SpotlightProgressDots(
+                        count = items.size,
+                        activeIndex = carouselState.activeItemIndex,
+                        activeProgress = spotlightFillProgress,
+                        activeColor = primary,
+                    )
                     if (usesMouse) {
                         androidx.compose.material3.Surface(
                             onClick = { carouselState.moveToNextItem(items.size) },
