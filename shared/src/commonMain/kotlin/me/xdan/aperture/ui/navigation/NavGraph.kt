@@ -308,12 +308,25 @@ fun NavGraph(
         requestFocusWhenReady(null)
         drawerFocusHandoff = false
         drawerOpeningRequested = true
-        val requester = currentFocusKey?.let(drawerRequesters::get) ?: homeDrawerRequester
+        val targetRequester = currentFocusKey?.let(drawerRequesters::get) ?: homeDrawerRequester
         // open the drawer first so its items are composed and attached, then focus
         // the intended item; requesting focus on a collapsed/unattached drawer item
         // can fall back to the first/Discover item
         drawerState.setValue(DrawerValue.Open)
-        requestFocusWhenReady(requester) {
+        focusScope.launch {
+            // let the drawer recomposition attach the target item before requesting focus,
+            // otherwise TV drawer focus can land on Discover
+            repeat(8) {
+                kotlinx.coroutines.yield()
+                val focused = targetRequester.let { req ->
+                    runCatching { req.requestFocus() }.getOrDefault(false)
+                }
+                if (focused) {
+                    drawerOpeningRequested = false
+                    return@launch
+                }
+                kotlinx.coroutines.delay(50.milliseconds)
+            }
             drawerOpeningRequested = false
         }
     }
