@@ -309,18 +309,23 @@ fun NavGraph(
         drawerFocusHandoff = false
         drawerOpeningRequested = true
         val targetRequester = currentFocusKey?.let(drawerRequesters::get) ?: homeDrawerRequester
-        // open the drawer first so its items are composed and attached, then focus
-        // the intended item; requesting focus on a collapsed/unattached drawer item
-        // can fall back to the first/Discover item
-        drawerState.setValue(DrawerValue.Open)
+        // request focus on the target item before opening the drawer, then keep
+        // retrying after DrawerSheet's LaunchedEffect grabs DrawerSheet's own
+        // focusRequester on DrawerValue.Open
         pendingFocusJob[0]?.cancel()
         pendingFocusJob[0] = focusScope.launch {
-            repeat(12) {
+            runCatching { targetRequester.requestFocus() }
+            drawerState.setValue(DrawerValue.Open)
+            repeat(20) { attempt ->
                 kotlinx.coroutines.yield()
-                val focused = runCatching { targetRequester.requestFocus() }.getOrDefault(false)
-                if (focused) {
-                    drawerOpeningRequested = false
-                    return@launch
+                if (drawerHasFocus && attempt >= 1) {
+                    val focused = runCatching { targetRequester.requestFocus() }.getOrDefault(false)
+                    if (focused) {
+                        drawerOpeningRequested = false
+                        return@launch
+                    }
+                } else {
+                    runCatching { targetRequester.requestFocus() }
                 }
                 kotlinx.coroutines.delay(50.milliseconds)
             }
@@ -595,7 +600,7 @@ fun NavGraph(
                                 .focusProperties {
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
-                                        // after the handoff. Automatic Enter must still not :)
+                                        // after the handoff. Automatic Enter must still not
                                         // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
