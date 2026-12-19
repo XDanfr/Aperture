@@ -313,14 +313,11 @@ fun NavGraph(
         // the intended item; requesting focus on a collapsed/unattached drawer item
         // can fall back to the first/Discover item
         drawerState.setValue(DrawerValue.Open)
-        focusScope.launch {
-            // let the drawer recomposition attach the target item before requesting focus,
-            // otherwise TV drawer focus can land on Discover
-            repeat(8) {
+        pendingFocusJob[0]?.cancel()
+        pendingFocusJob[0] = focusScope.launch {
+            repeat(12) {
                 kotlinx.coroutines.yield()
-                val focused = targetRequester.let { req ->
-                    runCatching { req.requestFocus() }.getOrDefault(false)
-                }
+                val focused = runCatching { targetRequester.requestFocus() }.getOrDefault(false)
                 if (focused) {
                     drawerOpeningRequested = false
                     return@launch
@@ -598,7 +595,7 @@ fun NavGraph(
                                 .focusProperties {
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
-                                        // after the handoff. Automatic Enter must still not
+                                        // after the handoff. Automatic Enter must still not :)
                                         // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
