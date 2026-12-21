@@ -139,6 +139,20 @@ fun NavGraph(
     val currentDestination = backstack.last()
     val showDrawer = currentDestination !is Destination.Player
     val currentFocusKey = backstack.lastOrNull { it !is Destination.Player }?.focusKey()
+    val activeSidebarKey = remember(backstack.toList(), sidebarEntries) {
+        val visibleKeys = buildSet {
+            add("home")
+            sidebarEntries.forEach { add(it.key) }
+            add("settings")
+        }
+        backstack.asReversed().firstNotNullOfOrNull { dest ->
+            val key = when (dest) {
+                is Destination.Category -> "categories"
+                else -> dest.focusKey()
+            }
+            key?.takeIf { it in visibleKeys }
+        } ?: "home"
+    }
 
     LaunchedEffect(currentDestination is Destination.Player) {
         onPlayerStateChanged(currentDestination is Destination.Player)
@@ -207,6 +221,7 @@ fun NavGraph(
     var drawerFocusHandoff by remember { mutableStateOf(false) }
     var drawerOpeningRequested by remember { mutableStateOf(false) }
     var drawerHasFocus by remember { mutableStateOf(false) }
+    var redirectingDrawerEntry by remember { mutableStateOf(false) }
     val drawerFocusAllowed = showDrawer && selectedMediaId == null &&
         contextMediaId == null && contextFocusRequester == null && !detailsAwaitingFocusReturn
     val drawerCanReceiveFocus = drawerFocusAllowed && !drawerFocusHandoff
@@ -308,27 +323,13 @@ fun NavGraph(
         requestFocusWhenReady(null)
         drawerFocusHandoff = false
         drawerOpeningRequested = true
-        val targetRequester = currentFocusKey?.let(drawerRequesters::get) ?: homeDrawerRequester
-        // request focus on the target item before opening the drawer, then keep
-        // retrying after DrawerSheet's LaunchedEffect grabs DrawerSheet's own
-        // focusRequester on DrawerValue.Open
+        val targetRequester = drawerRequesters[activeSidebarKey] ?: homeDrawerRequester
         pendingFocusJob[0]?.cancel()
         pendingFocusJob[0] = focusScope.launch {
             runCatching { targetRequester.requestFocus() }
             drawerState.setValue(DrawerValue.Open)
-            repeat(20) { attempt ->
-                kotlinx.coroutines.yield()
-                if (drawerHasFocus && attempt >= 1) {
-                    val focused = runCatching { targetRequester.requestFocus() }.getOrDefault(false)
-                    if (focused) {
-                        drawerOpeningRequested = false
-                        return@launch
-                    }
-                } else {
-                    runCatching { targetRequester.requestFocus() }
-                }
-                kotlinx.coroutines.delay(50.milliseconds)
-            }
+            kotlinx.coroutines.yield()
+            runCatching { targetRequester.requestFocus() }
             drawerOpeningRequested = false
         }
     }
@@ -600,13 +601,24 @@ fun NavGraph(
                                 .focusProperties {
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
-                                        // after the handoff. Automatic Enter must still not
+                                        // after the handoff. Automatic Enter must still not :p
                                         // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
                                             requestedFocusDirection == FocusDirection.Left
                                         if (!drawerCanReceiveFocus || !intentionalEntry) {
                                             cancelFocusChange()
+                                        } else if (!drawerHasFocus && !redirectingDrawerEntry) {
+                                            // always focus the active tab when entering the sidebar
+                                            // from page content (prevents geometric Left search from
+                                            // landing on vertically-aligned items like Discover)
+                                            val target = drawerRequesters[activeSidebarKey] ?: homeDrawerRequester
+                                            redirectingDrawerEntry = true
+                                            val focused = runCatching { target.requestFocus() }.getOrDefault(false)
+                                            redirectingDrawerEntry = false
+                                            if (focused) {
+                                                cancelFocusChange()
+                                            }
                                         }
                                     }
                                 }
@@ -632,7 +644,7 @@ fun NavGraph(
                         ) {
                             AnimatedDrawerFocus(
                                 open = drawerValue == DrawerValue.Open,
-                                entryKey = currentFocusKey
+                                entryKey = activeSidebarKey
                             ) { focusMotion ->
                                 val drawerItemColors = NavigationDrawerItemDefaults.colors(
                                     focusedContainerColor = Color.Transparent,

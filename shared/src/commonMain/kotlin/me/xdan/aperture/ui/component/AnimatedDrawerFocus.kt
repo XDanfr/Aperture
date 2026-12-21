@@ -76,6 +76,7 @@ fun AnimatedDrawerFocus(
     LaunchedEffect(open, targetKey, bounds?.top) {
         if (!open) {
             state.highlightReady = false
+            state.focusedKey = null
             previousKey = null
             bounds?.let { state.highlightTop.snapTo(it.top) }
             return@LaunchedEffect

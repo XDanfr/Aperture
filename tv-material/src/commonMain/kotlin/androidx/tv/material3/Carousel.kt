@@ -141,7 +141,7 @@ fun Carousel(
                 .onFocusChanged {
                     focusState = it
                     // When the carousel gains focus for the first time
-                    if (it.isFocused && isAutoScrollActive) {
+                    if (it.isFocused && (isAutoScrollActive || autoScrollDurationMillis == Long.MAX_VALUE)) {
                         focusManager.moveFocus(FocusDirection.Enter)
                     }
                 }
