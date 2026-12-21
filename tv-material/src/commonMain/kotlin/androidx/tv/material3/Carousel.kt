@@ -121,6 +121,7 @@ fun Carousel(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val carouselOuterBoxFocusRequester = remember { FocusRequester() }
     var isAutoScrollActive by remember { mutableStateOf(false) }
+    var isSlideTransitioning by remember { mutableStateOf(false) }
     // Aperture port: upstream reads Android's AccessibilityManager here, see Platform.kt.
     val accessibilityManager = rememberAccessibilityManager()
 
@@ -132,6 +133,12 @@ fun Carousel(
         onAutoScrollChange = { isAutoScrollActive = it },
     )
 
+    LaunchedEffect(focusState?.isFocused, isSlideTransitioning, carouselState.activeItemIndex) {
+        if (focusState?.isFocused == true && !isSlideTransitioning && !accessibilityManager.isEnabled) {
+            focusManager.moveFocus(FocusDirection.Enter)
+        }
+    }
+
     Box(
         modifier =
             modifier
@@ -140,10 +147,6 @@ fun Carousel(
                 .focusRequester(carouselOuterBoxFocusRequester)
                 .onFocusChanged {
                     focusState = it
-                    // When the carousel gains focus for the first time
-                    if (it.isFocused && (isAutoScrollActive || autoScrollDurationMillis == Long.MAX_VALUE)) {
-                        focusManager.moveFocus(FocusDirection.Enter)
-                    }
                 }
                 .handleKeyEvents(
                     carouselState = carouselState,
@@ -168,15 +171,12 @@ fun Carousel(
             label = "CarouselAnimation",
         ) { activeItemIndex ->
             LaunchedEffect(Unit) {
-                if (accessibilityManager.isEnabled) {
+                isSlideTransitioning = true
+                if (accessibilityManager.isEnabled && focusState?.hasFocus == true) {
                     carouselOuterBoxFocusRequester.requestFocus()
                 }
                 this@AnimatedContent.onAnimationCompletion {
-                    // Outer box is focused
-                    if (!isAutoScrollActive && focusState?.isFocused == true) {
-                        carouselOuterBoxFocusRequester.requestFocus()
-                        focusManager.moveFocus(FocusDirection.Enter)
-                    }
+                    isSlideTransitioning = false
                 }
             }
             // it is possible for the itemCount to have changed during the transition.

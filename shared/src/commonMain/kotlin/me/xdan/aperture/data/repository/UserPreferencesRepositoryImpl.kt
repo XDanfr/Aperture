@@ -105,7 +105,7 @@ class UserPreferencesRepositoryImpl(
         .map { preferences -> preferences[preferences.profileKey(FINISHED_SPOTLIGHT_EXCLUSION_DAYS)] ?: 14 }
 
     override val roundedSpotlight: Flow<Boolean> = dataStore.data
-        .map { preferences -> preferences[preferences.profileKey(ROUNDED_SPOTLIGHT)] ?: true }
+        .map { preferences -> preferences[preferences.profileKey(ROUNDED_SPOTLIGHT)] ?: false }
 
     override val themeId: Flow<String> = dataStore.data
         .map { preferences -> preferences[preferences.profileKey(THEME_ID)] ?: "purple" }

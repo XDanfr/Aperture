@@ -295,5 +295,5 @@ data class SubtitleAppearanceSettings(
 data class SpotlightSettings(
     val hideFinishedFromSpotlight: Boolean = true,
     val exclusionDays: Int = 14,
-    val roundedSpotlight: Boolean = true
+    val roundedSpotlight: Boolean = false
 )

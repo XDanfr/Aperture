@@ -52,7 +52,9 @@ internal actual fun rememberAccessibilityManager(): AccessibilityManager {
         val manager = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE)
             as android.view.accessibility.AccessibilityManager
         object : AccessibilityManager {
-            override val isEnabled: Boolean get() = manager.isEnabled
+            // Only treat screen-reader / touch-exploration as accessibility mode; on Fire TV /
+            // Android TV, manager.isEnabled is true for any launcher or button-remapper service.
+            override val isEnabled: Boolean get() = manager.isTouchExplorationEnabled
         }
     }
 }

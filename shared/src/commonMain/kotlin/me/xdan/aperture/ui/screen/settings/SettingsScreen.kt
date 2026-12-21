@@ -191,8 +191,9 @@ fun SettingsScreen(
             SETTINGS_THEME_FOCUS_KEY -> 7
             SETTINGS_AMBIENT_FOCUS_KEY -> 8
             SETTINGS_SHOW_LAYOUT_FOCUS_KEY -> 9
-            SETTINGS_SPOTLIGHT_TOGGLE_FOCUS_KEY -> 10
-            SETTINGS_SPOTLIGHT_DAYS_FOCUS_KEY -> 11
+            SETTINGS_SPOTLIGHT_STYLE_FOCUS_KEY -> 10
+            SETTINGS_SPOTLIGHT_TOGGLE_FOCUS_KEY -> 11
+            SETTINGS_SPOTLIGHT_DAYS_FOCUS_KEY -> 12
             SETTINGS_LANGUAGE_FOCUS_KEY -> 15
             SETTINGS_HIDDEN_FOCUS_KEY -> 17
             SETTINGS_MEDIA_FOLDERS_FOCUS_KEY -> 18
@@ -490,6 +491,29 @@ fun SettingsScreen(
                         onContentFocused(requester)
                     },
                     onClick = { showShowLayoutPicker = true }
+                )
+            }
+
+            item {
+                SettingsItem(
+                    title = "Spotlight style",
+                    subtitle = if (spotlightSettings.roundedSpotlight) {
+                        "Card · Inset rounded hero card with focus outline"
+                    } else {
+                        "Immersive · Full-bleed edge-to-edge hero (recommended for TV)"
+                    },
+                    icon = Icons.Rounded.ViewAgenda,
+                    drawerFocusRequester = drawerFocusRequester,
+                    focusRequester = contentEntryFocusRequester.takeIf {
+                        restoreFocusKey == SETTINGS_SPOTLIGHT_STYLE_FOCUS_KEY
+                    },
+                    onFocused = { requester ->
+                        onFocusKeyChanged(SETTINGS_SPOTLIGHT_STYLE_FOCUS_KEY)
+                        onContentFocused(requester)
+                    },
+                    onClick = {
+                        viewModel.setRoundedSpotlight(!spotlightSettings.roundedSpotlight)
+                    }
                 )
             }
 
@@ -1099,6 +1123,7 @@ private const val SETTINGS_MEDIA_FOLDERS_FOCUS_KEY = "media_folders"
 private const val SETTINGS_RESCAN_FOCUS_KEY = "rescan"
 private const val SETTINGS_SUBTITLES_FOCUS_KEY = "subtitles"
 private const val SETTINGS_OPEN_SUBTITLES_FOCUS_KEY = "open_subtitles"
+private const val SETTINGS_SPOTLIGHT_STYLE_FOCUS_KEY = "spotlight_style"
 private const val SETTINGS_SPOTLIGHT_TOGGLE_FOCUS_KEY = "spotlight_toggle"
 private const val SETTINGS_SPOTLIGHT_DAYS_FOCUS_KEY = "spotlight_days"
 private const val SETTINGS_LICENCES_FOCUS_KEY = "licences"

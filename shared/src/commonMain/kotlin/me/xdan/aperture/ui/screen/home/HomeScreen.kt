@@ -320,7 +320,6 @@ private fun HomeContent(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FeaturedCarousel(
     featured: List<MediaEntity>,
@@ -342,371 +341,62 @@ private fun FeaturedCarousel(
 ) {
     if (featured.isEmpty()) return
 
-    val carouselState = rememberCarouselState()
-    val spotlightRequesters = remember(featured.map { it.id }) {
-        List(featured.size) { FocusRequester() }
-    }
-    var focusActiveSpotlight by remember { mutableStateOf(false) }
-    val spotlightShape = RoundedCornerShape(if (roundedSpotlight || usesMouse) 32.dp else 0.dp)
-    val screenMetrics = org.koin.compose.koinInject<me.xdan.aperture.util.ScreenMetrics>()
-    val backdropSpec = remember(screenMetrics) {
-        backdropImageSpec(screenMetrics, BackdropImageUsage.HOME)
-    }
-    val spotlightPrefetchItems = remember(featured) {
-        featured.map { me.xdan.aperture.ui.component.ArtworkPrefetchItem(it.backdropPath, it.logoPath) }
-    }
-    me.xdan.aperture.ui.component.PrefetchArtwork(
-        items = spotlightPrefetchItems,
-        backdropSpec = backdropSpec,
-        activeIndex = carouselState.activeItemIndex,
-    )
-    val spotlightFillProgress = me.xdan.aperture.ui.component.rememberSpotlightAutoAdvanceProgress(
-        itemCount = featured.size,
-        activeIndex = carouselState.activeItemIndex,
-        paused = browsingPaused,
-        onAdvance = { carouselState.moveToNextItem(featured.size) },
-    )
-
-    LaunchedEffect(
-        carouselState.activeItemIndex,
-        featured,
-        focusActiveSpotlight,
-        allowUnfocusedArtworkUpdates
-    ) {
-        if (focusActiveSpotlight) {
-            featured.getOrNull(carouselState.activeItemIndex)?.let { onActiveMediaChanged(it.id) }
-        } else if (allowUnfocusedArtworkUpdates) {
-            delay(180)
-            if (allowUnfocusedArtworkUpdates) {
-                featured.getOrNull(carouselState.activeItemIndex)?.let { onActiveMediaChanged(it.id) }
-            }
-        }
-    }
-
-    LaunchedEffect(focusActiveSpotlight, carouselState.activeItemIndex, browsingPaused) {
-        if (focusActiveSpotlight && !browsingPaused && !usesMouse) {
-            delay(16)
-            runCatching {
-                if (isContentEntry) {
-                    contentEntryFocusRequester.requestFocus()
-                } else {
-                    spotlightRequesters[carouselState.activeItemIndex].requestFocus()
-                }
-            }
-        }
-    }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val heroHeight = if (usesMouse) {
-            (maxWidth * 0.44f).coerceIn(420.dp, 600.dp)
-        } else {
-            400.dp
-        }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(heroHeight)
-            .padding(horizontal = if (usesMouse) 24.dp else 16.dp, vertical = if (usesMouse) 10.dp else 16.dp)
-            .then(if (usesMouse) Modifier else Modifier.focusGlow(focusActiveSpotlight, shape = spotlightShape)),
-        shape = spotlightShape,
-        colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
-        border = if (roundedSpotlight || usesMouse) {
-            Border(
-                border = BorderStroke(
-                    width = if (focusActiveSpotlight && !usesMouse) 3.dp else 1.dp,
-                    color = if (focusActiveSpotlight && !usesMouse) {
-                        ApertureTheme.colorScheme.primary
-                    } else {
-                        ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.34f)
-                    }
-                ),
-                shape = spotlightShape
+    val slides = remember(featured, progressMap, completedMediaIds, continueMediaIds) {
+        featured.map { media ->
+            val progress = progressMap[media.id] ?: 0f
+            val isContinue = media.id in continueMediaIds || (progress >= 0.05f && progress < 0.95f)
+            val isCompleted = media.id in completedMediaIds
+            val overline = listOfNotNull(
+                media.year?.toString(),
+                media.genres?.split("|")?.map(String::trim)?.filter(String::isNotBlank)?.take(2)?.joinToString(" · "),
+                media.rating?.takeIf { it > 0f }?.let { "★ ${((it * 10f).toInt() / 10f)}" },
+            ).takeIf { it.isNotEmpty() }?.joinToString("  •  ")
+            me.xdan.aperture.ui.component.SpotlightSlide(
+                id = media.id.toString(),
+                title = media.title,
+                overline = overline,
+                overview = media.overview,
+                backdrop = media.backdropPath,
+                logo = media.logoPath,
+                progress = if (isContinue) progress else 0f,
+                actionLabel = when {
+                    isContinue -> "Continue"
+                    isCompleted -> "Rewatch"
+                    else -> "Watch Now"
+                },
+                showDirectPlayOnDesktop = onPlayDirect != null,
             )
-        } else {
-            Border.None
-        },
-        glow = Glow.None
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            val carouselSpatial = ApertureTheme.motion.brandSpatial<androidx.compose.ui.unit.IntOffset>()
-            val carouselScale = ApertureTheme.motion.brandSpatial<Float>()
-            val carouselEffects = ApertureTheme.motion.brandEffects<Float>()
-            val carouselFastEffects = ApertureTheme.motion.brandFastEffects<Float>()
-            Carousel(
-                itemCount = featured.size,
-                carouselState = carouselState,
-                autoScrollDurationMillis = Long.MAX_VALUE,
-                contentTransformStartToEnd = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
-                    (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { -it / 24 }),
-                contentTransformEndToStart = (fadeIn(carouselEffects) + slideInHorizontally(carouselSpatial) { -it / 18 } + scaleIn(carouselScale, initialScale = 1.02f)) togetherWith
-                    (fadeOut(carouselFastEffects) + slideOutHorizontally(carouselSpatial) { it / 24 }),
-                carouselIndicator = {},
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onFocusChanged { focusState ->
-                        focusActiveSpotlight = focusState.hasFocus
-                    }
-            ) { index ->
-                val media = featured[index]
-                var isWatchNowFocused by remember(media.id) { mutableStateOf(false) }
-                val watchNowFocusRequester = if (
-                    isContentEntry && index == carouselState.activeItemIndex
-                ) {
-                    contentEntryFocusRequester
-                } else {
-                    spotlightRequesters[index]
-                }
-                val progress = progressMap[media.id] ?: 0f
-                val isContinue = media.id in continueMediaIds || (progress >= 0.05f && progress < 0.95f)
-                val isCompleted = media.id in completedMediaIds
-
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (media.backdropPath.isNullOrBlank()) {
-                        ArtworkFallback(
-                            title = media.title,
-                            isFocused = isWatchNowFocused,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        val platformContext = LocalPlatformContext.current
-                        val backdropRequest = remember(media.backdropPath, backdropSpec, platformContext) {
-                            ImageRequest.Builder(platformContext)
-                                .data(backdropImageUrl(media.backdropPath, backdropSpec))
-                                .size(backdropSpec.widthPx, backdropSpec.heightPx)
-                                .crossfade(false)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = backdropRequest,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    }
-                    HeroScrimOverlay(rounded = roundedSpotlight || usesMouse)
-
-                    // subtle M3 Expressive watermark silhouette tucked at top-right (opt-in via Settings)
-                    if (expressiveFlourishes) {
-                        ExpressiveWatermarkShape(
-                            shape = MaterialShapes.SoftBurst.toShape(),
-                            tint = ApertureTheme.colorScheme.primary.copy(alpha = 0.09f),
-                            size = 210.dp,
-                            rotationDegrees = 16f,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .graphicsLayer { translationX = 52f; translationY = -52f }
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = if (usesMouse) 36.dp else 32.dp, vertical = 30.dp)
-                            .fillMaxWidth(if (usesMouse) 0.56f else 0.64f)
-                            .align(Alignment.BottomStart),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TitleLogo(
-                            logoPathOrUrl = media.logoPath,
-                            title = media.title,
-                            maxHeight = if (usesMouse) 104.dp else 92.dp,
-                            maxWidth = if (usesMouse) 420.dp else 380.dp,
-                            alignment = Alignment.BottomStart,
-                            fallback = {
-                                Text(
-                                    text = media.title,
-                                    style = MaterialTheme.typography.displayMedium.copy(
-                                        fontFamily = ApertureBrandFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = Color.White,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-
-                        if (usesMouse && !media.overview.isNullOrBlank()) {
-                            Text(
-                                text = media.overview,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.82f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        if (isContinue && progress > 0f) {
-                            LinearWavyProgressIndicator(
-                                progress = { progress.coerceIn(0f, 1f) },
-                                waveSpeed = 0.dp,
-                                color = ApertureTheme.colorScheme.primary,
-                                trackColor = Color.White.copy(alpha = 0.24f),
-                                modifier = Modifier.width(220.dp),
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Button(
-                                onClick = {
-                                    if (usesMouse && onPlayDirect != null) {
-                                        onPlayDirect(media.id)
-                                    } else {
-                                        onMediaClick(
-                                            media.id,
-                                            watchNowFocusRequester,
-                                            false
-                                        )
-                                    }
-                                },
-                                shape = ButtonDefaults.shape(CircleShape),
-                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                                modifier = Modifier
-                                    .then(
-                                        if (drawerFocusRequester != null && index == 0) {
-                                            Modifier.focusProperties { left = drawerFocusRequester }
-                                        } else Modifier
-                                    )
-                                    .onPreviewKeyEvent { event ->
-                                        if (!usesMouse &&
-                                            event.type == KeyEventType.KeyDown &&
-                                            event.key == Key.DirectionLeft &&
-                                            carouselState.activeItemIndex > 0 &&
-                                            featured.size > 1
-                                        ) {
-                                            carouselState.moveToPreviousItem(featured.size)
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                    .focusRequester(watchNowFocusRequester)
-                                    .onFocusChanged {
-                                        isWatchNowFocused = it.isFocused
-                                        if (it.isFocused) {
-                                            onFocusKeyChanged(HOME_SPOTLIGHT_FOCUS_KEY)
-                                            onContentFocused(watchNowFocusRequester)
-                                        }
-                                    },
-                                colors = if (ApertureTheme.isMaterialTv) {
-                                    ButtonDefaults.colors()
-                                } else {
-                                    ButtonDefaults.colors(
-                                        containerColor = ApertureTheme.colorScheme.primary,
-                                        contentColor = ApertureTheme.colorScheme.onPrimary,
-                                        focusedContainerColor = ApertureTheme.colorScheme.primary,
-                                        focusedContentColor = ApertureTheme.colorScheme.onPrimary,
-                                        pressedContainerColor = ApertureTheme.colorScheme.primary,
-                                        pressedContentColor = ApertureTheme.colorScheme.onPrimary
-                                    )
-                                }
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = when {
-                                        isContinue -> "Continue"
-                                        isCompleted -> "Rewatch"
-                                        else -> "Watch Now"
-                                    },
-                                    fontFamily = ApertureBrandFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                            if (usesMouse) {
-                                androidx.compose.material3.Surface(
-                                    onClick = {
-                                        onMediaClick(media.id, watchNowFocusRequester, false)
-                                    },
-                                    shape = CircleShape,
-                                    color = ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-                                    contentColor = Color.White,
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            text = "Details",
-                                            style = MaterialTheme.typography.labelLarge.copy(
-                                                fontFamily = ApertureBrandFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Bottom-right interactive carousel controls (desktop clickable + TV visual dots)
-            if (featured.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(horizontal = 24.dp, vertical = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (usesMouse) {
-                        androidx.compose.material3.Surface(
-                            onClick = {
-                                val prev = (carouselState.activeItemIndex - 1 + featured.size) % featured.size
-                                carouselState.moveToPreviousItem(featured.size)
-                                featured.getOrNull(prev)?.let { onActiveMediaChanged(it.id) }
-                            },
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.48f),
-                            contentColor = Color.White,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                            modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand),
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous", modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-
-                    me.xdan.aperture.ui.component.SpotlightProgressDots(
-                        count = featured.size,
-                        activeIndex = carouselState.activeItemIndex,
-                        activeProgress = spotlightFillProgress,
-                        activeColor = ApertureTheme.colorScheme.primary,
-                    )
-
-                    if (usesMouse) {
-                        androidx.compose.material3.Surface(
-                            onClick = {
-                                val next = (carouselState.activeItemIndex + 1) % featured.size
-                                carouselState.moveToNextItem(featured.size)
-                                featured.getOrNull(next)?.let { onActiveMediaChanged(it.id) }
-                            },
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.48f),
-                            contentColor = Color.White,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                            modifier = Modifier.size(34.dp).pointerHoverIcon(PointerIcon.Hand),
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next", modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
-    }
+
+    me.xdan.aperture.ui.component.FeaturedSpotlightCarousel(
+        items = slides,
+        isCard = roundedSpotlight,
+        expressiveFlourishes = expressiveFlourishes,
+        browsingPaused = browsingPaused,
+        allowUnfocusedArtworkUpdates = allowUnfocusedArtworkUpdates,
+        onActiveItemChanged = { index ->
+            featured.getOrNull(index)?.let { onActiveMediaChanged(it.id) }
+        },
+        onPrimaryAction = { index, requester ->
+            val media = featured.getOrNull(index) ?: return@FeaturedSpotlightCarousel
+            if (onPlayDirect != null) {
+                onPlayDirect(media.id)
+            } else {
+                onMediaClick(media.id, requester, false)
+            }
+        },
+        onDetailsAction = { index, requester ->
+            val media = featured.getOrNull(index) ?: return@FeaturedSpotlightCarousel
+            onMediaClick(media.id, requester, false)
+        },
+        drawerFocusRequester = drawerFocusRequester,
+        entryFocusRequester = contentEntryFocusRequester.takeIf { isContentEntry },
+        onContentFocused = { requester ->
+            onFocusKeyChanged(HOME_SPOTLIGHT_FOCUS_KEY)
+            onContentFocused(requester)
+        },
+    )
 }
 
 @Composable
