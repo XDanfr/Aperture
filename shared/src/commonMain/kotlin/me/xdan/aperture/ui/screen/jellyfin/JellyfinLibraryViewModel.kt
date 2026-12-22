@@ -32,6 +32,7 @@ class JellyfinLibraryViewModel(
 
     data class State(
         val name: String = "",
+        val collectionType: String? = null,
         val items: List<CatalogItem>? = null,
         val query: LibraryQuery = LibraryQuery(),
         /** first index for each letter, when sorted by title */
@@ -72,8 +73,10 @@ class JellyfinLibraryViewModel(
     }
 
     val state: StateFlow<State> = combine(catalog.libraries, items, query, options) { libraries, list, q, opts ->
+        val lib = libraries.firstOrNull { it.id == libraryId }
         State(
-            name = libraries.firstOrNull { it.id == libraryId }?.name.orEmpty(),
+            name = lib?.name.orEmpty(),
+            collectionType = lib?.collectionType,
             items = list,
             query = q,
             letters = if (q.sort == LibraryQuery.Sort.TITLE) letterIndex(list.map { it.title }, q.descending) else emptyMap(),

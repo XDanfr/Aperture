@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ViewSidebar
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DateRange
@@ -130,6 +131,7 @@ fun SettingsScreen(
     val selectedThemeId by viewModel.themeId.collectAsState()
     val seasonalTouches by viewModel.seasonalTouches.collectAsState()
     val expressiveFlourishes by viewModel.expressiveFlourishes.collectAsState()
+    val includeDiscoverInAllAz by viewModel.includeDiscoverInAllAz.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val openSubtitlesSession by viewModel.openSubtitlesSession.collectAsState()
     val hiddenMedia by viewModel.hiddenMedia.collectAsState()
@@ -444,6 +446,36 @@ fun SettingsScreen(
                             onContentFocused(requester)
                         },
                         onClick = { showHomeRows = true }
+                    )
+                }
+            }
+
+            if (jellyfinMode.usesJellyfin) {
+                item {
+                    SettingsItem(
+                        title = "Include Discover in All A–Z",
+                        subtitle = if (includeDiscoverInAllAz) {
+                            "On · Library › All Titles (A–Z) includes Discover libraries"
+                        } else {
+                            "Off · Library › All Titles (A–Z) shows Movies and TV Shows only"
+                        },
+                        icon = Icons.Rounded.SortByAlpha,
+                        drawerFocusRequester = drawerFocusRequester,
+                        focusRequester = contentEntryFocusRequester.takeIf {
+                            restoreFocusKey == SETTINGS_ALL_AZ_DISCOVER_FOCUS_KEY
+                        },
+                        onFocused = { requester ->
+                            onFocusKeyChanged(SETTINGS_ALL_AZ_DISCOVER_FOCUS_KEY)
+                            onContentFocused(requester)
+                        },
+                        onClick = { viewModel.setIncludeDiscoverInAllAz(!includeDiscoverInAllAz) },
+                        trailingContent = {
+                            ExpressiveToggle(
+                                checked = includeDiscoverInAllAz,
+                                onCheckedChange = null,
+                                isFocused = false
+                            )
+                        }
                     )
                 }
             }
@@ -1115,6 +1147,7 @@ private const val SETTINGS_SEASONAL_TOUCHES_FOCUS_KEY = "seasonal_touches"
 private const val SETTINGS_EXPRESSIVE_FLOURISHES_FOCUS_KEY = "expressive_flourishes"
 private const val SETTINGS_SIDEBAR_FOCUS_KEY = "sidebar"
 private const val SETTINGS_HOME_ROWS_FOCUS_KEY = "home_rows"
+private const val SETTINGS_ALL_AZ_DISCOVER_FOCUS_KEY = "all_az_discover"
 private const val SETTINGS_AMBIENT_FOCUS_KEY = "ambient"
 private const val SETTINGS_SHOW_LAYOUT_FOCUS_KEY = "show_layout"
 private const val SETTINGS_UPDATE_FOCUS_KEY = "update"

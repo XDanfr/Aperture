@@ -56,9 +56,77 @@ fun MoviesScreen(
     contentEntryFocusRequester: FocusRequester,
     onContentFocused: (FocusRequester) -> Unit,
     onActiveMediaChanged: (Long) -> Unit,
-    onRemoteClick: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { _, _ -> }
+    onRemoteClick: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { _, _ -> },
+    browsingPaused: Boolean = false,
+    onOpenAz: (() -> Unit)? = null,
 ) {
     val grid by viewModel.movieGrid.collectAsState()
+    val progressMap by viewModel.progressByMediaId.collectAsState()
+    if (grid.total == 0) {
+        EmptyLibrary("No movies found.", drawerFocusRequester, contentEntryFocusRequester, onContentFocused)
+        return
+    }
+    val hubItems = remember(grid.items, progressMap) {
+        grid.items.map { entry ->
+            when (entry) {
+                is GridEntry.Local -> {
+                    val m = entry.value
+                    val p = progressMap[m.id]
+                    val pct = if (p != null && p.duration > 0L) (p.position.toFloat() / p.duration.toFloat()).coerceIn(0f, 1f) else 0f
+                    me.xdan.aperture.ui.component.HubMediaItem(
+                        id = entry.key,
+                        title = m.title,
+                        year = m.year,
+                        overview = m.overview,
+                        poster = m.posterPath,
+                        backdrop = m.backdropPath,
+                        logo = m.logoPath,
+                        genres = m.genres?.split(",", "|", "/")?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
+                        rating = m.rating,
+                        progress = pct,
+                        played = p?.isCompleted == true,
+                        dateAdded = m.dateAdded,
+                        lastPlayedAt = p?.lastUpdated ?: 0L,
+                        localMedia = m,
+                    )
+                }
+                is GridEntry.Remote -> {
+                    val item = entry.item
+                    me.xdan.aperture.ui.component.HubMediaItem(
+                        id = entry.key,
+                        title = item.title,
+                        year = item.year,
+                        overview = item.overview,
+                        poster = item.poster,
+                        backdrop = item.backdrop,
+                        logo = item.logo,
+                        genres = item.genres,
+                        rating = item.rating,
+                        officialRating = item.officialRating,
+                        progress = item.progress,
+                        played = item.played,
+                        dateAdded = item.dateAdded ?: 0L,
+                        catalogItem = item,
+                    )
+                }
+            }
+        }
+    }
+    me.xdan.aperture.ui.component.MediaHubDiscoveryView(
+        hubTitle = "Movies",
+        isShows = false,
+        items = hubItems,
+        browsingPaused = browsingPaused,
+        drawerFocusRequester = drawerFocusRequester,
+        contentEntryFocusRequester = contentEntryFocusRequester,
+        onContentFocused = onContentFocused,
+        onOpenLocal = { media, req -> onMediaClick(media.id, req) },
+        onLongClickLocal = { media, req, opensRight -> onMediaLongClick(media, req, false, opensRight) },
+        onOpenRemote = onRemoteClick,
+        onActiveLocalMediaChanged = onActiveMediaChanged,
+        onOpenAz = onOpenAz,
+    )
+    return
     val screenFilter = me.xdan.aperture.ui.navigation.LocalScreenFilterQuery.current.trim()
     val movies = remember(grid.items, screenFilter) {
         if (screenFilter.isEmpty()) grid.items

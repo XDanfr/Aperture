@@ -26,7 +26,7 @@ class HomeViewModel constructor(
     private val _homeState = MutableStateFlow<HomeState>(HomeState.Loading)
     val homeState: StateFlow<HomeState> = _homeState
     val roundedSpotlight = userPreferencesRepository.roundedSpotlight
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val expressiveFlourishes = userPreferencesRepository.expressiveFlourishes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val suggestionGeneration = MutableStateFlow(0)

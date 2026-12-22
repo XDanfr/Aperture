@@ -50,6 +50,8 @@ class LibraryViewModel constructor(
     }
 
     private val progress = repository.getAllProgress().map { list -> list.associateBy { it.mediaId } }
+    val progressByMediaId: StateFlow<Map<Long, me.xdan.aperture.data.local.entity.PlaybackProgressEntity>> =
+        progress.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
      * this device's films, plus in hybrid mode the server's films the device doesn't have. A

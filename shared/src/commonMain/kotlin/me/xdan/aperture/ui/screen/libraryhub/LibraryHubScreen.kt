@@ -22,7 +22,11 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +83,7 @@ data class LibraryHubEntry(
     val destination: Destination,
     val libraryId: String? = null,
     val primaryImageTag: String? = null,
+    val subtitle: String? = null,
 )
 
 /**
@@ -99,9 +104,37 @@ fun LibraryHubScreen(
     val activeAccount by catalog.activeAccount.collectAsState(null)
     val screenFilter = LocalScreenFilterQuery.current.trim()
 
-    val visibleEntries = remember(entries, screenFilter) {
-        if (screenFilter.isEmpty()) entries
-        else entries.filter { it.label.contains(screenFilter, ignoreCase = true) }
+    val azEntries = remember {
+        listOf(
+            LibraryHubEntry(
+                key = "az_all",
+                label = "All Titles (A–Z)",
+                icon = Icons.Rounded.SortByAlpha,
+                destination = Destination.AllTitles("all"),
+                subtitle = "Movies & TV Shows",
+            ),
+            LibraryHubEntry(
+                key = "az_movies",
+                label = "Movies (A–Z)",
+                icon = Icons.Rounded.Movie,
+                destination = Destination.AllTitles("movies"),
+                subtitle = "Alphabetical index",
+            ),
+            LibraryHubEntry(
+                key = "az_shows",
+                label = "TV Shows (A–Z)",
+                icon = Icons.Rounded.Tv,
+                destination = Destination.AllTitles("shows"),
+                subtitle = "Alphabetical index",
+            ),
+        )
+    }
+
+    val allEntries = remember(azEntries, entries) { azEntries + entries }
+
+    val visibleEntries = remember(allEntries, screenFilter) {
+        if (screenFilter.isEmpty()) allEntries
+        else allEntries.filter { it.label.contains(screenFilter, ignoreCase = true) }
     }
 
     // resolve preview backdrop/poster artwork per Jellyfin library entry when available
@@ -127,8 +160,10 @@ fun LibraryHubScreen(
     }
 
     LaunchedEffect(visibleEntries.isNotEmpty()) {
-        if (!usesMouse && visibleEntries.isNotEmpty()) {
-            runCatching { contentEntryFocusRequester.requestFocus() }
+        if (usesMouse || visibleEntries.isEmpty()) return@LaunchedEffect
+        repeat(20) {
+            withFrameNanos { }
+            if (runCatching { contentEntryFocusRequester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
 
@@ -338,7 +373,7 @@ private fun LibraryHubCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (entry.libraryId != null) "Jellyfin library" else "Saved section",
+                        text = entry.subtitle ?: if (entry.libraryId != null) "Jellyfin library" else "Saved section",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.76f),
                         maxLines = 1,

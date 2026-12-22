@@ -67,6 +67,7 @@ import org.koin.compose.koinInject
 fun JellyfinCollectionScreen(
     collectionId: String,
     collectionTitle: String,
+    parentLabel: String = "Collections",
     onBack: () -> Unit,
     onItemClick: (CatalogItem, FocusRequester) -> Unit,
     drawerFocusRequester: FocusRequester? = null,
@@ -93,9 +94,13 @@ fun JellyfinCollectionScreen(
     }
 
     val gridState = rememberLazyGridState()
+    val backButtonRequester = remember { FocusRequester() }
     LaunchedEffect(items?.isNotEmpty()) {
-        if (!usesMouse && !items.isNullOrEmpty()) {
-            runCatching { contentEntryFocusRequester.requestFocus() }
+        if (usesMouse) return@LaunchedEffect
+        val target = if (!items.isNullOrEmpty()) contentEntryFocusRequester else backButtonRequester
+        repeat(24) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
 
@@ -106,42 +111,14 @@ fun JellyfinCollectionScreen(
                 .padding(start = 32.dp, end = 24.dp, top = 24.dp)
                 .graphicsLayer { clip = false }
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (usesMouse) {
-                    M3Surface(
-                        onClick = onBack,
-                        shape = CircleShape,
-                        color = ApertureTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = ApertureTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.4f)),
-                        modifier = Modifier.size(38.dp).pointerHoverIcon(PointerIcon.Hand),
-                    ) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
-                Text(
-                    text = collectionTitle,
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = ApertureBrandFontFamily,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (items != null) {
-                    Text(
-                        text = "%,d %s".format(items.size, if (items.size == 1) "title" else "titles"),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            me.xdan.aperture.ui.component.SubpageTopBar(
+                parentLabel = parentLabel,
+                title = collectionTitle,
+                countLabel = items?.let { "%,d %s".format(it.size, if (it.size == 1) "title" else "titles") },
+                onBack = onBack,
+                backFocusRequester = backButtonRequester,
+                onBackFocused = onContentFocused,
+            )
 
             Spacer(Modifier.height(ApertureTheme.spacing.large))
 

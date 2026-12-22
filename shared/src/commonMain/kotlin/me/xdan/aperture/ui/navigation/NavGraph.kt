@@ -124,20 +124,34 @@ fun NavGraph(
                 )
             }
     }
-    val sidebarEntries = remember(allSidebarCandidates, sidebarLayout, hiddenLibraryHubEntries) {
+    val sidebarEntries = remember(allSidebarCandidates, sidebarLayout) {
         val byKey = allSidebarCandidates.associateBy { it.key }
         val visible = sidebarLayout.arrange(allSidebarCandidates.map { it.key }).mapNotNull(byKey::get)
             .map { entry -> SidebarIcons.byId(sidebarLayout.icons[entry.key])?.let { entry.copy(icon = it) } ?: entry }
-        if (hiddenLibraryHubEntries.isNotEmpty()) {
-            visible + SidebarEntry("library_hub", "Library", Icons.Rounded.VideoLibrary, Destination.LibraryHub)
-        } else {
-            visible
-        }
+        visible + SidebarEntry("library_hub", "Library", Icons.Rounded.VideoLibrary, Destination.LibraryHub)
     }
     val mediaActionsViewModel: MediaActionsViewModel = koinViewModel()
     val mediaActionState by mediaActionsViewModel.state.collectAsState()
     val currentDestination = backstack.last()
     val showDrawer = currentDestination !is Destination.Player
+    val isSubpage = showDrawer && backstack.size > 1 && (
+        currentDestination is Destination.Category ||
+            currentDestination is Destination.Collection ||
+            currentDestination is Destination.AllTitles ||
+            backstack.getOrNull(backstack.lastIndex - 1) is Destination.LibraryHub
+        )
+    val subpageParentLabel = if (!isSubpage) {
+        null
+    } else {
+        when (val parent = backstack.getOrNull(backstack.lastIndex - 1)) {
+            is Destination.Categories -> "Categories"
+            is Destination.LibraryHub -> "Library"
+            is Destination.Movies -> "Movies"
+            is Destination.Shows -> "TV Shows"
+            is Destination.Library -> allJellyfinLibraries.firstOrNull { it.id == parent.libraryId }?.name ?: "Collections"
+            else -> "Back"
+        }
+    }
     val currentFocusKey = backstack.lastOrNull { it !is Destination.Player }?.focusKey()
     val activeSidebarKey = remember(backstack.toList(), sidebarEntries) {
         val visibleKeys = buildSet {
@@ -148,6 +162,7 @@ fun NavGraph(
         backstack.asReversed().firstNotNullOfOrNull { dest ->
             val key = when (dest) {
                 is Destination.Category -> "categories"
+                is Destination.AllTitles -> "library_hub"
                 else -> dest.focusKey()
             }
             key?.takeIf { it in visibleKeys }
@@ -223,7 +238,7 @@ fun NavGraph(
     var drawerHasFocus by remember { mutableStateOf(false) }
     val drawerFocusAllowed = showDrawer && selectedMediaId == null &&
         contextMediaId == null && contextFocusRequester == null && !detailsAwaitingFocusReturn
-    val drawerCanReceiveFocus = drawerFocusAllowed && !drawerFocusHandoff
+    val drawerCanReceiveFocus = drawerFocusAllowed && !drawerFocusHandoff && !isSubpage
     val focusScope = rememberCoroutineScope()
     val pendingFocusJob = remember { arrayOfNulls<Job>(1) }
 
@@ -330,6 +345,26 @@ fun NavGraph(
             kotlinx.coroutines.yield()
             runCatching { targetRequester.requestFocus() }
             drawerOpeningRequested = false
+        }
+    }
+    val popSubpage: () -> Unit = {
+        if (backstack.size > 1) {
+            backstack.removeAt(backstack.lastIndex)
+            val parentKey = backstack.lastOrNull { it !is Destination.Player }?.focusKey()
+            if (!usesMouse && parentKey != null) {
+                val primary = lastFocusedRequesters[parentKey]
+                val fallback = contentEntryRequesters.getOrPut(parentKey) { FocusRequester() }
+                requestFocusWhenReady(primary ?: fallback, fallback)
+            }
+        }
+    }
+    val pushSubpage: (Destination) -> Unit = { target ->
+        drawerState.setValue(DrawerValue.Closed)
+        backstack.add(target)
+        val targetKey = target.focusKey()
+        if (!usesMouse && targetKey != null) {
+            val entry = contentEntryRequesters.getOrPut(targetKey) { FocusRequester() }
+            requestFocusWhenReady(entry)
         }
     }
     val desktopShortcuts = LocalDesktopShortcuts.current
@@ -510,6 +545,9 @@ fun NavGraph(
                     backstack = backstack,
                     displayedDestinations = backstack.filterNot { it is Destination.Player },
                     libraryHubEntries = hiddenLibraryHubEntries,
+                    subpageParentLabel = subpageParentLabel,
+                    onPushSubpage = pushSubpage,
+                    onPopSubpage = popSubpage,
                     browsingPaused = !showDrawer || selectedMediaId != null || contextMediaId != null || drawerState.currentValue == DrawerValue.Open,
                     drawerRequesters = drawerRequesters,
                     contentEntryRequesters = contentEntryRequesters,
@@ -586,6 +624,20 @@ fun NavGraph(
                         },
                         content = browsingContent,
                     )
+                    }
+                } else if (isSubpage) {
+                    // subpages (Library Hub sections, Categories detail, Collections, A–Z) hide
+                    // the TV sidebar rail and use evenly-wrapped 12dp margins with a clear Back top bar
+                    val containerShape = RoundedCornerShape(28.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(ApertureTheme.colorScheme.surfaceContainerLow)
+                            .padding(12.dp)
+                            .clip(containerShape)
+                            .background(ApertureTheme.colorScheme.surface)
+                    ) {
+                        browsingContent()
                     }
                 } else {
                 NavigationDrawer(
@@ -872,6 +924,9 @@ fun NavGraph(
                         backstack = backstack,
                         displayedDestinations = listOf(currentDestination),
                         libraryHubEntries = hiddenLibraryHubEntries,
+                        subpageParentLabel = null,
+                        onPushSubpage = pushSubpage,
+                        onPopSubpage = popSubpage,
                         browsingPaused = true,
                         drawerRequesters = emptyMap(),
                         contentEntryRequesters = contentEntryRequesters,
@@ -926,14 +981,8 @@ fun NavGraph(
             ) {
                 if (drawerState.currentValue == DrawerValue.Open) {
                     closeDrawerAndRestoreFocus()
-                } else if (
-                    backstack.size > 1 && (
-                        currentDestination is Destination.Category ||
-                            currentDestination is Destination.Collection ||
-                            backstack.getOrNull(backstack.lastIndex - 1) is Destination.LibraryHub
-                        )
-                ) {
-                    backstack.removeAt(backstack.lastIndex)
+                } else if (isSubpage) {
+                    popSubpage()
                 } else {
                     openDrawer()
                 }
@@ -1053,6 +1102,7 @@ private fun Destination.focusKey(): String? = when (this) {
     Destination.Settings -> "settings"
     is Destination.Library -> "library:$libraryId"
     Destination.LibraryHub -> "library_hub"
+    is Destination.AllTitles -> "all_titles:$filter"
     is Destination.Collection -> "collection:$collectionId"
     is Destination.Player -> null
 }
@@ -1108,11 +1158,14 @@ private fun NavContent(
     backstack: NavBackStack<Destination>,
     displayedDestinations: List<Destination>,
     libraryHubEntries: List<me.xdan.aperture.ui.screen.libraryhub.LibraryHubEntry>,
+    subpageParentLabel: String?,
+    onPushSubpage: (Destination) -> Unit,
+    onPopSubpage: () -> Unit,
     browsingPaused: Boolean,
     onMediaClick: (String, Long, FocusRequester, Boolean) -> Unit,
     onMediaLongClick: (String, me.xdan.aperture.data.local.entity.MediaEntity, FocusRequester, Boolean, Boolean, Boolean) -> Unit,
     drawerRequesters: Map<String, FocusRequester>,
-    contentEntryRequesters: Map<String, FocusRequester>,
+    contentEntryRequesters: MutableMap<String, FocusRequester>,
     homeRestoreFocusKey: String?,
     settingsRestoreFocusKey: String?,
     onHomeFocusKeyChanged: (String) -> Unit,
@@ -1158,9 +1211,10 @@ private fun NavContent(
     ) { destination ->
         NavEntry<Destination>(destination) {
             val focusKey = destination.focusKey()
-            val drawerFocusRequester = focusKey?.let(drawerRequesters::get)
-            val contentEntryFocusRequester = focusKey?.let(contentEntryRequesters::get)
-                ?: FocusRequester.Default
+            val drawerFocusRequester = if (subpageParentLabel != null) null else focusKey?.let(drawerRequesters::get)
+            val contentEntryFocusRequester = focusKey?.let { key ->
+                contentEntryRequesters.getOrPut(key) { FocusRequester() }
+            } ?: FocusRequester.Default
             val mediaClick: (Long, FocusRequester) -> Unit = { mediaId, requester ->
                 focusKey?.let { onMediaClick(it, mediaId, requester, false) }
             }
@@ -1200,7 +1254,7 @@ private fun NavContent(
             val openCatalogItem: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { item, from ->
                 val jfKey = item.key as? MediaKey.Jellyfin
                 if (item.kind == me.xdan.aperture.domain.catalog.CatalogItem.Kind.COLLECTION && jfKey != null) {
-                    backstack.add(Destination.Collection(jfKey.itemId, item.title))
+                    onPushSubpage(Destination.Collection(jfKey.itemId, item.title))
                 } else {
                     details.open(item, from)
                 }
@@ -1255,7 +1309,7 @@ private fun NavContent(
                     is Destination.Categories -> {
                         me.xdan.aperture.ui.screen.categories.CategoriesScreen(
                             viewModel = koinViewModel(),
-                            onOpenCategory = { name -> backstack.add(Destination.Category(name)) },
+                            onOpenCategory = { name -> onPushSubpage(Destination.Category(name)) },
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused,
@@ -1265,13 +1319,11 @@ private fun NavContent(
                         me.xdan.aperture.ui.screen.categories.CategoryDetailScreen(
                             categoryName = destination.name,
                             viewModel = koinViewModel(),
-                            onBack = {
-                                if (backstack.size > 1) backstack.removeAt(backstack.lastIndex)
-                            },
+                            onBack = onPopSubpage,
                             onMediaClick = mediaClick,
                             onMediaLongClick = mediaLongClick,
                             onRemoteClick = openCatalogItem,
-                            drawerFocusRequester = drawerFocusRequester,
+                            drawerFocusRequester = null,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused,
                         )
@@ -1291,31 +1343,35 @@ private fun NavContent(
                     }
                     is Destination.Movies -> {
                         MoviesScreen(
-                        viewModel = koinViewModel(),
-                        onMediaClick = mediaClick,
-                        onMediaLongClick = mediaLongClick,
-                        drawerFocusRequester = drawerFocusRequester,
-                        contentEntryFocusRequester = contentEntryFocusRequester,
-                        onContentFocused = contentFocused,
-                        onActiveMediaChanged = onActiveMediaChanged,
-                            onRemoteClick = openCatalogItem
+                            viewModel = koinViewModel(),
+                            onMediaClick = mediaClick,
+                            onMediaLongClick = mediaLongClick,
+                            drawerFocusRequester = drawerFocusRequester,
+                            contentEntryFocusRequester = contentEntryFocusRequester,
+                            onContentFocused = contentFocused,
+                            onActiveMediaChanged = onActiveMediaChanged,
+                            onRemoteClick = openCatalogItem,
+                            browsingPaused = currentBrowsingPaused || details.item != null || details.menu != null,
+                            onOpenAz = { onPushSubpage(Destination.AllTitles("movies")) },
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }
                     is Destination.Shows -> {
                         ShowsScreen(
-                        viewModel = koinViewModel(),
-                        onMediaClick = episodeAwareMediaClick,
-                        onMediaLongClick = { media, requester, fromContinue, opensToRight, episodeOnly ->
-                            focusKey?.let {
-                                onMediaLongClick(it, media, requester, fromContinue, opensToRight, episodeOnly)
-                            }
-                        },
-                        drawerFocusRequester = drawerFocusRequester,
-                        contentEntryFocusRequester = contentEntryFocusRequester,
-                        onContentFocused = contentFocused,
-                        onActiveMediaChanged = onActiveMediaChanged,
-                            onRemoteClick = openCatalogItem
+                            viewModel = koinViewModel(),
+                            onMediaClick = episodeAwareMediaClick,
+                            onMediaLongClick = { media, requester, fromContinue, opensToRight, episodeOnly ->
+                                focusKey?.let {
+                                    onMediaLongClick(it, media, requester, fromContinue, opensToRight, episodeOnly)
+                                }
+                            },
+                            drawerFocusRequester = drawerFocusRequester,
+                            contentEntryFocusRequester = contentEntryFocusRequester,
+                            onContentFocused = contentFocused,
+                            onActiveMediaChanged = onActiveMediaChanged,
+                            onRemoteClick = openCatalogItem,
+                            browsingPaused = currentBrowsingPaused || details.item != null || details.menu != null,
+                            onOpenAz = { onPushSubpage(Destination.AllTitles("shows")) },
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }
@@ -1336,28 +1392,47 @@ private fun NavContent(
                             onItemClick = openCatalogItem,
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
-                            onContentFocused = contentFocused
+                            onContentFocused = contentFocused,
+                            subpageParentLabel = subpageParentLabel,
+                            onSubpageBack = onPopSubpage.takeIf { subpageParentLabel != null },
+                            browsingPaused = currentBrowsingPaused || details.item != null || details.menu != null,
+                            onOpenAz = { filter -> onPushSubpage(Destination.AllTitles(filter)) },
                         )
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
                     }
                     is Destination.LibraryHub -> {
                         me.xdan.aperture.ui.screen.libraryhub.LibraryHubScreen(
                             entries = libraryHubEntries,
-                            onOpenDestination = { target -> backstack.add(target) },
+                            onOpenDestination = onPushSubpage,
                             drawerFocusRequester = drawerFocusRequester,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused,
                         )
                     }
+                    is Destination.AllTitles -> {
+                        me.xdan.aperture.ui.screen.libraryhub.LibraryAzScreen(
+                            filter = destination.filter,
+                            viewModel = koinViewModel(key = "all_titles:${destination.filter}") {
+                                org.koin.core.parameter.parametersOf(destination.filter)
+                            },
+                            parentLabel = subpageParentLabel ?: "Library",
+                            onBack = onPopSubpage,
+                            onMediaClick = mediaClick,
+                            onMediaLongClick = mediaLongClick,
+                            onRemoteClick = openCatalogItem,
+                            contentEntryFocusRequester = contentEntryFocusRequester,
+                            onContentFocused = contentFocused,
+                        )
+                        me.xdan.aperture.ui.screen.jellyfin.JellyfinDetailsHost(details, onPlayJellyfin)
+                    }
                     is Destination.Collection -> {
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinCollectionScreen(
                             collectionId = destination.collectionId,
                             collectionTitle = destination.title,
-                            onBack = {
-                                if (backstack.size > 1) backstack.removeAt(backstack.lastIndex)
-                            },
+                            parentLabel = subpageParentLabel ?: "Collections",
+                            onBack = onPopSubpage,
                             onItemClick = openCatalogItem,
-                            drawerFocusRequester = drawerFocusRequester,
+                            drawerFocusRequester = null,
                             contentEntryFocusRequester = contentEntryFocusRequester,
                             onContentFocused = contentFocused,
                         )

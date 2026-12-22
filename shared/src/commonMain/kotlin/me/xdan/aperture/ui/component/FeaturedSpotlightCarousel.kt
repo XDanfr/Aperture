@@ -1,10 +1,17 @@
 package me.xdan.aperture.ui.component
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -149,10 +156,12 @@ fun FeaturedSpotlightCarousel(
         activeIndex = carouselState.activeItemIndex,
     )
 
+    var activeSlideReady by remember { mutableStateOf(false) }
+
     val spotlightFillProgress = rememberSpotlightAutoAdvanceProgress(
         itemCount = items.size,
         activeIndex = carouselState.activeItemIndex,
-        paused = browsingPaused,
+        paused = browsingPaused || !activeSlideReady,
         onAdvance = {
             // Keep focus anchored on the outer Carousel box before swapping slides so hasFocus
             // stays true continuously (zero border flicker), and never touch focus if unfocused
@@ -229,100 +238,126 @@ fun FeaturedSpotlightCarousel(
                     val item = items[index]
                     val buttonRequester = buttonRequesters[index]
                     val platformContext = LocalPlatformContext.current
+                    var backdropResolved by remember(item.id, item.backdrop) {
+                        mutableStateOf(item.backdrop.isNullOrBlank())
+                    }
+                    var logoResolved by remember(item.id, item.logo) {
+                        mutableStateOf(item.logo.isNullOrBlank())
+                    }
+                    var loadTimedOut by remember(item.id) { mutableStateOf(false) }
+                    LaunchedEffect(item.id) {
+                        delay(2_200)
+                        loadTimedOut = true
+                    }
+                    val slideReady = (backdropResolved && logoResolved) || loadTimedOut
+                    LaunchedEffect(slideReady, index, carouselState.activeItemIndex) {
+                        if (index == carouselState.activeItemIndex) {
+                            activeSlideReady = slideReady
+                        }
+                    }
+                    val contentAlpha by animateFloatAsState(
+                        targetValue = if (slideReady) 1f else 0f,
+                        animationSpec = tween(260),
+                        label = "spotlightSlideAlpha",
+                    )
 
                     Box(Modifier.fillMaxSize()) {
-                        if (item.backdrop.isNullOrBlank()) {
-                            ArtworkFallback(
-                                title = item.title,
-                                isFocused = false,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            val resolvedUrl = remember(item.backdrop, backdropSpec) {
-                                if (item.backdrop.startsWith("http://") ||
-                                    item.backdrop.startsWith("https://") ||
-                                    item.backdrop.startsWith("content://")
-                                ) {
-                                    item.backdrop
-                                } else {
-                                    backdropImageUrl(item.backdrop, backdropSpec)
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
+                            if (item.backdrop.isNullOrBlank()) {
+                                ArtworkFallback(
+                                    title = item.title,
+                                    isFocused = false,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                val resolvedUrl = remember(item.backdrop, backdropSpec) {
+                                    if (item.backdrop.startsWith("http://") ||
+                                        item.backdrop.startsWith("https://") ||
+                                        item.backdrop.startsWith("content://")
+                                    ) {
+                                        item.backdrop
+                                    } else {
+                                        backdropImageUrl(item.backdrop, backdropSpec)
+                                    }
                                 }
+                                val backdropRequest = remember(resolvedUrl, backdropSpec, platformContext) {
+                                    ImageRequest.Builder(platformContext)
+                                        .data(resolvedUrl)
+                                        .size(backdropSpec.widthPx, backdropSpec.heightPx)
+                                        .crossfade(false)
+                                        .build()
+                                }
+                                AsyncImage(
+                                    model = backdropRequest,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    onSuccess = { backdropResolved = true },
+                                    onError = { backdropResolved = true },
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
-                            val backdropRequest = remember(resolvedUrl, backdropSpec, platformContext) {
-                                ImageRequest.Builder(platformContext)
-                                    .data(resolvedUrl)
-                                    .size(backdropSpec.widthPx, backdropSpec.heightPx)
-                                    .crossfade(false)
-                                    .build()
+
+                            // cinematic scrim tailored to Immersive vs Card guidelines
+                            if (isCard) {
+                                CardCarouselScrim()
+                            } else {
+                                ImmersiveCarouselScrim(backgroundColor = pageBackground)
                             }
-                            AsyncImage(
-                                model = backdropRequest,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
 
-                        // cinematic scrim tailored to Immersive vs Card guidelines
-                        if (isCard) {
-                            CardCarouselScrim()
-                        } else {
-                            ImmersiveCarouselScrim(backgroundColor = pageBackground)
-                        }
+                            if (expressiveFlourishes) {
+                                ExpressiveWatermarkShape(
+                                    shape = MaterialShapes.SoftBurst.toShape(),
+                                    tint = primary.copy(alpha = 0.09f),
+                                    size = 210.dp,
+                                    rotationDegrees = 16f,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .graphicsLayer { translationX = 52f; translationY = -52f }
+                                )
+                            }
 
-                        if (expressiveFlourishes) {
-                            ExpressiveWatermarkShape(
-                                shape = MaterialShapes.SoftBurst.toShape(),
-                                tint = primary.copy(alpha = 0.09f),
-                                size = 210.dp,
-                                rotationDegrees = 16f,
+                            // content block: Overline -> Title/Logo -> Description -> Progress -> CTA
+                            Column(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .graphicsLayer { translationX = 52f; translationY = -52f }
-                            )
-                        }
-
-                        // content block: Overline -> Title/Logo -> Description -> Progress -> CTA
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(
-                                    start = if (isCard) 32.dp else if (usesMouse) 36.dp else 48.dp,
-                                    end = if (isCard) 32.dp else 48.dp,
-                                    bottom = if (isCard) 28.dp else 32.dp,
-                                )
-                                .fillMaxWidth(if (usesMouse) 0.54f else 0.58f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (!item.overline.isNullOrBlank()) {
-                                Text(
-                                    text = item.overline,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.80f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            TitleLogo(
-                                logoPathOrUrl = item.logo,
-                                title = item.title,
-                                maxHeight = if (usesMouse) 96.dp else if (isCard) 76.dp else 88.dp,
-                                maxWidth = if (usesMouse) 400.dp else 360.dp,
-                                alignment = Alignment.BottomStart,
-                                fallback = {
+                                    .align(Alignment.BottomStart)
+                                    .padding(
+                                        start = if (isCard) 32.dp else if (usesMouse) 36.dp else 48.dp,
+                                        end = if (isCard) 32.dp else 48.dp,
+                                        bottom = if (isCard) 28.dp else 32.dp,
+                                    )
+                                    .fillMaxWidth(if (usesMouse) 0.54f else 0.58f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (!item.overline.isNullOrBlank()) {
                                     Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.displayMedium.copy(
-                                            fontFamily = ApertureBrandFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = Color.White,
-                                        maxLines = 2,
+                                        text = item.overline,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White.copy(alpha = 0.80f),
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                            )
+
+                                TitleLogo(
+                                    logoPathOrUrl = item.logo,
+                                    title = item.title,
+                                    maxHeight = if (usesMouse) 96.dp else if (isCard) 76.dp else 88.dp,
+                                    maxWidth = if (usesMouse) 400.dp else 360.dp,
+                                    alignment = Alignment.BottomStart,
+                                    onResolved = { logoResolved = true },
+                                    fallback = {
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.displayMedium.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = Color.White,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                )
 
                             if (!item.overview.isNullOrBlank()) {
                                 Text(
@@ -415,6 +450,15 @@ fun FeaturedSpotlightCarousel(
                                     }
                                 }
                             }
+                        }
+                        }
+
+                        if (!slideReady) {
+                            SpotlightSkeletonLoadingOverlay(
+                                isCard = isCard,
+                                backgroundColor = pageBackground,
+                                primaryColor = primary,
+                            )
                         }
                     }
                 }
@@ -564,6 +608,87 @@ private fun CardCarouselScrim() {
                         )
                     )
                 )
+        )
+    }
+}
+
+/**
+ * subtle M3 Expressive skeleton + centered ContainedLoadingIndicator shown inside Spotlight
+ * until the slide's backdrop and clearlogo resolve (or fail)
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SpotlightSkeletonLoadingOverlay(
+    isCard: Boolean,
+    backgroundColor: Color,
+    primaryColor: Color,
+) {
+    val pulse = rememberInfiniteTransition(label = "spotlightSkeletonPulse")
+    val shimmerAlpha by pulse.animateFloat(
+        initialValue = 0.10f,
+        targetValue = 0.22f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "spotlightSkeletonAlpha",
+    )
+    val baseColor = if (isCard) ApertureTheme.colorScheme.surfaceContainerLow else backgroundColor
+    val barColor = ApertureTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(baseColor)
+    ) {
+        // subtle skeleton placeholders matching the bottom-left content block
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = if (isCard) 32.dp else if (usesMouse) 36.dp else 48.dp,
+                    bottom = if (isCard) 28.dp else 32.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .width(140.dp)
+                    .height(12.dp)
+                    .clip(CircleShape)
+                    .background(barColor)
+            )
+            Box(
+                Modifier
+                    .width(280.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(barColor)
+            )
+            Box(
+                Modifier
+                    .width(340.dp)
+                    .height(14.dp)
+                    .clip(CircleShape)
+                    .background(barColor.copy(alpha = shimmerAlpha * 0.75f))
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .width(148.dp)
+                    .height(44.dp)
+                    .clip(CircleShape)
+                    .background(primaryColor.copy(alpha = shimmerAlpha + 0.08f))
+            )
+        }
+
+        // centered M3 Expressive ContainedLoadingIndicator
+        ContainedLoadingIndicator(
+            containerColor = ApertureTheme.colorScheme.primaryContainer,
+            indicatorColor = ApertureTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(56.dp),
         )
     }
 }

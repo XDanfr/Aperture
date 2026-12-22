@@ -90,10 +90,12 @@ fun TitleLogo(
     maxWidth: Dp = 360.dp,
     alignment: Alignment = Alignment.BottomStart,
     backdropGlow: Boolean = true,
+    onResolved: (() -> Unit)? = null,
     fallback: @Composable () -> Unit
 ) {
     val url = remember(logoPathOrUrl) { artworkUrl(logoPathOrUrl, "w500") }
     if (url == null) {
+        androidx.compose.runtime.LaunchedEffect(logoPathOrUrl) { onResolved?.invoke() }
         Box(modifier = modifier, contentAlignment = alignment) { fallback() }
         return
     }
@@ -144,8 +146,12 @@ fun TitleLogo(
                 onSuccess = { state ->
                     tintWhite = runCatching { state.result.image.isVeryDarkLogo() }.getOrDefault(false)
                     loaded = true
+                    onResolved?.invoke()
                 },
-                onError = { failed = true },
+                onError = {
+                    failed = true
+                    onResolved?.invoke()
+                },
                 modifier = Modifier
                     .widthIn(max = maxWidth)
                     .heightIn(max = maxHeight)

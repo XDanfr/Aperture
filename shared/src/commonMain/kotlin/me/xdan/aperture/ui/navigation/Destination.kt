@@ -34,9 +34,13 @@ sealed interface Destination : NavKey {
     @Serializable
     data class Library(val libraryId: String) : Destination
 
-    /** hub for unselected/hidden sidebar sections (e.g. Discover, Home Media, My List). */
+    /** hub for unselected/hidden sidebar sections and A-Z views */
     @Serializable
     data object LibraryHub : Destination
+
+    /** Unified A-Z catalog view opened from [LibraryHub] ("all", "movies", or "shows") */
+    @Serializable
+    data class AllTitles(val filter: String = "all") : Destination
 
     /** titles belonging to a Jellyfin Collection (BoxSet) */
     @Serializable

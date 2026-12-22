@@ -22,6 +22,7 @@ private val destinationConfiguration = SavedStateConfiguration {
             subclass(Destination.Category::class)
             subclass(Destination.Library::class)
             subclass(Destination.LibraryHub::class)
+            subclass(Destination.AllTitles::class)
             subclass(Destination.Collection::class)
             subclass(Destination.Settings::class)
             subclass(Destination.Player::class)

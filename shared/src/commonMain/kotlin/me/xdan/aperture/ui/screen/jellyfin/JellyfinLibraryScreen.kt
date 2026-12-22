@@ -48,9 +48,60 @@ fun JellyfinLibraryScreen(
     onItemClick: (CatalogItem, FocusRequester) -> Unit,
     drawerFocusRequester: FocusRequester? = null,
     contentEntryFocusRequester: FocusRequester = FocusRequester.Default,
-    onContentFocused: (FocusRequester) -> Unit = {}
+    onContentFocused: (FocusRequester) -> Unit = {},
+    subpageParentLabel: String? = null,
+    onSubpageBack: (() -> Unit)? = null,
+    browsingPaused: Boolean = false,
+    onOpenAz: ((String) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
+    val isDiscoveryHub = subpageParentLabel == null &&
+        (state.collectionType == "movies" || state.collectionType == "tvshows")
+
+    if (isDiscoveryHub) {
+        val rawItems = state.items
+        if (rawItems == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+            }
+            return
+        }
+        if (rawItems.isNotEmpty()) {
+            val isShows = state.collectionType == "tvshows"
+            val hubItems = remember(rawItems) {
+                rawItems.map { item ->
+                    me.xdan.aperture.ui.component.HubMediaItem(
+                        id = item.key.stableId,
+                        title = item.title,
+                        year = item.year,
+                        overview = item.overview,
+                        poster = item.poster,
+                        backdrop = item.backdrop,
+                        logo = item.logo,
+                        genres = item.genres,
+                        rating = item.rating,
+                        officialRating = item.officialRating,
+                        progress = item.progress,
+                        played = item.played,
+                        dateAdded = item.dateAdded ?: 0L,
+                        catalogItem = item,
+                    )
+                }
+            }
+            me.xdan.aperture.ui.component.MediaHubDiscoveryView(
+                hubTitle = state.name.ifBlank { if (isShows) "TV Shows" else "Movies" },
+                isShows = isShows,
+                items = hubItems,
+                browsingPaused = browsingPaused,
+                drawerFocusRequester = drawerFocusRequester,
+                contentEntryFocusRequester = contentEntryFocusRequester,
+                onContentFocused = onContentFocused,
+                onOpenRemote = onItemClick,
+                onOpenAz = onOpenAz?.let { cb -> { cb(if (isShows) "shows" else "movies") } },
+            )
+            return
+        }
+    }
     val screenFilter = me.xdan.aperture.ui.navigation.LocalScreenFilterQuery.current.trim()
     val items = remember(state.items, screenFilter) {
         val raw = state.items ?: return@remember null
@@ -66,8 +117,19 @@ fun JellyfinLibraryScreen(
     LaunchedEffect(state.query, screenFilter) { gridState.scrollToItem(0) }
     val scope = rememberCoroutineScope()
     val cardRequesters = remember { mutableMapOf<Int, FocusRequester>() }
+    val backButtonRequester = remember { FocusRequester() }
     // where focus goes after a letter jump, once the target card has been composed
     var pendingFocusIndex by remember { mutableStateOf<Int?>(null) }
+
+    // ensure focus lands reliably when opened as a subpage (e.g. from Library Hub).
+    LaunchedEffect(subpageParentLabel != null, items?.isNotEmpty()) {
+        if (usesMouse || subpageParentLabel == null) return@LaunchedEffect
+        val target = if (!items.isNullOrEmpty()) contentEntryFocusRequester else backButtonRequester
+        repeat(24) {
+            withFrameNanos { }
+            if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
+    }
 
     LaunchedEffect(pendingFocusIndex) {
         val index = pendingFocusIndex ?: return@LaunchedEffect
@@ -89,17 +151,28 @@ fun JellyfinLibraryScreen(
                 .padding(start = 32.dp, end = 16.dp, top = 24.dp)
                 .graphicsLayer { clip = false }
         ) {
-            // header: name and count, then sort and filters
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(state.name, style = MaterialTheme.typography.headlineLarge)
-                Spacer(Modifier.width(ApertureTheme.spacing.medium))
-                if (items != null) {
-                    Text(
-                        "%,d %s".format(items.size, if (items.size == 1) "title" else "titles"),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
+            // header: subpage top bar when opened from Library Hub, otherwise standard title + count
+            if (subpageParentLabel != null && onSubpageBack != null) {
+                me.xdan.aperture.ui.component.SubpageTopBar(
+                    parentLabel = subpageParentLabel,
+                    title = state.name,
+                    countLabel = items?.let { "%,d %s".format(it.size, if (it.size == 1) "title" else "titles") },
+                    onBack = onSubpageBack,
+                    backFocusRequester = backButtonRequester,
+                    onBackFocused = onContentFocused,
+                )
+            } else {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(state.name, style = MaterialTheme.typography.headlineLarge)
+                    Spacer(Modifier.width(ApertureTheme.spacing.medium))
+                    if (items != null) {
+                        Text(
+                            "%,d %s".format(items.size, if (items.size == 1) "title" else "titles"),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(ApertureTheme.spacing.medium))
@@ -109,7 +182,7 @@ fun JellyfinLibraryScreen(
                 onSort = viewModel::sortBy,
                 onUpdate = viewModel::update,
                 firstModifier = (if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
-                    // with no cards, the sort button is where the page starts
+                    // with no cards, the sort button is where the page starts :p
                     .then(if (items.isNullOrEmpty()) Modifier.focusRequester(contentEntryFocusRequester) else Modifier)
             )
             Spacer(Modifier.height(ApertureTheme.spacing.medium))

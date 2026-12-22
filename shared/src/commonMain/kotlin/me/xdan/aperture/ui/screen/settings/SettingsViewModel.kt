@@ -66,6 +66,11 @@ class SettingsViewModel constructor(
         SharingStarted.WhileSubscribed(5_000),
         false
     )
+    val includeDiscoverInAllAz = userPreferencesRepository.includeDiscoverInAllAz.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        false
+    )
     val showPresentationMode = userPreferencesRepository.showPresentationMode.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -205,6 +210,10 @@ class SettingsViewModel constructor(
 
     fun setExpressiveFlourishes(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setExpressiveFlourishes(enabled) }
+    }
+
+    fun setIncludeDiscoverInAllAz(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setIncludeDiscoverInAllAz(enabled) }
     }
 
     fun setAutoSkipSegments(enabled: Boolean) {

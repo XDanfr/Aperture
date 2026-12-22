@@ -357,9 +357,13 @@ fun CategoryDetailScreen(
         }
     }
 
+    val backButtonRequester = remember { FocusRequester() }
     LaunchedEffect(entries.isNotEmpty()) {
-        if (!usesMouse && entries.isNotEmpty()) {
-            runCatching { contentEntryFocusRequester.requestFocus() }
+        if (usesMouse) return@LaunchedEffect
+        val target = if (entries.isNotEmpty()) contentEntryFocusRequester else backButtonRequester
+        repeat(24) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
 
@@ -376,48 +380,15 @@ fun CategoryDetailScreen(
             )
             .graphicsLayer { clip = false }
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (usesMouse) {
-                M3Surface(
-                    shape = CircleShape,
-                    color = ApertureTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = ApertureTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onBack)
-                        .pointerHoverIcon(PointerIcon.Hand),
-                ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Categories", modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-            Text(
-                text = bucket?.name ?: categoryName,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = ApertureBrandFontFamily,
-                    fontWeight = FontWeight.Bold,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            M3Surface(
-                shape = CircleShape,
-                color = ApertureTheme.colorScheme.surfaceContainerHigh,
-                contentColor = ApertureTheme.colorScheme.onSurfaceVariant,
-            ) {
-                Text(
-                    text = if (entries.size == allEntries.size) "${allEntries.size}" else "${entries.size} of ${allEntries.size}",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
+        me.xdan.aperture.ui.component.SubpageTopBar(
+            parentLabel = "Categories",
+            title = bucket?.name ?: categoryName,
+            countLabel = if (entries.size == allEntries.size) "${allEntries.size}" else "${entries.size} of ${allEntries.size}",
+            onBack = onBack,
+            backFocusRequester = backButtonRequester,
+            onBackFocused = onContentFocused,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
 
         if (entries.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

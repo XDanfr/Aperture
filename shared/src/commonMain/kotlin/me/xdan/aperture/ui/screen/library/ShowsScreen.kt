@@ -52,11 +52,14 @@ fun ShowsScreen(
     contentEntryFocusRequester: FocusRequester,
     onContentFocused: (FocusRequester) -> Unit,
     onActiveMediaChanged: (Long) -> Unit,
-    onRemoteClick: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { _, _ -> }
+    onRemoteClick: (me.xdan.aperture.domain.catalog.CatalogItem, FocusRequester) -> Unit = { _, _ -> },
+    browsingPaused: Boolean = false,
+    onOpenAz: (() -> Unit)? = null,
 ) {
     val groups by viewModel.showGroups.collectAsState()
     val presentationMode by viewModel.showPresentationMode.collectAsState()
     val showGrid by viewModel.showGrid.collectAsState()
+    val progressMap by viewModel.progressByMediaId.collectAsState()
     // grouped view also counts server-only shows (hybrid); the episodes view is local only
     if (if (presentationMode == "episodes") groups.isEmpty() else showGrid.total == 0) {
         EmptyLibrary("No TV shows found.", drawerFocusRequester, contentEntryFocusRequester, onContentFocused)
@@ -74,17 +77,67 @@ fun ShowsScreen(
             onActiveMediaChanged = onActiveMediaChanged
         )
     } else {
-        GroupedShowsGrid(
-            grid = showGrid,
-            onSort = viewModel::sortShows,
-            onRemoteClick = onRemoteClick,
-            onUpdate = viewModel::updateShows,
-            onMediaClick = onMediaClick,
-            onMediaLongClick = onMediaLongClick,
+        val hubItems = remember(showGrid.items, progressMap) {
+            showGrid.items.map { entry ->
+                when (entry) {
+                    is GridEntry.Local -> {
+                        val g = entry.value
+                        val rep = g.representative
+                        val epProgress = g.episodes.mapNotNull { progressMap[it.id] }
+                        val latest = epProgress.maxByOrNull { it.lastUpdated }
+                        val pct = if (latest != null && latest.duration > 0L) (latest.position.toFloat() / latest.duration.toFloat()).coerceIn(0f, 1f) else 0f
+                        me.xdan.aperture.ui.component.HubMediaItem(
+                            id = entry.key,
+                            title = g.title,
+                            year = rep.year,
+                            overview = rep.overview,
+                            poster = rep.posterPath,
+                            backdrop = rep.backdropPath,
+                            logo = rep.logoPath,
+                            genres = rep.genres?.split(",", "|", "/")?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
+                            rating = rep.rating,
+                            progress = pct,
+                            played = epProgress.isNotEmpty() && epProgress.all { it.isCompleted },
+                            dateAdded = rep.dateAdded,
+                            lastPlayedAt = latest?.lastUpdated ?: 0L,
+                            localMedia = rep,
+                        )
+                    }
+                    is GridEntry.Remote -> {
+                        val item = entry.item
+                        me.xdan.aperture.ui.component.HubMediaItem(
+                            id = entry.key,
+                            title = item.title,
+                            year = item.year,
+                            overview = item.overview,
+                            poster = item.poster,
+                            backdrop = item.backdrop,
+                            logo = item.logo,
+                            genres = item.genres,
+                            rating = item.rating,
+                            officialRating = item.officialRating,
+                            progress = item.progress,
+                            played = item.played,
+                            dateAdded = item.dateAdded ?: 0L,
+                            catalogItem = item,
+                        )
+                    }
+                }
+            }
+        }
+        me.xdan.aperture.ui.component.MediaHubDiscoveryView(
+            hubTitle = "TV Shows",
+            isShows = true,
+            items = hubItems,
+            browsingPaused = browsingPaused,
             drawerFocusRequester = drawerFocusRequester,
             contentEntryFocusRequester = contentEntryFocusRequester,
             onContentFocused = onContentFocused,
-            onActiveMediaChanged = onActiveMediaChanged
+            onOpenLocal = { media, req -> onMediaClick(media.id, req, false) },
+            onLongClickLocal = { media, req, opensRight -> onMediaLongClick(media, req, false, opensRight, false) },
+            onOpenRemote = onRemoteClick,
+            onActiveLocalMediaChanged = onActiveMediaChanged,
+            onOpenAz = onOpenAz,
         )
     }
 }

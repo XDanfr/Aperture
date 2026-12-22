@@ -28,6 +28,7 @@ class UserPreferencesRepositoryImpl(
     private val ROUNDED_SPOTLIGHT = ProfileKey("rounded_spotlight", ::booleanPreferencesKey)
     private val SEASONAL_TOUCHES = ProfileKey("seasonal_touches", ::booleanPreferencesKey)
     private val EXPRESSIVE_FLOURISHES = ProfileKey("expressive_flourishes", ::booleanPreferencesKey)
+    private val INCLUDE_DISCOVER_IN_ALL_AZ = ProfileKey("include_discover_in_all_az", ::booleanPreferencesKey)
     private val THEME_ID = ProfileKey("theme_id", ::stringPreferencesKey)
     private val TUTORIAL_REQUIRED = booleanPreferencesKey("tutorial_required")
     private val SHOW_PRESENTATION_MODE = ProfileKey("show_presentation_mode", ::stringPreferencesKey)
@@ -60,7 +61,7 @@ class UserPreferencesRepositoryImpl(
     private fun <T> Preferences.profileKey(key: ProfileKey<T>): Preferences.Key<T> = key.of(activeProfile())
 
     private val profileKeys = listOf(
-        HIDE_FINISHED_FROM_SPOTLIGHT, FINISHED_SPOTLIGHT_EXCLUSION_DAYS, ROUNDED_SPOTLIGHT, SEASONAL_TOUCHES, EXPRESSIVE_FLOURISHES, THEME_ID,
+        HIDE_FINISHED_FROM_SPOTLIGHT, FINISHED_SPOTLIGHT_EXCLUSION_DAYS, ROUNDED_SPOTLIGHT, SEASONAL_TOUCHES, EXPRESSIVE_FLOURISHES, INCLUDE_DISCOVER_IN_ALL_AZ, THEME_ID,
         SHOW_PRESENTATION_MODE, SUBTITLE_TEXT_SCALE, SUBTITLE_COLOUR, SUBTITLE_BACKGROUND_OPACITY,
         CLASSIC_PLAYER_CONTROLS, AUTO_SKIP_SEGMENTS
     )
@@ -100,6 +101,9 @@ class UserPreferencesRepositoryImpl(
 
     override val expressiveFlourishes: Flow<Boolean> = dataStore.data
         .map { preferences -> preferences[preferences.profileKey(EXPRESSIVE_FLOURISHES)] ?: false }
+
+    override val includeDiscoverInAllAz: Flow<Boolean> = dataStore.data
+        .map { preferences -> preferences[preferences.profileKey(INCLUDE_DISCOVER_IN_ALL_AZ)] ?: false }
 
     override val finishedSpotlightExclusionDays: Flow<Int> = dataStore.data
         .map { preferences -> preferences[preferences.profileKey(FINISHED_SPOTLIGHT_EXCLUSION_DAYS)] ?: 14 }
@@ -255,5 +259,9 @@ class UserPreferencesRepositoryImpl(
 
     override suspend fun setExpressiveFlourishes(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[preferences.profileKey(EXPRESSIVE_FLOURISHES)] = enabled }
+    }
+
+    override suspend fun setIncludeDiscoverInAllAz(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[preferences.profileKey(INCLUDE_DISCOVER_IN_ALL_AZ)] = enabled }
     }
 }
