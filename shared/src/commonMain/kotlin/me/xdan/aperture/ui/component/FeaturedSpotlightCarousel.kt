@@ -124,6 +124,17 @@ fun FeaturedSpotlightCarousel(
     val carouselFocusRequester = entryFocusRequester ?: remember { FocusRequester() }
     val buttonRequesters = remember(items.map { it.id }) { List(items.size) { FocusRequester() } }
     var focused by remember { mutableStateOf(false) }
+    // debounce focus loss briefly so slide-swap focus handoffs inside Carousel
+    // never make the Card focus outline fade out and back in
+    var visualFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            visualFocused = true
+        } else {
+            delay(120)
+            visualFocused = false
+        }
+    }
 
     val screenMetrics = koinInject<ScreenMetrics>()
     val backdropSpec = remember(screenMetrics) {
@@ -169,7 +180,7 @@ fun FeaturedSpotlightCarousel(
     val pageBackground = MaterialTheme.colorScheme.background
     val cardShape = RoundedCornerShape(if (usesMouse) 24.dp else 16.dp)
     val cardBorderColor by animateColorAsState(
-        targetValue = if (focused && !usesMouse) primary else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.34f),
+        targetValue = if (visualFocused && !usesMouse) primary else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.34f),
         animationSpec = ApertureTheme.motion.brandFastEffects(),
         label = "spotlightCardBorder",
     )
@@ -348,6 +359,7 @@ fun FeaturedSpotlightCarousel(
                                         }
                                     },
                                     shape = ButtonDefaults.shape(CircleShape),
+                                    scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
                                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                                     modifier = Modifier
                                         .then(
@@ -460,7 +472,7 @@ fun FeaturedSpotlightCarousel(
                 colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
                 border = Border(
                     border = BorderStroke(
-                        width = if (focused && !usesMouse) 2.dp else 1.dp,
+                        width = if (visualFocused && !usesMouse) 2.dp else 1.dp,
                         color = cardBorderColor,
                     ),
                     shape = cardShape,

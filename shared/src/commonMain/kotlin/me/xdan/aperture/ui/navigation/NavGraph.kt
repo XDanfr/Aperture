@@ -221,7 +221,6 @@ fun NavGraph(
     var drawerFocusHandoff by remember { mutableStateOf(false) }
     var drawerOpeningRequested by remember { mutableStateOf(false) }
     var drawerHasFocus by remember { mutableStateOf(false) }
-    var redirectingDrawerEntry by remember { mutableStateOf(false) }
     val drawerFocusAllowed = showDrawer && selectedMediaId == null &&
         contextMediaId == null && contextFocusRequester == null && !detailsAwaitingFocusReturn
     val drawerCanReceiveFocus = drawerFocusAllowed && !drawerFocusHandoff
@@ -601,24 +600,13 @@ fun NavGraph(
                                 .focusProperties {
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
-                                        // after the handoff. Automatic Enter must still not :p
+                                        // after the handoff. Automatic Enter must still not
                                         // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
                                             requestedFocusDirection == FocusDirection.Left
                                         if (!drawerCanReceiveFocus || !intentionalEntry) {
                                             cancelFocusChange()
-                                        } else if (!drawerHasFocus && !redirectingDrawerEntry) {
-                                            // always focus the active tab when entering the sidebar
-                                            // from page content (prevents geometric Left search from
-                                            // landing on vertically-aligned items like Discover)
-                                            val target = drawerRequesters[activeSidebarKey] ?: homeDrawerRequester
-                                            redirectingDrawerEntry = true
-                                            val focused = runCatching { target.requestFocus() }.getOrDefault(false)
-                                            redirectingDrawerEntry = false
-                                            if (focused) {
-                                                cancelFocusChange()
-                                            }
                                         }
                                     }
                                 }
@@ -634,7 +622,16 @@ fun NavGraph(
                                         false
                                     }
                                 }
-                                .onFocusChanged { drawerHasFocus = it.hasFocus }
+                                .onFocusChanged { focusState ->
+                                    val wasFocused = drawerHasFocus
+                                    drawerHasFocus = focusState.hasFocus
+                                    if (!wasFocused && focusState.hasFocus && !usesMouse && drawerCanReceiveFocus) {
+                                        // always snap to the active tab whenever focus enters the
+                                        // sidebar from page content (beats geometric Left search)
+                                        val target = drawerRequesters[activeSidebarKey] ?: homeDrawerRequester
+                                        runCatching { target.requestFocus() }
+                                    }
+                                }
                                 .then(if (usesMouse) Modifier.pointerFocusRegion() else Modifier)
                                 .focusGroup(),
                             colors = SurfaceDefaults.colors(

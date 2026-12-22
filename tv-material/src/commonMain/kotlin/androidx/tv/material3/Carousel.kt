@@ -250,13 +250,13 @@ private fun Modifier.handleKeyEvents(
 ): Modifier =
     onKeyEvent {
             fun showPreviousItem() {
-                carouselState.moveToPreviousItem(itemCount)
                 outerBoxFocusRequester.requestFocus()
+                carouselState.moveToPreviousItem(itemCount)
             }
 
             fun showNextItem() {
-                carouselState.moveToNextItem(itemCount)
                 outerBoxFocusRequester.requestFocus()
+                carouselState.moveToNextItem(itemCount)
             }
 
             fun updateItemBasedOnLayout(direction: FocusDirection, isLtr: Boolean) {
@@ -304,16 +304,15 @@ private fun Modifier.handleKeyEvents(
         }
         .focusProperties {
             // allow exit along horizontal axis only for first and last slide.
-            // Suppressed the deprecation because onExit is not available in compose.ui 1.7.x
             onExit = {
-                when {
-                    shouldFocusExitCarousel(
+                if (!shouldFocusExitCarousel(
                         requestedFocusDirection,
                         carouselState,
                         itemCount,
                         isLtr,
-                    ) -> FocusRequester.Default
-                    else -> FocusRequester.Cancel
+                    )
+                ) {
+                    cancelFocusChange()
                 }
             }
         }
