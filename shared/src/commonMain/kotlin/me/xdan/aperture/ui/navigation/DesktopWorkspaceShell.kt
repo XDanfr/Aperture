@@ -80,7 +80,8 @@ internal fun Destination.supportsDesktopTopFilter(): Boolean = when (this) {
     is Destination.AllTitles,
     is Destination.Collection,
     is Destination.Categories,
-    is Destination.Category -> true
+    is Destination.Category,
+    is Destination.Settings -> true
     else -> false
 }
 

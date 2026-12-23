@@ -548,6 +548,13 @@ fun NavGraph(
                     subpageParentLabel = subpageParentLabel,
                     onPushSubpage = pushSubpage,
                     onPopSubpage = popSubpage,
+                    onSystemBack = {
+                        when {
+                            drawerState.currentValue == DrawerValue.Open -> closeDrawerAndRestoreFocus()
+                            isSubpage -> popSubpage()
+                            else -> openDrawer()
+                        }
+                    },
                     browsingPaused = !showDrawer || selectedMediaId != null || contextMediaId != null || drawerState.currentValue == DrawerValue.Open,
                     drawerRequesters = drawerRequesters,
                     contentEntryRequesters = contentEntryRequesters,
@@ -934,6 +941,7 @@ fun NavGraph(
                         subpageParentLabel = null,
                         onPushSubpage = pushSubpage,
                         onPopSubpage = popSubpage,
+                        onSystemBack = returnFromPlayer,
                         browsingPaused = true,
                         drawerRequesters = emptyMap(),
                         contentEntryRequesters = contentEntryRequesters,
@@ -1168,6 +1176,7 @@ private fun NavContent(
     subpageParentLabel: String?,
     onPushSubpage: (Destination) -> Unit,
     onPopSubpage: () -> Unit,
+    onSystemBack: () -> Unit,
     browsingPaused: Boolean,
     onMediaClick: (String, Long, FocusRequester, Boolean) -> Unit,
     onMediaLongClick: (String, me.xdan.aperture.data.local.entity.MediaEntity, FocusRequester, Boolean, Boolean, Boolean) -> Unit,
@@ -1203,11 +1212,7 @@ private fun NavContent(
     val fastScaleMotion = ApertureTheme.motion.brandFastSpatial<Float>()
     NavDisplay(
         backStack = displayedDestinations,
-        onBack = {
-            if (backstack.size > 1) {
-                onPopSubpage()
-            }
-        },
+        onBack = onSystemBack,
         transitionSpec = {
             (fadeIn(effectsMotion) +
                 slideInVertically(spatialMotion) { it / 28 } +
