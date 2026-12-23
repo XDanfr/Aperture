@@ -30,6 +30,7 @@ class JellyfinCatalog(
     val activeAccount: Flow<JellyfinAccountEntity?> = accounts.activeAccount
 
     /** every library the user can see, in the server's order */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val libraries: Flow<List<RemoteLibraryEntity>> = activeAccount.flatMapLatest { account ->
         account?.let { dao.libraries(it.id) } ?: flowOf(emptyList())
     }

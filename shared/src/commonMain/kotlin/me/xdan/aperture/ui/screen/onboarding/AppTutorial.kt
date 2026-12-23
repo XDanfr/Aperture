@@ -9,8 +9,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -46,13 +46,13 @@ fun AppTutorial(
     val steps = remember(exampleTitle) {
         buildList {
             add(TutorialStep("Meet Spotlight", "Spotlight starts with something you can continue, then suggests other titles from your library.", Destination.Home))
-            add(TutorialStep("The sidebar", "Press Left to open the sidebar, then Right to return exactly where you were.", Destination.Home, placement = TutorialPlacement.CenterEnd, pointer = Icons.Rounded.ArrowBack))
+            add(TutorialStep("The sidebar", "Press Left to open the sidebar, then Right to return exactly where you were.", Destination.Home, placement = TutorialPlacement.CenterEnd, pointer = Icons.AutoMirrored.Rounded.ArrowBack))
             add(TutorialStep("Movies, A–Z", "Movies contains your complete film library in alphabetical order.", Destination.Movies))
             add(TutorialStep("Shows and episodes", "TV Shows keeps everything A–Z, grouped into shows, seasons and episodes.", Destination.Shows))
             if (exampleTitle != null) {
-                add(TutorialStep("Build My List", "Open a title like $exampleTitle and choose Add to My List. Your newest additions appear first.", Destination.Home, TutorialPlacement.BottomStart, Icons.Rounded.ArrowForward))
+                add(TutorialStep("Build My List", "Open a title like $exampleTitle and choose Add to My List. Your newest additions appear first.", Destination.Home, TutorialPlacement.BottomStart, Icons.AutoMirrored.Rounded.ArrowForward))
             }
-            add(TutorialStep("Make it yours", "Settings lives on the sidebar. Here lie themes, library tools, update checking and more.", Destination.Home, placement = TutorialPlacement.CenterEnd, pointer = Icons.Rounded.ArrowBack))
+            add(TutorialStep("Make it yours", "Settings lives on the sidebar. Here lie themes, library tools, update checking and more.", Destination.Home, placement = TutorialPlacement.CenterEnd, pointer = Icons.AutoMirrored.Rounded.ArrowBack))
             add(TutorialStep("Missing any media?", "Add a folder from Settings to scan a USB drive or another media location.", Destination.Settings))
         }
     }

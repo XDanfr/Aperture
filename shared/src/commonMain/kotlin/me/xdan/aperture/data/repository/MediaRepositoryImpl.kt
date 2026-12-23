@@ -49,6 +49,7 @@ class MediaRepositoryImpl constructor(
 
     private suspend fun profile(): Long = profiles.activeProfileId.first()
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun <T> perProfile(query: (Long) -> Flow<T>): Flow<T> =
         profiles.activeProfileId.flatMapLatest(query)
 

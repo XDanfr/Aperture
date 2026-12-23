@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
@@ -578,7 +580,7 @@ private fun DesktopQuickMenuSheet(
                                     ) {
                                         DesktopPillAction(
                                             label = if (isMuted) "Unmute" else "Mute",
-                                            icon = if (isMuted || volume <= 0.01f) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                            icon = if (isMuted || volume <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                                             onClick = { player.setMuted(!isMuted) },
                                         )
                                         me.xdan.aperture.ui.component.expressive.ExpressiveSlider(

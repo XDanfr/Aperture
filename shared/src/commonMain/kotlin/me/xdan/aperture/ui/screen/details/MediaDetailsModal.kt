@@ -9,6 +9,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
@@ -34,10 +36,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Delete
@@ -208,18 +210,20 @@ fun MediaDetailsModal(
 
                 AnimatedVisibility(
                     visible = isVisible,
-                    enter = if (morphOrigin != null) {
-                        fadeIn(ApertureTheme.motion.brandFastEffects())
-                    } else {
-                        slideInHorizontally(
+                    enter = when {
+                        morphOrigin != null -> fadeIn(ApertureTheme.motion.brandFastEffects())
+                        usesMouse -> fadeIn(ApertureTheme.motion.brandFastEffects()) +
+                            scaleIn(initialScale = 0.94f, animationSpec = ApertureTheme.motion.brandFastSpatial())
+                        else -> slideInHorizontally(
                             initialOffsetX = { it },
                             animationSpec = ApertureTheme.motion.brandSpatial()
                         ) + fadeIn(ApertureTheme.motion.brandFastEffects())
                     },
-                    exit = if (morphOrigin != null) {
-                        fadeOut(ApertureTheme.motion.brandFastEffects())
-                    } else {
-                        slideOutHorizontally(
+                    exit = when {
+                        morphOrigin != null -> fadeOut(ApertureTheme.motion.brandFastEffects())
+                        usesMouse -> fadeOut(ApertureTheme.motion.brandFastEffects()) +
+                            scaleOut(targetScale = 0.95f, animationSpec = ApertureTheme.motion.brandFastSpatial())
+                        else -> slideOutHorizontally(
                             targetOffsetX = { it },
                             animationSpec = ApertureTheme.motion.brandFastSpatial()
                         ) + fadeOut(ApertureTheme.motion.brandFastEffects())
@@ -263,21 +267,24 @@ fun MediaDetailsModal(
                             val progressFraction = playbackProgress?.let { p ->
                                 if (p.duration > 0L) (p.position.toFloat() / p.duration.toFloat()).coerceIn(0f, 1f) else 0f
                             } ?: 0f
-                            // desktop: an on-screen close button, where a TV remote would press Back
-                            if (usesMouse) {
-                                DetailsCloseButton(
-                                    onClick = { if (mediaId != null) closeModal() },
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 32.dp, end = 32.dp).zIndex(2f)
-                                )
-                            }
                             Surface(
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .fillMaxHeight()
-                                    .width(if (usesMouse) 560.dp else 520.dp)
-                                    .then(if (usesMouse) Modifier.padding(16.dp) else Modifier)
-                                    .morphFromOrigin(morphOrigin, visible = isVisible)
-                                    .focusProperties { canFocus = true },
+                                modifier = if (usesMouse) {
+                                    Modifier
+                                        .align(Alignment.Center)
+                                        .padding(24.dp)
+                                        .fillMaxWidth(0.82f)
+                                        .widthIn(max = 760.dp)
+                                        .fillMaxHeight(0.84f)
+                                        .heightIn(max = 680.dp)
+                                        .morphFromOrigin(morphOrigin, visible = isVisible)
+                                        .focusProperties { canFocus = true }
+                                } else {
+                                    Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .fillMaxHeight()
+                                        .width(520.dp)
+                                        .focusProperties { canFocus = true }
+                                },
                                 colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
                                 shape = panelShape,
                                 border = Border(
@@ -286,6 +293,15 @@ fun MediaDetailsModal(
                                 )
                             ) {
                                 Box(Modifier.fillMaxSize()) {
+                                    if (usesMouse) {
+                                        DetailsCloseButton(
+                                            onClick = { if (mediaId != null) closeModal() },
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 16.dp, end = 16.dp)
+                                                .zIndex(2f)
+                                        )
+                                    }
                                     ExpressiveWatermarkShape(
                                         shape = MaterialShapes.SoftBurst.toShape(),
                                         tint = ApertureTheme.colorScheme.primary.copy(alpha = 0.06f),
@@ -307,14 +323,14 @@ fun MediaDetailsModal(
                                                 isFocused = false,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(if (usesMouse) 232.dp else artworkHeight)
+                                                    .height(if (usesMouse) 268.dp else artworkHeight)
                                                     .clip(heroShape)
                                             )
                                         } else {
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(if (usesMouse) 232.dp else artworkHeight)
+                                                    .height(if (usesMouse) 268.dp else artworkHeight)
                                                     .clip(heroShape)
                                             ) {
                                                 AsyncImage(
@@ -456,7 +472,7 @@ fun MediaDetailsModal(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Choose episode")
+                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Choose episode")
                                         }
                                         Spacer(Modifier.height(10.dp))
                                     }

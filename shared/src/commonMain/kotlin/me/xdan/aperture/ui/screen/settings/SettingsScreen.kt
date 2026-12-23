@@ -39,7 +39,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.People
@@ -491,24 +493,24 @@ fun SettingsScreen(
                 onClick = { showSubtitleAppearance = true },
             )
         )
-        if (!AppBuild.PLATFORM.isDesktop) {
-            add(
-                SettingRowSpec(
-                    section = SettingsSection.PLAYBACK,
-                    focusKey = "skip_intros",
-                    title = "Skip intros automatically",
-                    subtitle = if (autoSkipSegments) {
-                        "On · Jellyfin intros, recaps and previews are skipped as they start"
-                    } else {
-                        "Off · A Skip button shows during Jellyfin intros, recaps and credits"
-                    },
-                    icon = Icons.Rounded.SkipNext,
-                    onClick = { viewModel.setAutoSkipSegments(!autoSkipSegments) },
-                    trailingContent = {
-                        ExpressiveToggle(checked = autoSkipSegments, onCheckedChange = null, isFocused = false)
-                    },
-                )
+        add(
+            SettingRowSpec(
+                section = SettingsSection.PLAYBACK,
+                focusKey = "skip_intros",
+                title = "Skip intros automatically",
+                subtitle = if (autoSkipSegments) {
+                    "On · Jellyfin intros, recaps and previews are skipped as they start"
+                } else {
+                    "Off · A Skip button shows during Jellyfin intros, recaps and credits"
+                },
+                icon = Icons.Rounded.SkipNext,
+                onClick = { viewModel.setAutoSkipSegments(!autoSkipSegments) },
+                trailingContent = {
+                    ExpressiveToggle(checked = autoSkipSegments, onCheckedChange = null, isFocused = false)
+                },
             )
+        )
+        if (!AppBuild.PLATFORM.isDesktop) {
             add(
                 SettingRowSpec(
                     section = SettingsSection.PLAYBACK,
@@ -519,7 +521,7 @@ fun SettingsScreen(
                     } else {
                         "Disabled · More compatible with standard Android TV hardware"
                     },
-                    icon = Icons.Rounded.Refresh,
+                    icon = Icons.Rounded.Tune,
                     onClick = { viewModel.setTunnelingEnabled(!tunnelingEnabled) },
                     trailingContent = {
                         ExpressiveToggle(checked = tunnelingEnabled, onCheckedChange = null, isFocused = false)
@@ -536,7 +538,7 @@ fun SettingsScreen(
                     } else {
                         "Off · Decoded on this device, so they play on any TV"
                     },
-                    icon = Icons.Rounded.Refresh,
+                    icon = Icons.Rounded.Audiotrack,
                     onClick = { viewModel.setLosslessPassthrough(!losslessPassthrough) },
                     trailingContent = {
                         ExpressiveToggle(checked = losslessPassthrough, onCheckedChange = null, isFocused = false)
@@ -720,7 +722,7 @@ fun SettingsScreen(
             // ---------- Left Category Rail ----------
             Column(
                 modifier = Modifier
-                    .width(if (usesMouse) 240.dp else 256.dp)
+                    .width(if (usesMouse) 268.dp else 296.dp)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 32.dp),
@@ -1807,13 +1809,13 @@ private fun SettingsSectionTile(
     onFocused: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val tileShape = RoundedCornerShape(20.dp)
+    val tileShape = RoundedCornerShape(if (selected) 24.dp else 18.dp)
     val containerColor = when {
-        selected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.86f)
+        selected -> ApertureTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
         else -> Color.Transparent
     }
     val contentColor = when {
-        selected -> MaterialTheme.colorScheme.onSecondaryContainer
+        selected -> ApertureTheme.colorScheme.primary
         else -> ApertureTheme.colorScheme.onSurface
     }
     Surface(
@@ -1834,7 +1836,7 @@ private fun SettingsSectionTile(
         border = ClickableSurfaceDefaults.border(
             border = if (selected) {
                 Border(
-                    border = BorderStroke(1.dp, ApertureTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    border = BorderStroke(1.5.dp, ApertureTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     shape = tileShape,
                 )
             } else Border.None,
@@ -1875,12 +1877,13 @@ private fun SettingsSectionTile(
                         fontFamily = ApertureBrandFontFamily,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                     ),
+                    color = if (selected) ApertureTheme.colorScheme.onSurface else ApertureTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                     maxLines = 1,
                 )
                 Text(
                     text = "$itemCount ${if (itemCount == 1) "option" else "options"}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.72f),
+                    color = if (selected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                     maxLines = 1,
                 )
             }

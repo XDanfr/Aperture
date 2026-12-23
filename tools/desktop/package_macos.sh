@@ -45,6 +45,15 @@ test -f "$app/Contents/app/resources/libmpv.2.dylib" || {
   exit 1
 }
 
+# Stamp macOS 26 (Tahoe) SDK build version so AppKit renders modern Tahoe window corner radii.
+if command -v xcrun >/dev/null 2>&1 && xcrun --find vtool >/dev/null 2>&1; then
+  echo "==> Stamping macOS 26 SDK version for Tahoe window corners"
+  vtool_tmp="$app/Contents/MacOS/Aperture.vtool"
+  xcrun vtool -set-build-version macos 12.0 26.0 -replace -output "$vtool_tmp" "$app/Contents/MacOS/Aperture"
+  mv "$vtool_tmp" "$app/Contents/MacOS/Aperture"
+  chmod +x "$app/Contents/MacOS/Aperture"
+fi
+
 echo "==> Ad-hoc signing"
 # Inside out: the bundled libraries, then the whole app. Ad-hoc ("-") needs no certificate.
 find "$app/Contents/app/resources" -type f \( -name '*.dylib' -o -name '*.jnilib' \) -print0 |

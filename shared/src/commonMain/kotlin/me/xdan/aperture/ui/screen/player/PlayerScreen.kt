@@ -35,8 +35,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FastForward
@@ -306,7 +306,7 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             // desktop: moving the mouse brings the controls back, as in any desktop player, and
-            // the cursor hides with them while video plays :p
+            // the cursor hides with them while video plays
             .onMouseMove(enabled = !noticeVisible && !nextEpisodeVisible && !isQuickMenuVisible) {
                 viewModel.showOsdBriefly()
             }
@@ -907,7 +907,7 @@ private fun ThinPlayerOsd(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlayerControlIconButton(icon = Icons.Rounded.Replay, contentDescription = "Restart", onClick = onRestart, modifier = Modifier.focusRequester(topFocusRequester))
                 Spacer(Modifier.width(8.dp))
-                PlayerControlIconButton(icon = Icons.Rounded.ArrowBack, contentDescription = "Close player controls", onClick = onPlayerBack)
+                PlayerControlIconButton(icon = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close player controls", onClick = onPlayerBack)
             }
             Spacer(Modifier.height(10.dp))
             Text(text = media?.title ?: "", style = MaterialTheme.typography.titleLarge, color = Color.White)

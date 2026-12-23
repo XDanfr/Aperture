@@ -38,10 +38,10 @@ class MyListViewModel constructor(
             hybrid.index
         ) { local, server, index ->
             // A server favourite that's also a local favourite shows once
-            val localIds = local.mapNotNull { (it as? BrowseEntry.Local)?.media?.id }.toSet()
+            val localIds = local.map { it.media.id }.toSet()
             val covered = localIds.flatMap { index.remoteFor[it].orEmpty() }.map { it.itemId }.toSet()
             local + server.filterNot { entry ->
-                entry is BrowseEntry.Remote && (entry.item.key as? me.xdan.aperture.domain.model.MediaKey.Jellyfin)?.itemId in covered
+                (entry.item.key as? me.xdan.aperture.domain.model.MediaKey.Jellyfin)?.itemId in covered
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

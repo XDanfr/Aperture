@@ -2,6 +2,7 @@ package me.xdan.aperture.ui.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -35,7 +36,7 @@ object SidebarIcons {
         "travel" to Icons.Rounded.Flight,
         "history" to Icons.Rounded.History,
         "new" to Icons.Rounded.NewReleases,
-        "trending" to Icons.Rounded.TrendingUp,
+        "trending" to Icons.AutoMirrored.Rounded.TrendingUp,
         "camera" to Icons.Rounded.PhotoCamera,
         "game" to Icons.Rounded.SportsEsports,
         "home" to Icons.Rounded.Cottage,

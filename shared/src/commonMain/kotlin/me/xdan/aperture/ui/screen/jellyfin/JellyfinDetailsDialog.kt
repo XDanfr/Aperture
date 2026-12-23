@@ -4,25 +4,29 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.*
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -106,20 +111,29 @@ fun JellyfinDetailsDialog(
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)).onBackgroundClick(onClick = onDismiss)) {
             AnimatedVisibility(
                 visibleState = visible,
-                enter = if (morphOrigin != null) {
-                    fadeIn(ApertureTheme.motion.brandFastEffects())
-                } else {
-                    slideInHorizontally(ApertureTheme.motion.brandSpatial()) { it } + fadeIn(ApertureTheme.motion.brandFastEffects())
+                enter = when {
+                    morphOrigin != null -> fadeIn(ApertureTheme.motion.brandFastEffects())
+                    usesMouse -> fadeIn(ApertureTheme.motion.brandFastEffects()) +
+                        scaleIn(initialScale = 0.94f, animationSpec = ApertureTheme.motion.brandFastSpatial())
+                    else -> slideInHorizontally(ApertureTheme.motion.brandSpatial()) { it } + fadeIn(ApertureTheme.motion.brandFastEffects())
                 },
-                modifier = Modifier.align(Alignment.CenterEnd)
+                modifier = Modifier.align(if (usesMouse) Alignment.Center else Alignment.CenterEnd)
             ) {
                 val jfPanelShape = if (usesMouse) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
                 Surface(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(if (usesMouse) 560.dp else 520.dp)
-                        .then(if (usesMouse) Modifier.padding(16.dp) else Modifier)
-                        .morphFromOrigin(morphOrigin, visible = visible.targetState),
+                    modifier = if (usesMouse) {
+                        Modifier
+                            .padding(24.dp)
+                            .fillMaxWidth(0.82f)
+                            .widthIn(max = 760.dp)
+                            .fillMaxHeight(0.84f)
+                            .heightIn(max = 680.dp)
+                            .morphFromOrigin(morphOrigin, visible = visible.targetState)
+                    } else {
+                        Modifier
+                            .fillMaxHeight()
+                            .width(520.dp)
+                    },
                     colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
                     shape = jfPanelShape,
                     border = Border(
@@ -127,11 +141,31 @@ fun JellyfinDetailsDialog(
                         shape = jfPanelShape,
                     )
                 ) {
-                    Column(Modifier.fillMaxSize().padding(32.dp)) {
+                    Box(Modifier.fillMaxSize()) {
+                        if (usesMouse) {
+                            IconButton(
+                                onClick = onDismiss,
+                                colors = IconButtonDefaults.colors(
+                                    containerColor = Color.Black.copy(alpha = 0.55f),
+                                    contentColor = Color.White,
+                                    focusedContainerColor = MaterialTheme.colorScheme.primary,
+                                    focusedContentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 16.dp, end = 16.dp)
+                                    .size(40.dp)
+                                    .zIndex(2f),
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(22.dp))
+                            }
+                        }
+                    Column(Modifier.fillMaxSize().padding(if (usesMouse) 24.dp else 32.dp)) {
                         val isShow = shown.kind == CatalogItem.Kind.SHOW
                         val artwork = if (shown.kind == CatalogItem.Kind.EPISODE) shown.thumb ?: shown.backdrop else shown.backdrop
                         val showBannerLogo = shown.kind != CatalogItem.Kind.EPISODE && artwork != null && !shown.logo.isNullOrBlank()
                         val artworkHeight = when {
+                            usesMouse -> 268.dp
                             showBannerLogo && isShow -> 160.dp
                             showBannerLogo -> 196.dp
                             isShow -> 120.dp
@@ -141,11 +175,11 @@ fun JellyfinDetailsDialog(
                             ArtworkFallback(
                                 title = shown.title,
                                 isFocused = false,
-                                modifier = Modifier.fillMaxWidth().height(artworkHeight).clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier.fillMaxWidth().height(artworkHeight).clip(RoundedCornerShape(if (usesMouse) 20.dp else 12.dp))
                             )
                         } else {
                             Box(
-                                modifier = Modifier.fillMaxWidth().height(artworkHeight).clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier.fillMaxWidth().height(artworkHeight).clip(RoundedCornerShape(if (usesMouse) 20.dp else 12.dp))
                             ) {
                                 AsyncImage(
                                     model = artwork,
@@ -190,29 +224,35 @@ fun JellyfinDetailsDialog(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        if (!showBannerLogo) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(top = 14.dp)
+                                .then(if (usesMouse) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (!showBannerLogo) {
+                                Text(
+                                    shown.episodeTitle ?: shown.title,
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(subheading(shown), style = MaterialTheme.typography.bodyLarge, color = Color.Gray, maxLines = 1)
+                            if (shown.genres.isNotEmpty()) {
+                                Text(shown.genres.take(4).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = Color.Gray, maxLines = 1)
+                            }
                             Text(
-                                shown.episodeTitle ?: shown.title,
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
+                                (if (isShow) state.episode?.overview else null) ?: shown.overview ?: "No synopsis available.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = if (usesMouse) Int.MAX_VALUE else if (isShow) 3 else 5,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(subheading(shown), style = MaterialTheme.typography.bodyLarge, color = Color.Gray, maxLines = 1)
-                        if (shown.genres.isNotEmpty()) {
-                            Text(shown.genres.take(4).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = Color.Gray, maxLines = 1)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            (if (isShow) state.episode?.overview else null) ?: shown.overview ?: "No synopsis available.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = if (isShow) 3 else 5,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(12.dp))
 
                         if (isShow && state.episodes.isNotEmpty()) {
                             val episode = state.episode
@@ -233,7 +273,7 @@ fun JellyfinDetailsDialog(
                                     )
                                 }
                                 if (episode?.played == true) Icon(Icons.Rounded.Check, contentDescription = "Watched", modifier = Modifier.size(18.dp))
-                                Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Choose episode")
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Choose episode")
                             }
                             Spacer(Modifier.height(10.dp))
                         }
@@ -310,6 +350,7 @@ fun JellyfinDetailsDialog(
                                 Icon(Icons.Rounded.Info, contentDescription = "Info")
                             }
                         }
+                    }
                     }
                 }
             }

@@ -659,7 +659,7 @@ fun NavGraph(
                                 .focusProperties {
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
-                                        // after the handoff. Automatic Enter must still not
+                                        // after the handoff. Automatic Enter must still not :p
                                         // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
@@ -1300,9 +1300,10 @@ private fun NavContent(
                     me.xdan.aperture.ui.component.LocalCatalogLongClick provides details::openMenu
                 ) {
                 Column(Modifier.fillMaxSize()) {
-                    if (needsShellSubpageHeader && subpageParentLabel != null) {
+                    val shellHeaderParent = if (needsShellSubpageHeader) subpageParentLabel else null
+                    if (shellHeaderParent != null) {
                         me.xdan.aperture.ui.component.SubpageTopBar(
-                            parentLabel = subpageParentLabel,
+                            parentLabel = shellHeaderParent,
                             title = shellSubpageTitle,
                             onBack = onPopSubpage,
                             modifier = Modifier.padding(start = 32.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
@@ -1506,9 +1507,6 @@ private fun NavContent(
                             onBack = onPlayerBack,
                             onFinished = onPlayerBack
                         )
-                    }
-                    else -> Box(modifier = Modifier.fillMaxSize()) {
-                        Text("Coming Soon", modifier = Modifier.padding(32.dp))
                     }
                 }
                     }

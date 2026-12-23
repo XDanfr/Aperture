@@ -59,6 +59,7 @@ class JellyfinViewModel(
     val syncState: StateFlow<JellyfinLibraryWatcher.State> = watcher.state
 
     /** titles indexed for the active account: movies plus shows */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val indexedTitles: StateFlow<Int> = accounts.activeAccount
         .flatMapLatest { account ->
             if (account == null) flowOf(0) else dao.titleCount(account.id)

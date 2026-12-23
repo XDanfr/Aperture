@@ -86,6 +86,7 @@ class JellyfinAccounts(
             complete(session.profileId, session.baseUrl, session.info, result)
         }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val activeAccount: Flow<JellyfinAccountEntity?> = profiles.activeProfileId.flatMapLatest(dao::accountForProfile)
 
     fun accountFor(profileId: Long): Flow<JellyfinAccountEntity?> = dao.accountForProfile(profileId)
