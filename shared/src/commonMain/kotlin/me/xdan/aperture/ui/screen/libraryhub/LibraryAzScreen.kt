@@ -97,14 +97,20 @@ class LibraryAzViewModel(
                 jellyfinDao.itemsOfType(account.id, "SERIES"),
                 preferences.includeDiscoverInAllAz,
             ) { libs, movies, series, includeDiscover ->
-                val discoverIds = libs.filter { it.isDiscover }.map { it.id }.toSet()
+                val allowedLibIds = libs
+                    .filter { lib ->
+                        val isMovieOrShow = lib.collectionType == "movies" || lib.collectionType == "tvshows"
+                        isMovieOrShow && (includeDiscover || !lib.isDiscover)
+                    }
+                    .map { it.id }
+                    .toSet()
                 val raw = when (filter) {
                     "movies" -> movies
                     "shows" -> series
                     else -> movies + series
                 }
                 raw
-                    .filter { includeDiscover || it.libraryId == null || it.libraryId !in discoverIds }
+                    .filter { it.libraryId != null && it.libraryId in allowedLibIds }
                     .map { BrowseEntry.Remote(images.item(it)) }
             }
         }
@@ -246,9 +252,7 @@ fun LibraryAzScreen(
             Spacer(Modifier.height(ApertureTheme.spacing.large))
 
             when {
-                entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
-                }
+                entries == null -> me.xdan.aperture.ui.component.PosterGridSkeleton()
                 entries.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.SortByAlpha,

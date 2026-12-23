@@ -178,7 +178,7 @@ fun JellyfinHomeScreen(
     val expressiveFlourishes by viewModel.expressiveFlourishes.collectAsState()
     val rows = state.rows
     if (rows == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp)) }
+        me.xdan.aperture.ui.component.HomeDiscoverySkeleton(isCard = roundedSpotlight)
         return
     }
     if (rows.isEmpty()) {
@@ -214,7 +214,7 @@ fun JellyfinHomeScreen(
             modifier = Modifier.fillMaxSize()
                 .focusRequester(contentEntryFocusRequester)
                 .focusRestorer(),
-            contentPadding = PaddingValues(top = if (usesMouse) 12.dp else 0.dp, bottom = 48.dp),
+            contentPadding = PaddingValues(top = if (usesMouse && roundedSpotlight) 12.dp else 0.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large)
         ) {
             val spotlight = state.spotlight

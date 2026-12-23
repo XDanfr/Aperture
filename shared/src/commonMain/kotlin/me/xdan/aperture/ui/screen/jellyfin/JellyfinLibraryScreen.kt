@@ -61,9 +61,7 @@ fun JellyfinLibraryScreen(
     if (isDiscoveryHub) {
         val rawItems = state.items
         if (rawItems == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
-            }
+            me.xdan.aperture.ui.component.HomeDiscoverySkeleton()
             return
         }
         if (rawItems.isNotEmpty()) {
@@ -182,15 +180,13 @@ fun JellyfinLibraryScreen(
                 onSort = viewModel::sortBy,
                 onUpdate = viewModel::update,
                 firstModifier = (if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
-                    // with no cards, the sort button is where the page starts :p
+                    // with no cards, the sort button is where the page starts
                     .then(if (items.isNullOrEmpty()) Modifier.focusRequester(contentEntryFocusRequester) else Modifier)
             )
             Spacer(Modifier.height(ApertureTheme.spacing.medium))
 
             when {
-                items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
-                }
+                items == null -> me.xdan.aperture.ui.component.PosterGridSkeleton()
                 items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         when {

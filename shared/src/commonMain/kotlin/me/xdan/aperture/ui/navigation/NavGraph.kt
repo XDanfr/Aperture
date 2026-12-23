@@ -679,9 +679,16 @@ fun NavGraph(
                                     drawerHasFocus = focusState.hasFocus
                                     if (!wasFocused && focusState.hasFocus && !usesMouse && drawerCanReceiveFocus) {
                                         // always snap to the active tab whenever focus enters the
-                                        // sidebar from page content (beats geometric Left search)
+                                        // sidebar from page content (beats geometric Left search,
+                                        // including mid-animation Left spam on Spotlight)
                                         val target = drawerRequesters[activeSidebarKey] ?: homeDrawerRequester
                                         runCatching { target.requestFocus() }
+                                        focusScope.launch {
+                                            kotlinx.coroutines.yield()
+                                            if (drawerHasFocus && drawerCanReceiveFocus) {
+                                                runCatching { target.requestFocus() }
+                                            }
+                                        }
                                     }
                                 }
                                 .then(if (usesMouse) Modifier.pointerFocusRegion() else Modifier)
@@ -1196,6 +1203,11 @@ private fun NavContent(
     val fastScaleMotion = ApertureTheme.motion.brandFastSpatial<Float>()
     NavDisplay(
         backStack = displayedDestinations,
+        onBack = {
+            if (backstack.size > 1) {
+                onPopSubpage()
+            }
+        },
         transitionSpec = {
             (fadeIn(effectsMotion) +
                 slideInVertically(spatialMotion) { it / 28 } +
@@ -1259,6 +1271,21 @@ private fun NavContent(
                     details.open(item, from)
                 }
             }
+            val needsShellSubpageHeader = subpageParentLabel != null && (
+                destination is Destination.MyList ||
+                    destination is Destination.Categories ||
+                    destination is Destination.Search ||
+                    destination is Destination.Movies ||
+                    destination is Destination.Shows
+                )
+            val shellSubpageTitle = when (destination) {
+                is Destination.MyList -> "My List"
+                is Destination.Categories -> "Categories"
+                is Destination.Search -> "Search"
+                is Destination.Movies -> "Movies"
+                is Destination.Shows -> "TV Shows"
+                else -> ""
+            }
             Box(
                 Modifier.fillMaxSize()
                     .onFocusChanged { pageHasFocus = it.hasFocus }
@@ -1267,6 +1294,16 @@ private fun NavContent(
                 androidx.compose.runtime.CompositionLocalProvider(
                     me.xdan.aperture.ui.component.LocalCatalogLongClick provides details::openMenu
                 ) {
+                Column(Modifier.fillMaxSize()) {
+                    if (needsShellSubpageHeader && subpageParentLabel != null) {
+                        me.xdan.aperture.ui.component.SubpageTopBar(
+                            parentLabel = subpageParentLabel,
+                            title = shellSubpageTitle,
+                            onBack = onPopSubpage,
+                            modifier = Modifier.padding(start = 32.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
+                        )
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (destination) {
                     is Destination.Home -> if (libraryMode == me.xdan.aperture.domain.model.LibraryMode.JELLYFIN) {
                         me.xdan.aperture.ui.screen.jellyfin.JellyfinHomeScreen(
@@ -1467,6 +1504,8 @@ private fun NavContent(
                     }
                     else -> Box(modifier = Modifier.fillMaxSize()) {
                         Text("Coming Soon", modifier = Modifier.padding(32.dp))
+                    }
+                }
                     }
                 }
                 }

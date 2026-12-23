@@ -214,7 +214,7 @@ fun MediaHubDiscoveryView(
                 .fillMaxSize()
                 .focusRequester(contentEntryFocusRequester)
                 .focusRestorer(),
-            contentPadding = PaddingValues(top = if (usesMouse) 12.dp else 0.dp, bottom = 48.dp),
+            contentPadding = PaddingValues(top = if (usesMouse && roundedSpotlight) 12.dp else 0.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.large),
         ) {
             if (spotlightSlides.isNotEmpty()) {

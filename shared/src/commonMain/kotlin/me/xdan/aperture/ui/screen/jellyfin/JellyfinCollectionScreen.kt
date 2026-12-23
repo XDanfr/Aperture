@@ -123,9 +123,7 @@ fun JellyfinCollectionScreen(
             Spacer(Modifier.height(ApertureTheme.spacing.large))
 
             when {
-                items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator(color = ApertureTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
-                }
+                items == null -> me.xdan.aperture.ui.component.PosterGridSkeleton()
                 items.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     ExpressiveEmptyState(
                         icon = Icons.Rounded.CollectionsBookmark,

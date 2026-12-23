@@ -110,21 +110,7 @@ fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         when (val s = displayedState) {
             HomeState.Loading -> {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    androidx.compose.material3.LoadingIndicator(
-                        color = ApertureTheme.colorScheme.primary,
-                        modifier = Modifier.size(64.dp),
-                    )
-                    Text(
-                        "Scanning library…",
-                        style = ApertureTheme.typography.mediaTitle,
-                        color = ApertureTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                me.xdan.aperture.ui.component.HomeDiscoverySkeleton(isCard = roundedSpotlight)
             }
             HomeState.Empty -> {
                 Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -273,7 +259,7 @@ private fun HomeContent(
             },
             state = listState,
             contentPadding = PaddingValues(
-                top = if (usesMouse) 12.dp else 0.dp,
+                top = if (usesMouse && roundedSpotlight) 12.dp else 0.dp,
                 bottom = 40.dp,
             )
         ) {

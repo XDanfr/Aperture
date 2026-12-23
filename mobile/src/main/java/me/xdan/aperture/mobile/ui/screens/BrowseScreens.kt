@@ -47,6 +47,13 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
@@ -102,7 +109,79 @@ import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryLoading(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+    val pulse = rememberInfiniteTransition(label = "mobileSkeletonPulse")
+    val shimmerAlpha by pulse.animateFloat(
+        initialValue = 0.08f,
+        targetValue = 0.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "mobileSkeletonAlpha",
+    )
+    val barColor = MaterialTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
+
+    Box(modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            // hero card skeleton
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.width(110.dp).height(12.dp).clip(CircleShape).background(barColor))
+                    Box(Modifier.width(190.dp).height(26.dp).clip(RoundedCornerShape(10.dp)).background(barColor))
+                    Box(Modifier.width(120.dp).height(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = shimmerAlpha + 0.08f)))
+                }
+            }
+            // shelf skeleton
+            Box(Modifier.width(140.dp).height(18.dp).clip(CircleShape).background(barColor))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(barColor)
+                    )
+                }
+            }
+            Box(Modifier.width(160.dp).height(18.dp).clip(CircleShape).background(barColor))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(barColor)
+                    )
+                }
+            }
+        }
+
+        ContainedLoadingIndicator(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(52.dp),
+        )
+    }
 }
 
 enum class MovieSort(val label: String, val defaultDescending: Boolean) {

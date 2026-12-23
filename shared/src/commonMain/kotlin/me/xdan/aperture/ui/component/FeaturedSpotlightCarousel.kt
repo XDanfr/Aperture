@@ -230,6 +230,11 @@ fun FeaturedSpotlightCarousel(
                     },
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (drawerFocusRequester != null && carouselState.activeItemIndex == 0) {
+                                Modifier.focusProperties { left = drawerFocusRequester }
+                            } else Modifier
+                        )
                         .focusRequester(carouselFocusRequester)
                         .onFocusChanged { focusState ->
                             focused = focusState.hasFocus
