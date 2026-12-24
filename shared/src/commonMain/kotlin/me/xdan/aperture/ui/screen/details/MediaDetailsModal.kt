@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,15 +28,16 @@ import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedGroup
 import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
-import me.xdan.aperture.ui.component.expressive.ExpressiveSelectChip
 import me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton
+import me.xdan.aperture.ui.component.expressive.bentoGroupShape
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -301,10 +301,7 @@ fun MediaDetailsModal(
                                 },
                                 colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
                                 shape = panelShape,
-                                border = Border(
-                                    border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.30f)),
-                                    shape = panelShape,
-                                )
+                                border = Border.None
                             ) {
                                 if (usesMouse) {
                                     val listState = rememberLazyListState()
@@ -579,21 +576,23 @@ fun MediaDetailsModal(
                                                             }
                                                         }
                                                         if (seasons.size > 1) {
-                                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                                lazyItems(seasons, key = { it }) { number ->
-                                                                    ExpressiveSelectChip(
-                                                                        label = if (number == 0) "Specials" else "Season $number",
-                                                                        selected = number == selectedSeason,
-                                                                        onClick = { selectedSeason = number },
-                                                                    )
-                                                                }
-                                                            }
+                                                            ExpressiveConnectedGroup(
+                                                                options = seasons,
+                                                                selectedOption = selectedSeason,
+                                                                onSelect = { selectedSeason = it },
+                                                                label = { if (it == 0) "Specials" else "Season $it" },
+                                                                scrollable = true,
+                                                                minHeight = 40.dp,
+                                                            )
                                                         }
                                                     }
                                                 }
-                                                lazyItems(seasonEpisodes, key = { "local_ep:${it.id}" }) { ep ->
+                                                lazyItemsIndexed(seasonEpisodes, key = { _, it -> "local_ep:${it.id}" }) { index, ep ->
                                                     val isSelected = ep.id == m.id
-                                                    val epCardShape = RoundedCornerShape(18.dp)
+                                                    val epCardShape = bentoGroupShape(index = index, count = seasonEpisodes.size, outer = 24.dp, inner = 6.dp)
+                                                    val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.26f)
+                                                    val focusedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.20f)
+                                                    val pressedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.30f)
                                                     Surface(
                                                         onClick = {
                                                             viewModel.selectEpisode(ep.id)
@@ -601,31 +600,22 @@ fun MediaDetailsModal(
                                                         },
                                                         shape = ClickableSurfaceDefaults.shape(epCardShape),
                                                         colors = ClickableSurfaceDefaults.colors(
-                                                            containerColor = if (isSelected) {
-                                                                ApertureTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
-                                                            } else {
-                                                                ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
-                                                            },
+                                                            containerColor = if (isSelected) selectedFill else ApertureTheme.colorScheme.surfaceContainerHigh,
                                                             contentColor = ApertureTheme.colorScheme.onSurface,
-                                                            focusedContainerColor = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                                            focusedContainerColor = focusedFill,
                                                             focusedContentColor = ApertureTheme.colorScheme.onSurface,
-                                                            pressedContainerColor = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                                                            pressedContainerColor = pressedFill,
                                                             pressedContentColor = ApertureTheme.colorScheme.onSurface,
                                                         ),
                                                         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.99f),
                                                         border = ClickableSurfaceDefaults.border(
-                                                            border = Border(
-                                                                border = BorderStroke(
-                                                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                                                    color = if (isSelected) ApertureTheme.colorScheme.primary.copy(alpha = 0.65f) else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.22f),
-                                                                ),
-                                                                shape = epCardShape,
-                                                            ),
-                                                            focusedBorder = Border(border = BorderStroke(2.dp, ApertureTheme.colorScheme.primary), shape = epCardShape),
+                                                            border = Border.None,
+                                                            focusedBorder = Border.None,
+                                                            pressedBorder = Border.None,
                                                         ),
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .padding(horizontal = 28.dp, vertical = 5.dp)
+                                                            .padding(horizontal = 28.dp, vertical = 1.5.dp)
                                                             .pointerHoverIcon(PointerIcon.Hand),
                                                     ) {
                                                         Row(
@@ -694,9 +684,9 @@ fun MediaDetailsModal(
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis,
                                                                 )
-                                                                if (!ep.episodeOverview.isNullOrBlank()) {
+                                                                ep.episodeOverview?.takeIf { it.isNotBlank() }?.let { overview ->
                                                                     Text(
-                                                                        text = ep.episodeOverview!!,
+                                                                        text = overview,
                                                                         style = MaterialTheme.typography.bodySmall,
                                                                         color = ApertureTheme.colorScheme.onSurfaceVariant,
                                                                         maxLines = 2,
@@ -887,15 +877,16 @@ fun MediaDetailsModal(
                                             colors = ClickableSurfaceDefaults.colors(
                                                 containerColor = ApertureTheme.colorScheme.surfaceContainerHigh,
                                                 contentColor = ApertureTheme.colorScheme.onSurface,
-                                                focusedContainerColor = ApertureTheme.colorScheme.primaryContainer,
-                                                focusedContentColor = ApertureTheme.colorScheme.onPrimaryContainer,
-                                                pressedContainerColor = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-                                                pressedContentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                                                focusedContainerColor = ApertureTheme.colorScheme.primary,
+                                                focusedContentColor = ApertureTheme.colorScheme.onPrimary,
+                                                pressedContainerColor = lerp(ApertureTheme.colorScheme.primary, Color.Black, 0.08f),
+                                                pressedContentColor = ApertureTheme.colorScheme.onPrimary,
                                             ),
-                                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f, pressedScale = 0.985f),
+                                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f, pressedScale = 0.98f),
                                             border = ClickableSurfaceDefaults.border(
-                                                border = Border(border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.28f)), shape = epCardShape),
-                                                focusedBorder = Border(border = BorderStroke(2.dp, ApertureTheme.colorScheme.primary), shape = epCardShape),
+                                                border = Border.None,
+                                                focusedBorder = Border.None,
+                                                pressedBorder = Border.None,
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1137,45 +1128,62 @@ private fun EpisodePickerDialog(
         Surface(
             modifier = Modifier.width(780.dp).height(650.dp),
             shape = RoundedCornerShape(28.dp),
-            colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
+            border = Border.None,
         ) {
             Column(Modifier.padding(28.dp)) {
-                Text("Choose an episode", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Choose an episode",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = ApertureBrandFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = ApertureTheme.colorScheme.onSurface,
+                )
                 Spacer(Modifier.height(16.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    lazyItems(seasons, key = { it }) { season ->
-                        Surface(
-                            onClick = { selectedSeason = season },
-                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (season == selectedSeason) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        ) {
-                            Text(
-                                "Season $season",
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
+                if (seasons.size > 1) {
+                    ExpressiveConnectedGroup(
+                        options = seasons,
+                        selectedOption = selectedSeason,
+                        onSelect = { selectedSeason = it },
+                        label = { if (it == 0) "Specials" else "Season $it" },
+                        scrollable = true,
+                        minHeight = 42.dp,
+                    )
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(16.dp))
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    lazyItems(seasonEpisodes, key = { it.id }) { episode ->
+                    lazyItemsIndexed(seasonEpisodes, key = { _, it -> it.id }) { index, episode ->
                         val isEntryEpisode = episode.id == seasonEpisodes.getOrNull(selectedIndex)?.id
+                        val isSelected = episode.id == selectedEpisodeId
+                        val cardShape = bentoGroupShape(index = index, count = seasonEpisodes.size, outer = 24.dp, inner = 6.dp)
+                        val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.26f)
+                        val focusedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.34f)
                         Surface(
                             onClick = { onSelectEpisode(episode.id) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (isEntryEpisode) Modifier.focusRequester(episodeFocusRequester) else Modifier),
-                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
+                            shape = ClickableSurfaceDefaults.shape(cardShape),
                             colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (episode.id == selectedEpisodeId) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-                            )
+                                containerColor = if (isSelected) selectedFill else ApertureTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = ApertureTheme.colorScheme.onSurface,
+                                focusedContainerColor = focusedFill,
+                                focusedContentColor = ApertureTheme.colorScheme.onSurface,
+                                pressedContainerColor = ApertureTheme.colorScheme.primary,
+                                pressedContentColor = ApertureTheme.colorScheme.onPrimary,
+                            ),
+                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.985f),
+                            border = ClickableSurfaceDefaults.border(
+                                border = Border.None,
+                                focusedBorder = Border.None,
+                                pressedBorder = Border.None,
+                            ),
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(12.dp),
@@ -1188,7 +1196,7 @@ private fun EpisodePickerDialog(
                                         modifier = Modifier
                                             .width(132.dp)
                                             .height(74.dp)
-                                            .clip(RoundedCornerShape(10.dp)),
+                                            .clip(RoundedCornerShape(12.dp)),
                                         contentScale = ContentScale.Crop
                                     )
                                     Spacer(Modifier.width(14.dp))
@@ -1196,18 +1204,26 @@ private fun EpisodePickerDialog(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         "Episode ${episode.episodeNumber ?: "?"}",
-                                        style = MaterialTheme.typography.labelMedium
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = ApertureBrandFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = ApertureTheme.colorScheme.primary,
                                     )
                                     Text(
                                         episode.episodeTitle
                                             ?: episode.filePath.substringAfterLast('/').substringBeforeLast('.'),
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = ApertureBrandFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         episode.episodeOverview ?: "No synopsis available.",
                                         style = MaterialTheme.typography.bodySmall,
+                                        color = ApertureTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1217,8 +1233,18 @@ private fun EpisodePickerDialog(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                    Text("Cancel")
+                ExpressiveFilledButton(
+                    tonal = true,
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(
+                        "Close",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
                 }
             }
         }

@@ -17,9 +17,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -261,8 +264,10 @@ private fun connectedSegmentCorners(
 /**
  * true Material 3 Expressive Connected Button Group:
  * 2dp inner gaps, outer 28dp / inner 6dp unselected corners that morph with fast spatial spring
- * physics into a full pill when selected, with animated tonal contrast
+ * physics into a full pill when selected, with borderless animated tonal contrast on both
+ * desktop mouse and TV D-pad focus
  */
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 @Composable
 fun <T> ExpressiveConnectedGroup(
     options: List<T>,
@@ -274,9 +279,15 @@ fun <T> ExpressiveConnectedGroup(
     outerCorner: Dp = 28.dp,
     innerCorner: Dp = 6.dp,
     minHeight: Dp = 40.dp,
+    scrollable: Boolean = false,
 ) {
+    val rowModifier = if (scrollable) {
+        modifier.horizontalScroll(rememberScrollState())
+    } else {
+        modifier
+    }
     Row(
-        modifier = modifier,
+        modifier = rowModifier,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -295,9 +306,13 @@ fun <T> ExpressiveConnectedGroup(
             val bottomStart by animateDpAsState(corners.bottomStart, ApertureTheme.motion.brandFastSpatial(), label = "segBS")
             val interaction = remember { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
+            val focused by interaction.collectIsFocusedAsState()
+            val active = hovered || focused
             val bg by animateColorAsState(
                 when {
+                    isSelected && active -> expressiveFocusedPrimary()
                     isSelected -> ApertureTheme.colorScheme.primary
+                    focused -> expressiveSelectedContainer()
                     hovered -> ApertureTheme.colorScheme.surfaceContainerHighest
                     else -> ApertureTheme.colorScheme.surfaceContainerHigh
                 },
@@ -305,35 +320,56 @@ fun <T> ExpressiveConnectedGroup(
                 label = "segBg",
             )
             val fg by animateColorAsState(
-                if (isSelected) ApertureTheme.colorScheme.onPrimary else ApertureTheme.colorScheme.onSurfaceVariant,
+                when {
+                    isSelected -> ApertureTheme.colorScheme.onPrimary
+                    focused -> expressiveSelectedContent()
+                    else -> ApertureTheme.colorScheme.onSurfaceVariant
+                },
                 ApertureTheme.motion.brandFastEffects(),
                 label = "segFg",
             )
-            Surface(
+            val shape = RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+            androidx.tv.material3.Surface(
                 onClick = { if (!isSelected) onSelect(option) },
-                shape = RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart),
-                color = bg,
-                contentColor = fg,
+                shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
+                colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+                    containerColor = bg,
+                    contentColor = fg,
+                    focusedContainerColor = if (isSelected) expressiveFocusedPrimary() else expressiveSelectedContainer(),
+                    focusedContentColor = if (isSelected) ApertureTheme.colorScheme.onPrimary else expressiveSelectedContent(),
+                    pressedContainerColor = ApertureTheme.colorScheme.primary,
+                    pressedContentColor = ApertureTheme.colorScheme.onPrimary,
+                ),
+                scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(
+                    focusedScale = 1.0f,
+                    pressedScale = 0.96f,
+                ),
+                border = androidx.tv.material3.ClickableSurfaceDefaults.border(
+                    border = androidx.tv.material3.Border.None,
+                    focusedBorder = androidx.tv.material3.Border.None,
+                    pressedBorder = androidx.tv.material3.Border.None,
+                ),
                 interactionSource = interaction,
                 modifier = Modifier
-                    .heightIn(min = minHeight)
-                    .pointerHoverIcon(PointerIcon.Hand)
+                    .then(if (usesMouse) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
                     .semantics {
                         selected = isSelected
                         role = Role.RadioButton
                     },
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = minHeight)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val vec = icon?.invoke(option)
                     if (vec != null) {
-                        Icon(vec, contentDescription = null, modifier = Modifier.size(16.dp))
+                        androidx.tv.material3.Icon(vec, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(
+                    androidx.tv.material3.Text(
                         text = label(option),
                         style = ApertureTheme.typography.mediaTitle.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
