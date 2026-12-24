@@ -30,7 +30,15 @@ import me.xdan.aperture.ui.theme.ApertureTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveSelectChip
+import me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton
+import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -267,15 +275,21 @@ fun MediaDetailsModal(
                             val progressFraction = playbackProgress?.let { p ->
                                 if (p.duration > 0L) (p.position.toFloat() / p.duration.toFloat()).coerceIn(0f, 1f) else 0f
                             } ?: 0f
+                            val hasInlineEpisodes = usesMouse && showEpisodeSelector
                             Surface(
                                 modifier = if (usesMouse) {
                                     Modifier
                                         .align(Alignment.Center)
                                         .padding(24.dp)
-                                        .fillMaxWidth(0.82f)
-                                        .widthIn(max = 760.dp)
-                                        .fillMaxHeight(0.84f)
-                                        .heightIn(max = 680.dp)
+                                        .fillMaxWidth(0.84f)
+                                        .widthIn(max = 820.dp)
+                                        .then(
+                                            if (hasInlineEpisodes) {
+                                                Modifier.fillMaxHeight(0.88f).heightIn(max = 820.dp)
+                                            } else {
+                                                Modifier.wrapContentHeight().heightIn(max = 720.dp)
+                                            }
+                                        )
                                         .morphFromOrigin(morphOrigin, visible = isVisible)
                                         .focusProperties { canFocus = true }
                                 } else {
@@ -288,20 +302,436 @@ fun MediaDetailsModal(
                                 colors = SurfaceDefaults.colors(containerColor = ApertureTheme.colorScheme.surfaceContainerLow),
                                 shape = panelShape,
                                 border = Border(
-                                    border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.28f)),
+                                    border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.30f)),
                                     shape = panelShape,
                                 )
                             ) {
-                                Box(Modifier.fillMaxSize()) {
-                                    if (usesMouse) {
-                                        DetailsCloseButton(
+                                if (usesMouse) {
+                                    val listState = rememberLazyListState()
+                                    val seasons = remember(episodes) {
+                                        episodes.map { it.seasonNumber ?: 0 }.distinct().sorted()
+                                    }
+                                    var selectedSeason by remember(m.id, seasons) {
+                                        mutableStateOf(m.seasonNumber ?: seasons.firstOrNull() ?: 0)
+                                    }
+                                    val seasonEpisodes = remember(episodes, selectedSeason) {
+                                        episodes.filter { (it.seasonNumber ?: 0) == selectedSeason }
+                                    }
+                                    Box(Modifier.fillMaxWidth().then(if (hasInlineEpisodes) Modifier.fillMaxHeight() else Modifier.wrapContentHeight())) {
+                                        ExpressiveWatermarkShape(
+                                            shape = MaterialShapes.SoftBurst.toShape(),
+                                            tint = ApertureTheme.colorScheme.primary.copy(alpha = 0.05f),
+                                            size = 220.dp,
+                                            rotationDegrees = 18f,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .graphicsLayer { translationX = 64f; translationY = 64f }
+                                        )
+                                        LazyColumn(
+                                            state = listState,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (hasInlineEpisodes) Modifier.fillMaxHeight() else Modifier.wrapContentHeight()),
+                                            contentPadding = PaddingValues(bottom = 28.dp),
+                                        ) {
+                                            item(key = "hero") {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(280.dp)
+                                                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                                ) {
+                                                    if (artworkPath.isNullOrBlank()) {
+                                                        ArtworkFallback(
+                                                            title = heading,
+                                                            isFocused = false,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        AsyncImage(
+                                                            model = ImageRequest.Builder(LocalPlatformContext.current)
+                                                                .data(TmdbApi.IMAGE_BASE_URL + "w780" + artworkPath)
+                                                                .crossfade(false)
+                                                                .build(),
+                                                            contentDescription = null,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = ContentScale.Crop
+                                                        )
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(
+                                                                Brush.verticalGradient(
+                                                                    colorStops = arrayOf(
+                                                                        0.0f to Color.Black.copy(alpha = 0.12f),
+                                                                        0.48f to Color.Black.copy(alpha = 0.28f),
+                                                                        0.85f to ApertureTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                                                                        1.0f to ApertureTheme.colorScheme.surfaceContainerLow
+                                                                    )
+                                                                )
+                                                            )
+                                                    )
+                                                    if (showBannerLogo) {
+                                                        TitleLogo(
+                                                            logoPathOrUrl = m.logoPath,
+                                                            title = heading,
+                                                            maxHeight = 76.dp,
+                                                            maxWidth = 360.dp,
+                                                            alignment = Alignment.BottomStart,
+                                                            modifier = Modifier
+                                                                .align(Alignment.BottomStart)
+                                                                .padding(horizontal = 28.dp, vertical = 18.dp),
+                                                            fallback = {
+                                                                Text(
+                                                                    text = heading,
+                                                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                                                        fontFamily = ApertureBrandFontFamily,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                    ),
+                                                                    color = Color.White,
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        )
+                                                    } else {
+                                                        Text(
+                                                            text = heading,
+                                                            style = MaterialTheme.typography.headlineLarge.copy(
+                                                                fontFamily = ApertureBrandFontFamily,
+                                                                fontWeight = FontWeight.Bold,
+                                                            ),
+                                                            color = ApertureTheme.colorScheme.onSurface,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier
+                                                                .align(Alignment.BottomStart)
+                                                                .padding(horizontal = 28.dp, vertical = 16.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            item(key = "meta_actions") {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 28.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                                ) {
+                                                    if (subheading.isNotBlank() || availability != null) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        ) {
+                                                            if (subheading.isNotBlank()) {
+                                                                Text(
+                                                                    text = subheading,
+                                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                                    color = ApertureTheme.colorScheme.onSurfaceVariant
+                                                                )
+                                                            }
+                                                            availability?.let {
+                                                                androidx.compose.material3.Surface(
+                                                                    shape = CircleShape,
+                                                                    color = ApertureTheme.colorScheme.primaryContainer,
+                                                                    contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                                                                ) {
+                                                                    Text(
+                                                                        text = it,
+                                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    if (hasActiveProgress && progressFraction > 0f) {
+                                                        LinearWavyProgressIndicator(
+                                                            progress = { progressFraction },
+                                                            waveSpeed = 0.dp,
+                                                            color = ApertureTheme.colorScheme.primary,
+                                                            trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                        )
+                                                    }
+                                                    if (m.missingSince != null) {
+                                                        Text(
+                                                            "This file is missing. If it was moved or renamed, Aperture finds it again on the next scan.",
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = ApertureTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        if (m.missingSince != null) {
+                                                            ExpressiveFilledButton(
+                                                                onClick = {
+                                                                    viewModel.removeMissing(m.id)
+                                                                    closeModal()
+                                                                },
+                                                                modifier = Modifier.focusRequester(playButtonFocusRequester),
+                                                            ) {
+                                                                Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp))
+                                                                Text("Remove from library")
+                                                            }
+                                                        } else {
+                                                            ExpressiveFilledButton(
+                                                                onClick = { onPlay(m.id, false) },
+                                                                modifier = Modifier.focusRequester(playButtonFocusRequester),
+                                                            ) {
+                                                                Icon(
+                                                                    if (hasBeenCompleted && !hasActiveProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
+                                                                    null,
+                                                                    Modifier.size(20.dp),
+                                                                )
+                                                                Text(
+                                                                    text = when {
+                                                                        hasActiveProgress -> "Continue"
+                                                                        hasBeenCompleted -> "Rewatch"
+                                                                        else -> "Play"
+                                                                    },
+                                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                                        fontFamily = ApertureBrandFontFamily,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                    ),
+                                                                )
+                                                            }
+                                                            if (hasActiveProgress) {
+                                                                ExpressiveTonalIconButton(
+                                                                    icon = Icons.Rounded.Replay,
+                                                                    contentDescription = "Restart",
+                                                                    onClick = { onPlay(m.id, true) },
+                                                                )
+                                                            }
+                                                            ExpressiveTonalIconButton(
+                                                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                                                contentDescription = if (m.isFavorite) "Remove from My List" else "Add to My List",
+                                                                selected = m.isFavorite,
+                                                                onClick = { viewModel.toggleFavorite(m.id) },
+                                                            )
+                                                            val watched = hasBeenCompleted
+                                                            ExpressiveTonalIconButton(
+                                                                icon = if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                                contentDescription = when {
+                                                                    m.type == "EPISODE" && watched -> "Mark episode unwatched"
+                                                                    m.type == "EPISODE" -> "Mark episode watched"
+                                                                    watched -> "Mark unwatched"
+                                                                    else -> "Mark watched"
+                                                                },
+                                                                selected = watched,
+                                                                onClick = { viewModel.toggleWatched(m.id) },
+                                                            )
+                                                            ExpressiveTonalIconButton(
+                                                                icon = Icons.Rounded.ImageSearch,
+                                                                contentDescription = "Select artwork",
+                                                                onClick = {
+                                                                    showAssetPicker = true
+                                                                    viewModel.findAssetCandidates()
+                                                                },
+                                                            )
+                                                            ExpressiveTonalIconButton(
+                                                                icon = Icons.Rounded.Info,
+                                                                contentDescription = "Info",
+                                                                onClick = viewModel::loadInfo,
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = m.overview ?: m.episodeOverview ?: "No synopsis available.",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = ApertureTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                                    )
+                                                }
+                                            }
+                                            if (hasInlineEpisodes) {
+                                                item(key = "local_episodes_header") {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        ) {
+                                                            Text(
+                                                                text = "Episodes",
+                                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                                    fontFamily = ApertureBrandFontFamily,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                ),
+                                                                color = ApertureTheme.colorScheme.onSurface,
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .background(ApertureTheme.colorScheme.primaryContainer, CircleShape)
+                                                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = "${seasonEpisodes.size}",
+                                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                                    color = ApertureTheme.colorScheme.onPrimaryContainer,
+                                                                )
+                                                            }
+                                                        }
+                                                        if (seasons.size > 1) {
+                                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                lazyItems(seasons, key = { it }) { number ->
+                                                                    ExpressiveSelectChip(
+                                                                        label = if (number == 0) "Specials" else "Season $number",
+                                                                        selected = number == selectedSeason,
+                                                                        onClick = { selectedSeason = number },
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                lazyItems(seasonEpisodes, key = { "local_ep:${it.id}" }) { ep ->
+                                                    val isSelected = ep.id == m.id
+                                                    val epCardShape = RoundedCornerShape(18.dp)
+                                                    Surface(
+                                                        onClick = {
+                                                            viewModel.selectEpisode(ep.id)
+                                                            onPlay(ep.id, false)
+                                                        },
+                                                        shape = ClickableSurfaceDefaults.shape(epCardShape),
+                                                        colors = ClickableSurfaceDefaults.colors(
+                                                            containerColor = if (isSelected) {
+                                                                ApertureTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
+                                                            } else {
+                                                                ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                                                            },
+                                                            contentColor = ApertureTheme.colorScheme.onSurface,
+                                                            focusedContainerColor = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                                            focusedContentColor = ApertureTheme.colorScheme.onSurface,
+                                                            pressedContainerColor = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                                                            pressedContentColor = ApertureTheme.colorScheme.onSurface,
+                                                        ),
+                                                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.99f),
+                                                        border = ClickableSurfaceDefaults.border(
+                                                            border = Border(
+                                                                border = BorderStroke(
+                                                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                                                    color = if (isSelected) ApertureTheme.colorScheme.primary.copy(alpha = 0.65f) else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.22f),
+                                                                ),
+                                                                shape = epCardShape,
+                                                            ),
+                                                            focusedBorder = Border(border = BorderStroke(2.dp, ApertureTheme.colorScheme.primary), shape = epCardShape),
+                                                        ),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 28.dp, vertical = 5.dp)
+                                                            .pointerHoverIcon(PointerIcon.Hand),
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .width(136.dp)
+                                                                    .height(76.dp)
+                                                                    .clip(RoundedCornerShape(12.dp))
+                                                                    .background(ApertureTheme.colorScheme.surfaceContainerHighest)
+                                                            ) {
+                                                                val still = ep.stillPath ?: ep.backdropPath
+                                                                if (!still.isNullOrBlank()) {
+                                                                    AsyncImage(
+                                                                        model = TmdbApi.IMAGE_BASE_URL + "w300" + still,
+                                                                        contentDescription = null,
+                                                                        contentScale = ContentScale.Crop,
+                                                                        modifier = Modifier.fillMaxSize()
+                                                                    )
+                                                                } else {
+                                                                    ArtworkFallback(
+                                                                        title = ep.episodeTitle ?: ep.title,
+                                                                        isFocused = false,
+                                                                        modifier = Modifier.fillMaxSize()
+                                                                    )
+                                                                }
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.Center)
+                                                                        .size(30.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(Color.Black.copy(alpha = 0.55f)),
+                                                                    contentAlignment = Alignment.Center,
+                                                                ) {
+                                                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play episode", tint = Color.White, modifier = Modifier.size(18.dp))
+                                                                }
+                                                            }
+                                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .background(
+                                                                            if (isSelected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.surfaceContainerHighest,
+                                                                            CircleShape,
+                                                                        )
+                                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                                ) {
+                                                                    Text(
+                                                                        text = "E${ep.episodeNumber ?: "?"}",
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontFamily = ApertureBrandFontFamily,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                        ),
+                                                                        color = if (isSelected) ApertureTheme.colorScheme.onPrimary else ApertureTheme.colorScheme.primary,
+                                                                    )
+                                                                }
+                                                                Text(
+                                                                    text = ep.episodeTitle ?: "Episode ${ep.episodeNumber ?: "?"}",
+                                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                                        fontFamily = ApertureBrandFontFamily,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                    ),
+                                                                    color = ApertureTheme.colorScheme.onSurface,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                )
+                                                                if (!ep.episodeOverview.isNullOrBlank()) {
+                                                                    Text(
+                                                                        text = ep.episodeOverview!!,
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        color = ApertureTheme.colorScheme.onSurfaceVariant,
+                                                                        maxLines = 2,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (hasInlineEpisodes) {
+                                            PlatformVerticalScrollbar(
+                                                state = listState,
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterEnd)
+                                                    .fillMaxHeight()
+                                                    .padding(top = 64.dp, bottom = 16.dp, end = 6.dp),
+                                            )
+                                        }
+                                        ExpressiveTonalIconButton(
+                                            icon = Icons.Rounded.Close,
+                                            contentDescription = "Close",
                                             onClick = { if (mediaId != null) closeModal() },
+                                            size = 40.dp,
+                                            iconSize = 20.dp,
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .padding(top = 16.dp, end = 16.dp)
-                                                .zIndex(2f)
+                                                .zIndex(2f),
                                         )
                                     }
+                                } else {
+                                Box(Modifier.fillMaxSize()) {
                                     ExpressiveWatermarkShape(
                                         shape = MaterialShapes.SoftBurst.toShape(),
                                         tint = ApertureTheme.colorScheme.primary.copy(alpha = 0.06f),
@@ -447,32 +877,56 @@ fun MediaDetailsModal(
                                         Spacer(modifier = Modifier.height(12.dp))
 
                                     if (showEpisodeSelector) {
-                                        OutlinedButton(
+                                        val epCardShape = RoundedCornerShape(18.dp)
+                                        Surface(
                                             onClick = {
                                                 restoreEpisodeButtonAfterPicker = true
                                                 showEpisodePicker = true
                                             },
+                                            shape = ClickableSurfaceDefaults.shape(epCardShape),
+                                            colors = ClickableSurfaceDefaults.colors(
+                                                containerColor = ApertureTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = ApertureTheme.colorScheme.onSurface,
+                                                focusedContainerColor = ApertureTheme.colorScheme.primaryContainer,
+                                                focusedContentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                                                pressedContainerColor = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                                                pressedContentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                                            ),
+                                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.015f, pressedScale = 0.985f),
+                                            border = ClickableSurfaceDefaults.border(
+                                                border = Border(border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.28f)), shape = epCardShape),
+                                                focusedBorder = Border(border = BorderStroke(2.dp, ApertureTheme.colorScheme.primary), shape = epCardShape),
+                                            ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(episodeButtonFocusRequester)
                                         ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(
-                                                    buildString {
-                                                        m.seasonNumber?.let { append("Season $it") }
-                                                        if (isNotEmpty() && m.episodeNumber != null) append(" · ")
-                                                        m.episodeNumber?.let { append("Episode $it") }
-                                                    }.ifBlank { "Choose episode" },
-                                                    style = MaterialTheme.typography.labelMedium
-                                                )
-                                                Text(
-                                                    m.episodeTitle ?: "Choose episode",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(
+                                                        buildString {
+                                                            m.seasonNumber?.let { append("Season $it") }
+                                                            if (isNotEmpty() && m.episodeNumber != null) append(" · ")
+                                                            m.episodeNumber?.let { append("Episode $it") }
+                                                        }.ifBlank { "Choose episode" },
+                                                        style = MaterialTheme.typography.labelMedium
+                                                    )
+                                                    Text(
+                                                        m.episodeTitle ?: "Choose episode",
+                                                        style = MaterialTheme.typography.titleMedium.copy(
+                                                            fontFamily = ApertureBrandFontFamily,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Choose episode")
                                             }
-                                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Choose episode")
                                         }
                                         Spacer(Modifier.height(10.dp))
                                     }
@@ -481,7 +935,7 @@ fun MediaDetailsModal(
                                         Text(
                                             "This file is missing. If it was moved or renamed, Aperture finds it again on the next scan.",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = ApertureTheme.colorScheme.onSurfaceVariant
                                         )
                                         Spacer(Modifier.height(10.dp))
                                     }
@@ -492,20 +946,19 @@ fun MediaDetailsModal(
                                     ) {
                                         // A missing file can't play: its one action is removing it
                                         if (m.missingSince != null) {
-                                            Button(
+                                            ExpressiveFilledButton(
                                                 onClick = {
                                                     viewModel.removeMissing(m.id)
                                                     closeModal()
                                                 },
                                                 modifier = Modifier.focusRequester(playButtonFocusRequester)
                                             ) {
-                                                Icon(Icons.Rounded.Delete, null)
-                                                Spacer(Modifier.width(8.dp))
+                                                Icon(Icons.Rounded.Delete, null, Modifier.size(20.dp))
                                                 Text("Remove from library")
                                             }
                                             return@Row
                                         }
-                                        Button(
+                                        ExpressiveFilledButton(
                                             onClick = { onPlay(m.id, false) },
                                             modifier = Modifier
                                                 .focusRequester(playButtonFocusRequester)
@@ -544,54 +997,64 @@ fun MediaDetailsModal(
                                         ) {
                                             Icon(
                                                 if (hasBeenCompleted && !hasActiveProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
-                                                null
+                                                null,
+                                                Modifier.size(20.dp),
                                             )
-                                            Spacer(Modifier.width(8.dp))
                                             Text(
                                                 when {
                                                     hasActiveProgress -> "Continue"
                                                     hasBeenCompleted -> "Rewatch"
                                                     else -> "Play"
-                                                }
+                                                },
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontFamily = ApertureBrandFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
                                             )
                                         }
 
                                         if (hasActiveProgress) {
-                                            IconButton(onClick = { onPlay(m.id, true) }) {
-                                                Icon(Icons.Rounded.Replay, contentDescription = "Restart")
-                                            }
-                                        }
-
-                                        OutlinedButton(onClick = { viewModel.toggleFavorite(m.id) }) {
-                                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(if (m.isFavorite) "Remove from My List" else "My List")
-                                        }
-                                        // watched, as on a Jellyfin title's panel
-                                        val watched = hasBeenCompleted
-                                        IconButton(onClick = { viewModel.toggleWatched(m.id) }) {
-                                            Icon(
-                                                if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                                contentDescription = when {
-                                                    m.type == "EPISODE" && watched -> "Mark episode unwatched"
-                                                    m.type == "EPISODE" -> "Mark episode watched"
-                                                    watched -> "Mark unwatched"
-                                                    else -> "Mark watched"
-                                                }
+                                            ExpressiveTonalIconButton(
+                                                icon = Icons.Rounded.Replay,
+                                                contentDescription = "Restart",
+                                                onClick = { onPlay(m.id, true) },
                                             )
                                         }
-                                        IconButton(
+
+                                        ExpressiveTonalIconButton(
+                                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                            contentDescription = if (m.isFavorite) "Remove from My List" else "Add to My List",
+                                            selected = m.isFavorite,
+                                            onClick = { viewModel.toggleFavorite(m.id) },
+                                        )
+                                        // watched, as on a Jellyfin title's panel
+                                        val watched = hasBeenCompleted
+                                        ExpressiveTonalIconButton(
+                                            icon = if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                            contentDescription = when {
+                                                m.type == "EPISODE" && watched -> "Mark episode unwatched"
+                                                m.type == "EPISODE" -> "Mark episode watched"
+                                                watched -> "Mark unwatched"
+                                                else -> "Mark watched"
+                                            },
+                                            selected = watched,
+                                            onClick = { viewModel.toggleWatched(m.id) },
+                                        )
+                                        ExpressiveTonalIconButton(
+                                            icon = Icons.Rounded.ImageSearch,
+                                            contentDescription = "Select artwork",
                                             onClick = {
                                                 showAssetPicker = true
                                                 viewModel.findAssetCandidates()
-                                            }
-                                        ) {
-                                            Icon(Icons.Rounded.ImageSearch, contentDescription = "Select artwork")
-                                        }
-                                        IconButton(onClick = viewModel::loadInfo) {
-                                            Icon(Icons.Rounded.Info, contentDescription = "Info")
-                                        }
+                                            },
+                                        )
+                                        ExpressiveTonalIconButton(
+                                            icon = Icons.Rounded.Info,
+                                            contentDescription = "Info",
+                                            onClick = viewModel::loadInfo,
+                                        )
                                     }
+                                }
                                 }
                                 }
                             }
