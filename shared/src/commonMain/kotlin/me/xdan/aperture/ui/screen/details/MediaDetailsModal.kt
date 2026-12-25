@@ -43,6 +43,7 @@ import me.xdan.aperture.ui.component.expressive.ExpressiveEpisodeListItem
 import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
 import me.xdan.aperture.ui.component.expressive.ExpressiveIconAction
 import me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton
+import me.xdan.aperture.ui.component.expressive.expressiveSeasonEntrance
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -62,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -316,6 +318,8 @@ fun MediaDetailsModal(
                                     var selectedSeason by remember(m.id, seasons) {
                                         mutableStateOf(m.seasonNumber ?: seasons.firstOrNull() ?: 0)
                                     }
+                                    var seasonSwitchCount by remember(m.id) { mutableIntStateOf(0) }
+                                    var seasonDirection by remember(m.id) { mutableIntStateOf(1) }
                                     val seasonEpisodes = remember(episodes, selectedSeason) {
                                         episodes.filter { (it.seasonNumber ?: 0) == selectedSeason }
                                     }
@@ -587,7 +591,13 @@ fun MediaDetailsModal(
                                                             ExpressiveConnectedGroup(
                                                                 options = seasons,
                                                                 selectedOption = selectedSeason,
-                                                                onSelect = { selectedSeason = it },
+                                                                onSelect = { next ->
+                                                                    if (next != selectedSeason) {
+                                                                        seasonDirection = if (next >= selectedSeason) 1 else -1
+                                                                        seasonSwitchCount++
+                                                                        selectedSeason = next
+                                                                    }
+                                                                },
                                                                 label = { if (it == 0) "Specials" else "Season $it" },
                                                                 scrollable = true,
                                                                 minHeight = 40.dp,
@@ -595,7 +605,7 @@ fun MediaDetailsModal(
                                                         }
                                                     }
                                                 }
-                                                lazyItemsIndexed(seasonEpisodes, key = { _, it -> "local_ep:${it.id}" }) { index, ep ->
+                                                lazyItemsIndexed(seasonEpisodes, key = { _, it -> "local_ep:$selectedSeason:${it.id}" }) { index, ep ->
                                                     val isSelected = ep.id == m.id
                                                     ExpressiveEpisodeListItem(
                                                         index = index,
@@ -605,7 +615,14 @@ fun MediaDetailsModal(
                                                             viewModel.selectEpisode(ep.id)
                                                             onPlay(ep.id, false)
                                                         },
-                                                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 1.5.dp),
+                                                        modifier = Modifier
+                                                            .padding(horizontal = 28.dp, vertical = 1.5.dp)
+                                                            .expressiveSeasonEntrance(
+                                                                seasonKey = selectedSeason,
+                                                                switchCount = seasonSwitchCount,
+                                                                index = index,
+                                                                direction = seasonDirection,
+                                                            ),
                                                     ) { _, thumbnailScale ->
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth().padding(12.dp),

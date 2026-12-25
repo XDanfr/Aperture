@@ -48,6 +48,7 @@ import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
 import me.xdan.aperture.ui.component.expressive.ExpressiveIconAction
 import me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton
 import me.xdan.aperture.ui.component.expressive.ExpressiveWatermarkShape
+import me.xdan.aperture.ui.component.expressive.expressiveSeasonEntrance
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import androidx.compose.runtime.*
@@ -180,6 +181,8 @@ fun JellyfinDetailsDialog(
                         var selectedSeason by remember(item.key, seasons) {
                             mutableStateOf(state.episode?.seasonNumber ?: seasons.firstOrNull() ?: 0)
                         }
+                        var seasonSwitchCount by remember(item.key) { mutableIntStateOf(0) }
+                        var seasonDirection by remember(item.key) { mutableIntStateOf(1) }
                         LaunchedEffect(state.episode?.seasonNumber) {
                             state.episode?.seasonNumber?.let { if (it in seasons) selectedSeason = it }
                         }
@@ -477,7 +480,13 @@ fun JellyfinDetailsDialog(
                                                 ExpressiveConnectedGroup(
                                                     options = seasons,
                                                     selectedOption = selectedSeason,
-                                                    onSelect = { selectedSeason = it },
+                                                    onSelect = { next ->
+                                                        if (next != selectedSeason) {
+                                                            seasonDirection = if (next >= selectedSeason) 1 else -1
+                                                            seasonSwitchCount++
+                                                            selectedSeason = next
+                                                        }
+                                                    },
                                                     label = { if (it == 0) "Specials" else "Season $it" },
                                                     scrollable = true,
                                                     minHeight = 40.dp,
@@ -486,7 +495,7 @@ fun JellyfinDetailsDialog(
                                         }
                                     }
 
-                                    itemsIndexed(seasonEpisodes, key = { _, it -> "ep:${it.key.stableId}" }) { index, ep ->
+                                    itemsIndexed(seasonEpisodes, key = { _, it -> "ep:$selectedSeason:${it.key.stableId}" }) { index, ep ->
                                         val isSelected = ep.key == state.episode?.key
                                         InlineJellyfinEpisodeRow(
                                             episode = ep,
@@ -497,7 +506,14 @@ fun JellyfinDetailsDialog(
                                                 viewModel.selectEpisode(ep)
                                                 onPlay(ep.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, false)
                                             },
-                                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 1.5.dp),
+                                            modifier = Modifier
+                                                .padding(horizontal = 28.dp, vertical = 1.5.dp)
+                                                .expressiveSeasonEntrance(
+                                                    seasonKey = selectedSeason,
+                                                    switchCount = seasonSwitchCount,
+                                                    index = index,
+                                                    direction = seasonDirection,
+                                                ),
                                         )
                                     }
                                 }

@@ -1,8 +1,13 @@
 package me.xdan.aperture.ui.component.expressive
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.composed
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -784,5 +789,43 @@ fun ExpressiveSelectChip(
             ),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
         )
+    }
+}
+
+/**
+ * staggered M3 Expressive pop-up + directional swipe + fade entrance used when switching seasons
+ * inside a desktop inline episode [androidx.compose.foundation.lazy.LazyColumn]
+ * Skips animation when [switchCount] is `0` so initial modal opens stay instant
+ */
+fun Modifier.expressiveSeasonEntrance(
+    seasonKey: Any,
+    switchCount: Int,
+    index: Int,
+    direction: Int,
+): Modifier = composed {
+    if (switchCount <= 0) return@composed this
+    val spatial = remember(seasonKey) { Animatable(0f) }
+    val alpha = remember(seasonKey) { Animatable(0f) }
+    val spatialSpec = ApertureTheme.motion.brandFastSpatial<Float>()
+    val effectsSpec = ApertureTheme.motion.brandFastEffects<Float>()
+    val staggerMs = index.coerceAtMost(7) * 28L
+    val dir = if (direction >= 0) 1f else -1f
+
+    LaunchedEffect(seasonKey, switchCount) {
+        spatial.snapTo(0f)
+        alpha.snapTo(0f)
+        if (staggerMs > 0L) delay(staggerMs)
+        launch { alpha.animateTo(1f, effectsSpec) }
+        spatial.animateTo(1f, spatialSpec)
+    }
+
+    this.graphicsLayer {
+        val t = spatial.value
+        val s = 0.94f + 0.06f * t
+        this.alpha = alpha.value.coerceIn(0f, 1f)
+        scaleX = s
+        scaleY = s
+        translationY = (1f - t) * 22f
+        translationX = (1f - t) * dir * 24f
     }
 }

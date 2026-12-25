@@ -139,7 +139,7 @@ fun FeaturedSpotlightCarousel(
     val buttonRequesters = remember(items.map { it.id }) { List(items.size) { FocusRequester() } }
     var focused by remember { mutableStateOf(false) }
     // debounce focus loss briefly so slide-swap focus handoffs inside Carousel
-    // never make the Card focus outline fade out and back in
+    // never make the Card focus outline fade out and back in :)
     var visualFocused by remember { mutableStateOf(false) }
     LaunchedEffect(focused) {
         if (focused) {
@@ -199,6 +199,57 @@ fun FeaturedSpotlightCarousel(
         targetValue = if (visualFocused && !usesMouse) primary else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.34f),
         animationSpec = ApertureTheme.motion.brandFastEffects(),
         label = "spotlightCardBorder",
+    )
+
+    // hoist Spotlight CTA press state and corner animations ABOVE Carousel so manual/auto page
+    // transitions share a single continuous shape instance with zero mid-transition round/unround snap.
+    var primaryPressedAny by remember { mutableStateOf(false) }
+    var detailsPressedAny by remember { mutableStateOf(false) }
+    LaunchedEffect(carouselState.activeItemIndex) {
+        primaryPressedAny = false
+        detailsPressedAny = false
+    }
+    val primaryOuterCorner by animateDpAsState(
+        targetValue = when {
+            primaryPressedAny -> 10.dp
+            !usesMouse && visualFocused -> 14.dp
+            else -> 22.dp
+        },
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "spotlightPrimaryOuter",
+    )
+    val primaryInnerCorner by animateDpAsState(
+        targetValue = when {
+            usesMouse && primaryPressedAny -> 10.dp
+            usesMouse -> 6.dp
+            primaryPressedAny -> 10.dp
+            visualFocused -> 14.dp
+            else -> 22.dp
+        },
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "spotlightPrimaryInner",
+    )
+    val detailsOuterCorner by animateDpAsState(
+        targetValue = if (detailsPressedAny) 10.dp else 22.dp,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "spotlightDetailsOuter",
+    )
+    val detailsInnerCorner by animateDpAsState(
+        targetValue = if (detailsPressedAny) 10.dp else 6.dp,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "spotlightDetailsInner",
+    )
+    val primaryShape = RoundedCornerShape(
+        topStart = primaryOuterCorner,
+        bottomStart = primaryOuterCorner,
+        topEnd = primaryInnerCorner,
+        bottomEnd = primaryInnerCorner,
+    )
+    val detailsShape = RoundedCornerShape(
+        topStart = detailsInnerCorner,
+        bottomStart = detailsInnerCorner,
+        topEnd = detailsOuterCorner,
+        bottomEnd = detailsOuterCorner,
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -400,53 +451,16 @@ fun FeaturedSpotlightCarousel(
                             val detailsPressed by detailsInteraction.collectIsPressedAsState()
                             val detailsHovered by detailsInteraction.collectIsHoveredAsState()
 
-                            // on TV, corner rounding follows the debounced outer Spotlight focus state
-                            // (`visualFocused`) so it morphs once when entering/leaving Spotlight rather
-                            // than bouncing on every slide transition. On desktop, rounding changes only
-                            // on select/press — never on hover
-                            val primaryOuterCorner by animateDpAsState(
-                                targetValue = when {
-                                    primaryPressed -> 10.dp
-                                    !usesMouse && visualFocused -> 14.dp
-                                    else -> 22.dp
-                                },
-                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
-                                label = "spotlightPrimaryOuter",
-                            )
-                            val primaryInnerCorner by animateDpAsState(
-                                targetValue = when {
-                                    usesMouse && primaryPressed -> 10.dp
-                                    usesMouse -> 6.dp
-                                    primaryPressed -> 10.dp
-                                    visualFocused -> 14.dp
-                                    else -> 22.dp
-                                },
-                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
-                                label = "spotlightPrimaryInner",
-                            )
-                            val detailsOuterCorner by animateDpAsState(
-                                targetValue = if (detailsPressed) 10.dp else 22.dp,
-                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
-                                label = "spotlightDetailsOuter",
-                            )
-                            val detailsInnerCorner by animateDpAsState(
-                                targetValue = if (detailsPressed) 10.dp else 6.dp,
-                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
-                                label = "spotlightDetailsInner",
-                            )
-
-                            val primaryShape = RoundedCornerShape(
-                                topStart = primaryOuterCorner,
-                                bottomStart = primaryOuterCorner,
-                                topEnd = primaryInnerCorner,
-                                bottomEnd = primaryInnerCorner,
-                            )
-                            val detailsShape = RoundedCornerShape(
-                                topStart = detailsInnerCorner,
-                                bottomStart = detailsInnerCorner,
-                                topEnd = detailsOuterCorner,
-                                bottomEnd = detailsOuterCorner,
-                            )
+                            LaunchedEffect(primaryPressed, index, carouselState.activeItemIndex) {
+                                if (index == carouselState.activeItemIndex) {
+                                    primaryPressedAny = primaryPressed
+                                }
+                            }
+                            LaunchedEffect(detailsPressed, index, carouselState.activeItemIndex) {
+                                if (index == carouselState.activeItemIndex) {
+                                    detailsPressedAny = detailsPressed
+                                }
+                            }
 
                             val primaryHoverFill = expressiveFocusedPrimary()
                             val primaryPressFill = lerp(primary, Color.Black, 0.08f)
@@ -464,7 +478,11 @@ fun FeaturedSpotlightCarousel(
                                         }
                                     },
                                     interactionSource = primaryInteraction,
-                                    shape = ButtonDefaults.shape(primaryShape),
+                                    shape = ButtonDefaults.shape(
+                                        shape = primaryShape,
+                                        focusedShape = primaryShape,
+                                        pressedShape = primaryShape,
+                                    ),
                                     scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.96f),
                                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                                     modifier = Modifier
