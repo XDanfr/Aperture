@@ -9,29 +9,38 @@ import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import me.xdan.aperture.data.jellyfin.JellyfinCatalog
 import me.xdan.aperture.data.local.entity.MediaEntity
 import me.xdan.aperture.data.local.entity.PlaybackProgressEntity
 import me.xdan.aperture.data.remote.api.TmdbApi
+import me.xdan.aperture.domain.catalog.CatalogItem
+import me.xdan.aperture.domain.model.MediaKey
 import me.xdan.aperture.domain.playback.nextEpisodeForContinueWatching
 import me.xdan.aperture.domain.repository.MediaRepository
 
 /**
- * Publishes Aperture's active Continue Watching items to Android TV's public
- * [TvContract.WatchNextPrograms] provider so launchers like Hearth and Google TV
- * can display and deep-link straight back into playback.
+ * Publishes Aperture's active Continue Watching items (both local library and Jellyfin)
+ * to Android TV's public [TvContract.WatchNextPrograms] provider so launchers like Hearth
+ * and Google TV can display and deep-link straight back into playback.
  *
- * Reads only [MediaRepository.getAllProgress] and fetches individual items via
- * [MediaRepository.getMediaById] / [MediaRepository.getEpisodesForShow] to avoid
- * competing with Home for a full `media` table CursorWindow read.
+ * For local files, reads only [MediaRepository.getAllProgress] and fetches individual items
+ * via [MediaRepository.getMediaById] / [MediaRepository.getEpisodesForShow] to avoid competing
+ * with Home for a full `media` table CursorWindow read.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AndroidWatchNextPublisher(
     private val context: Context,
     private val repository: MediaRepository,
+    private val jellyfinCatalog: JellyfinCatalog,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var syncJob: Job? = null
@@ -40,60 +49,38 @@ class AndroidWatchNextPublisher(
         if (syncJob?.isActive == true) return
         syncJob = scope.launch {
             runCatching {
-                repository.getAllProgress().collectLatest { progressList ->
+                val jellyfinFlow = jellyfinCatalog.activeAccount.flatMapLatest { account ->
+                    account?.let { jellyfinCatalog.continueWatching(it, MAX_ITEMS) } ?: flowOf(emptyList())
+                }
+                combine(
+                    repository.getAllProgress(),
+                    jellyfinFlow,
+                ) { progressList, jellyfinItems ->
+                    progressList to jellyfinItems
+                }.collectLatest { (progressList, jellyfinItems) ->
                     delay(1_500L)
-                    runCatching { syncWatchNext(progressList) }
+                    runCatching { syncWatchNext(progressList, jellyfinItems) }
                         .onFailure { Log.w(TAG, "Failed to sync Watch Next programs", it) }
                 }
             }.onFailure { Log.w(TAG, "Watch Next observer stopped", it) }
         }
     }
 
-    private suspend fun syncWatchNext(progressList: List<PlaybackProgressEntity>) {
-        val progressMap = progressList.associateBy { it.mediaId }
-        val relevant = progressList
-            .filter { p ->
-                p.isCompleted || p.keepInContinueWatching ||
-                    (p.duration > 0L && p.position >= p.duration * RESUME_THRESHOLD)
-            }
-            .sortedByDescending { it.lastUpdated }
-
-        val movieItems = mutableListOf<Pair<MediaEntity, Long>>()
-        val seenShows = mutableSetOf<String>()
-        val episodeItems = mutableListOf<Pair<MediaEntity, Long>>()
-
-        for (progress in relevant) {
-            if (movieItems.size + episodeItems.size >= MAX_ITEMS * 2) break
-            val media = repository.getMediaById(progress.mediaId) ?: continue
-            if (media.missingSince != null) continue
-            when (media.type) {
-                "MOVIE" -> {
-                    if (
-                        !progress.isCompleted &&
-                        progress.duration > 0L &&
-                        progress.position >= progress.duration * RESUME_THRESHOLD &&
-                        progress.position < progress.duration * COMPLETION_THRESHOLD
-                    ) {
-                        movieItems += media to progress.lastUpdated
-                    }
-                }
-                "EPISODE" -> {
-                    if (seenShows.add(media.title)) {
-                        val episodes = repository.getEpisodesForShow(media.title)
-                            .filter { it.missingSince == null }
-                        nextEpisodeForContinueWatching(episodes, progressMap)?.let {
-                            episodeItems += it
-                        }
-                    }
-                }
-            }
+    private suspend fun syncWatchNext(
+        progressList: List<PlaybackProgressEntity>,
+        jellyfinItems: List<CatalogItem>,
+    ) {
+        val localRecords = buildLocalRecords(progressList)
+        val now = System.currentTimeMillis()
+        val jellyfinRecords = jellyfinItems.mapIndexed { idx, item ->
+            fromJellyfin(item, fallbackTimestamp = now - idx * 1_000L)
         }
 
-        val desired = (movieItems + episodeItems)
-            .sortedByDescending { it.second }
+        val desired = (localRecords + jellyfinRecords)
+            .sortedByDescending { it.lastEngagementMs }
             .take(MAX_ITEMS)
 
-        val desiredByKey = desired.associateBy { providerIdFor(it.first.id) }
+        val desiredByKey = desired.associateBy { it.providerId }
         val resolver = context.contentResolver
 
         val existing = mutableMapOf<String, Long>()
@@ -135,10 +122,9 @@ class AndroidWatchNextPublisher(
 
         var inserted = 0
         var updated = 0
-        for ((media, lastUpdated) in desired) {
-            val providerId = providerIdFor(media.id)
-            val values = toContentValues(media, progressMap[media.id], lastUpdated, providerId)
-            val existingId = existing[providerId]
+        for (record in desired) {
+            val values = toContentValues(record)
+            val existingId = existing[record.providerId]
             if (existingId != null) {
                 resolver.update(
                     ContentUris.withAppendedId(TvContract.WatchNextPrograms.CONTENT_URI, existingId),
@@ -152,15 +138,63 @@ class AndroidWatchNextPublisher(
                 if (uri != null) inserted++
             }
         }
-        Log.i(TAG, "Synced ${desired.size} Watch Next items (inserted=$inserted, updated=$updated, deleted=$deleted)")
+        Log.i(
+            TAG,
+            "Synced ${desired.size} Watch Next items (local=${localRecords.size}, jellyfin=${jellyfinRecords.size}, inserted=$inserted, updated=$updated, deleted=$deleted)",
+        )
     }
 
-    private fun toContentValues(
+    private suspend fun buildLocalRecords(progressList: List<PlaybackProgressEntity>): List<WatchNextRecord> {
+        val progressMap = progressList.associateBy { it.mediaId }
+        val relevant = progressList
+            .filter { p ->
+                p.isCompleted || p.keepInContinueWatching ||
+                    (p.duration > 0L && p.position >= p.duration * RESUME_THRESHOLD)
+            }
+            .sortedByDescending { it.lastUpdated }
+
+        val movieItems = mutableListOf<Pair<MediaEntity, Long>>()
+        val seenShows = mutableSetOf<String>()
+        val episodeItems = mutableListOf<Pair<MediaEntity, Long>>()
+
+        for (progress in relevant) {
+            if (movieItems.size + episodeItems.size >= MAX_ITEMS * 2) break
+            val media = repository.getMediaById(progress.mediaId) ?: continue
+            if (media.missingSince != null) continue
+            when (media.type) {
+                "MOVIE" -> {
+                    if (
+                        !progress.isCompleted &&
+                        progress.duration > 0L &&
+                        progress.position >= progress.duration * RESUME_THRESHOLD &&
+                        progress.position < progress.duration * COMPLETION_THRESHOLD
+                    ) {
+                        movieItems += media to progress.lastUpdated
+                    }
+                }
+                "EPISODE" -> {
+                    if (seenShows.add(media.title)) {
+                        val episodes = repository.getEpisodesForShow(media.title)
+                            .filter { it.missingSince == null }
+                        nextEpisodeForContinueWatching(episodes, progressMap)?.let {
+                            episodeItems += it
+                        }
+                    }
+                }
+            }
+        }
+
+        return (movieItems + episodeItems)
+            .sortedByDescending { it.second }
+            .take(MAX_ITEMS)
+            .map { (media, lastUpdated) -> fromLocal(media, progressMap[media.id], lastUpdated) }
+    }
+
+    private fun fromLocal(
         media: MediaEntity,
         progress: PlaybackProgressEntity?,
         lastUpdated: Long,
-        providerId: String,
-    ): ContentValues {
+    ): WatchNextRecord {
         val isEpisode = media.type == "EPISODE"
         val inProgress = progress != null &&
             !progress.isCompleted &&
@@ -168,47 +202,89 @@ class AndroidWatchNextPublisher(
             progress.position >= progress.duration * RESUME_THRESHOLD
         val durationMs = progress?.duration?.takeIf { it > 0L } ?: media.duration ?: 0L
         val positionMs = if (inProgress) progress.position else 0L
-        val posterUri = tmdbUrl(media.posterPath, "w500")
-        val thumbUri = tmdbUrl(media.stillPath ?: media.backdropPath ?: media.posterPath, "w780")
-        val deepLink = Intent(Intent.ACTION_VIEW, Uri.parse("aperture://watch?mediaId=${media.id}"))
+        return WatchNextRecord(
+            providerId = "aperture:${MediaKey.Local(media.id).stableId}",
+            key = MediaKey.Local(media.id),
+            isEpisode = isEpisode,
+            inProgress = inProgress,
+            title = media.title,
+            episodeTitle = if (isEpisode) media.episodeTitle else null,
+            seasonNumber = if (isEpisode) media.seasonNumber else null,
+            episodeNumber = if (isEpisode) media.episodeNumber else null,
+            overview = media.episodeOverview ?: media.overview,
+            posterUri = tmdbUrl(media.posterPath, "w500"),
+            thumbUri = tmdbUrl(media.stillPath ?: media.backdropPath ?: media.posterPath, "w780"),
+            positionMs = positionMs,
+            durationMs = durationMs,
+            lastEngagementMs = lastUpdated,
+        )
+    }
+
+    private fun fromJellyfin(item: CatalogItem, fallbackTimestamp: Long): WatchNextRecord {
+        val isEpisode = item.kind == CatalogItem.Kind.EPISODE
+        val inProgress = !item.played && item.progress > 0f
+        val durationMs = item.runtimeMs ?: 0L
+        val positionMs = if (inProgress && durationMs > 0L) (item.progress * durationMs).toLong() else 0L
+        return WatchNextRecord(
+            providerId = "aperture:${item.key.stableId}",
+            key = item.key,
+            isEpisode = isEpisode,
+            inProgress = inProgress,
+            title = item.title,
+            episodeTitle = if (isEpisode) item.episodeTitle else null,
+            seasonNumber = if (isEpisode) item.seasonNumber else null,
+            episodeNumber = if (isEpisode) item.episodeNumber else null,
+            overview = item.overview,
+            posterUri = item.poster,
+            thumbUri = item.thumb ?: item.backdrop ?: item.poster,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            lastEngagementMs = fallbackTimestamp,
+        )
+    }
+
+    private fun toContentValues(record: WatchNextRecord): ContentValues {
+        val deepLink = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("aperture://watch?key=${Uri.encode(record.key.stableId)}"),
+        )
             .setPackage(context.packageName)
             .toUri(Intent.URI_INTENT_SCHEME)
 
         return ContentValues().apply {
             put(TvContract.WatchNextPrograms.COLUMN_PACKAGE_NAME, context.packageName)
-            put(TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID, providerId)
+            put(TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID, record.providerId)
             put(
                 TvContract.WatchNextPrograms.COLUMN_TYPE,
-                if (isEpisode) TvContract.WatchNextPrograms.TYPE_TV_EPISODE
+                if (record.isEpisode) TvContract.WatchNextPrograms.TYPE_TV_EPISODE
                 else TvContract.WatchNextPrograms.TYPE_MOVIE,
             )
             put(
                 TvContract.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE,
-                if (inProgress) TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE
+                if (record.inProgress) TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE
                 else TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT,
             )
-            put(TvContract.WatchNextPrograms.COLUMN_TITLE, media.title)
-            if (isEpisode) {
-                media.episodeTitle?.takeIf { it.isNotBlank() }?.let {
+            put(TvContract.WatchNextPrograms.COLUMN_TITLE, record.title)
+            if (record.isEpisode) {
+                record.episodeTitle?.takeIf { it.isNotBlank() }?.let {
                     put(TvContract.WatchNextPrograms.COLUMN_EPISODE_TITLE, it)
                 }
-                media.seasonNumber?.let {
+                record.seasonNumber?.let {
                     put(TvContract.WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER, it.toString())
                 }
-                media.episodeNumber?.let {
+                record.episodeNumber?.let {
                     put(TvContract.WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER, it.toString())
                 }
             }
-            (media.episodeOverview ?: media.overview)?.takeIf { it.isNotBlank() }?.let {
+            record.overview?.takeIf { it.isNotBlank() }?.let {
                 put(TvContract.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION, it)
             }
-            posterUri?.let { put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI, it) }
-            thumbUri?.let { put(TvContract.WatchNextPrograms.COLUMN_THUMBNAIL_URI, it) }
+            record.posterUri?.let { put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI, it) }
+            record.thumbUri?.let { put(TvContract.WatchNextPrograms.COLUMN_THUMBNAIL_URI, it) }
             put(TvContract.WatchNextPrograms.COLUMN_INTENT_URI, deepLink)
-            put(TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS, positionMs)
-            put(TvContract.WatchNextPrograms.COLUMN_DURATION_MILLIS, durationMs)
-            put(TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, lastUpdated)
-            put(TvContract.WatchNextPrograms.COLUMN_BROWSABLE, 1)
+            put(TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS, record.positionMs)
+            put(TvContract.WatchNextPrograms.COLUMN_DURATION_MILLIS, record.durationMs)
+            put(TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, record.lastEngagementMs)
         }
     }
 
@@ -223,7 +299,22 @@ class AndroidWatchNextPublisher(
         }
     }
 
-    private fun providerIdFor(mediaId: Long): String = "aperture:$mediaId"
+    private data class WatchNextRecord(
+        val providerId: String,
+        val key: MediaKey,
+        val isEpisode: Boolean,
+        val inProgress: Boolean,
+        val title: String,
+        val episodeTitle: String?,
+        val seasonNumber: Int?,
+        val episodeNumber: Int?,
+        val overview: String?,
+        val posterUri: String?,
+        val thumbUri: String?,
+        val positionMs: Long,
+        val durationMs: Long,
+        val lastEngagementMs: Long,
+    )
 
     companion object {
         private const val TAG = "WatchNextPublisher"
