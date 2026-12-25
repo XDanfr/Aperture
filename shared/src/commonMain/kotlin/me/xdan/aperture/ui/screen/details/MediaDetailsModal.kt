@@ -5,6 +5,7 @@ import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.platform.onBackgroundClick
 import androidx.compose.material.icons.rounded.Close
 import androidx.tv.material3.textInputFocusTracking
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,10 +36,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedActionGroup
 import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedGroup
+import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedIconGroup
+import me.xdan.aperture.ui.component.expressive.ExpressiveEpisodeListItem
 import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveIconAction
 import me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton
-import me.xdan.aperture.ui.component.expressive.bentoGroupShape
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -475,64 +480,67 @@ fun MediaDetailsModal(
                                                                 Text("Remove from library")
                                                             }
                                                         } else {
-                                                            ExpressiveFilledButton(
-                                                                onClick = { onPlay(m.id, false) },
-                                                                modifier = Modifier.focusRequester(playButtonFocusRequester),
-                                                            ) {
-                                                                Icon(
-                                                                    if (hasBeenCompleted && !hasActiveProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
-                                                                    null,
-                                                                    Modifier.size(20.dp),
-                                                                )
-                                                                Text(
-                                                                    text = when {
-                                                                        hasActiveProgress -> "Continue"
-                                                                        hasBeenCompleted -> "Rewatch"
-                                                                        else -> "Play"
-                                                                    },
-                                                                    style = MaterialTheme.typography.titleSmall.copy(
-                                                                        fontFamily = ApertureBrandFontFamily,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                    ),
-                                                                )
-                                                            }
-                                                            if (hasActiveProgress) {
-                                                                ExpressiveTonalIconButton(
-                                                                    icon = Icons.Rounded.Replay,
-                                                                    contentDescription = "Restart",
-                                                                    onClick = { onPlay(m.id, true) },
-                                                                )
-                                                            }
-                                                            ExpressiveTonalIconButton(
-                                                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                                                contentDescription = if (m.isFavorite) "Remove from My List" else "Add to My List",
-                                                                selected = m.isFavorite,
-                                                                onClick = { viewModel.toggleFavorite(m.id) },
+                                                            ExpressiveConnectedActionGroup(
+                                                                onPrimaryClick = { onPlay(m.id, false) },
+                                                                primaryModifier = Modifier.focusRequester(playButtonFocusRequester),
+                                                                primaryContent = {
+                                                                    Icon(
+                                                                        if (hasBeenCompleted && !hasActiveProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
+                                                                        null,
+                                                                        Modifier.size(20.dp),
+                                                                    )
+                                                                    Text(
+                                                                        text = when {
+                                                                            hasActiveProgress -> "Continue"
+                                                                            hasBeenCompleted -> "Rewatch"
+                                                                            else -> "Play"
+                                                                        },
+                                                                        style = MaterialTheme.typography.titleSmall.copy(
+                                                                            fontFamily = ApertureBrandFontFamily,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                        ),
+                                                                    )
+                                                                },
+                                                                secondaryIcon = if (hasActiveProgress) Icons.Rounded.Replay else null,
+                                                                secondaryContentDescription = "Restart",
+                                                                onSecondaryClick = if (hasActiveProgress) {
+                                                                    { onPlay(m.id, true) }
+                                                                } else null,
                                                             )
                                                             val watched = hasBeenCompleted
-                                                            ExpressiveTonalIconButton(
-                                                                icon = if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                                                contentDescription = when {
-                                                                    m.type == "EPISODE" && watched -> "Mark episode unwatched"
-                                                                    m.type == "EPISODE" -> "Mark episode watched"
-                                                                    watched -> "Mark unwatched"
-                                                                    else -> "Mark watched"
-                                                                },
-                                                                selected = watched,
-                                                                onClick = { viewModel.toggleWatched(m.id) },
-                                                            )
-                                                            ExpressiveTonalIconButton(
-                                                                icon = Icons.Rounded.ImageSearch,
-                                                                contentDescription = "Select artwork",
-                                                                onClick = {
-                                                                    showAssetPicker = true
-                                                                    viewModel.findAssetCandidates()
-                                                                },
-                                                            )
-                                                            ExpressiveTonalIconButton(
-                                                                icon = Icons.Rounded.Info,
-                                                                contentDescription = "Info",
-                                                                onClick = viewModel::loadInfo,
+                                                            ExpressiveConnectedIconGroup(
+                                                                actions = listOf(
+                                                                    ExpressiveIconAction(
+                                                                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                                                        contentDescription = if (m.isFavorite) "Remove from My List" else "Add to My List",
+                                                                        selected = m.isFavorite,
+                                                                        onClick = { viewModel.toggleFavorite(m.id) },
+                                                                    ),
+                                                                    ExpressiveIconAction(
+                                                                        icon = if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                                        contentDescription = when {
+                                                                            m.type == "EPISODE" && watched -> "Mark episode unwatched"
+                                                                            m.type == "EPISODE" -> "Mark episode watched"
+                                                                            watched -> "Mark unwatched"
+                                                                            else -> "Mark watched"
+                                                                        },
+                                                                        selected = watched,
+                                                                        onClick = { viewModel.toggleWatched(m.id) },
+                                                                    ),
+                                                                    ExpressiveIconAction(
+                                                                        icon = Icons.Rounded.ImageSearch,
+                                                                        contentDescription = "Select artwork",
+                                                                        onClick = {
+                                                                            showAssetPicker = true
+                                                                            viewModel.findAssetCandidates()
+                                                                        },
+                                                                    ),
+                                                                    ExpressiveIconAction(
+                                                                        icon = Icons.Rounded.Info,
+                                                                        contentDescription = "Info",
+                                                                        onClick = viewModel::loadInfo,
+                                                                    ),
+                                                                ),
                                                             )
                                                         }
                                                     }
@@ -589,35 +597,16 @@ fun MediaDetailsModal(
                                                 }
                                                 lazyItemsIndexed(seasonEpisodes, key = { _, it -> "local_ep:${it.id}" }) { index, ep ->
                                                     val isSelected = ep.id == m.id
-                                                    val epCardShape = bentoGroupShape(index = index, count = seasonEpisodes.size, outer = 24.dp, inner = 6.dp)
-                                                    val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.26f)
-                                                    val focusedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.20f)
-                                                    val pressedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.30f)
-                                                    Surface(
+                                                    ExpressiveEpisodeListItem(
+                                                        index = index,
+                                                        count = seasonEpisodes.size,
+                                                        selected = isSelected,
                                                         onClick = {
                                                             viewModel.selectEpisode(ep.id)
                                                             onPlay(ep.id, false)
                                                         },
-                                                        shape = ClickableSurfaceDefaults.shape(epCardShape),
-                                                        colors = ClickableSurfaceDefaults.colors(
-                                                            containerColor = if (isSelected) selectedFill else ApertureTheme.colorScheme.surfaceContainerHigh,
-                                                            contentColor = ApertureTheme.colorScheme.onSurface,
-                                                            focusedContainerColor = focusedFill,
-                                                            focusedContentColor = ApertureTheme.colorScheme.onSurface,
-                                                            pressedContainerColor = pressedFill,
-                                                            pressedContentColor = ApertureTheme.colorScheme.onSurface,
-                                                        ),
-                                                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.99f),
-                                                        border = ClickableSurfaceDefaults.border(
-                                                            border = Border.None,
-                                                            focusedBorder = Border.None,
-                                                            pressedBorder = Border.None,
-                                                        ),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 28.dp, vertical = 1.5.dp)
-                                                            .pointerHoverIcon(PointerIcon.Hand),
-                                                    ) {
+                                                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 1.5.dp),
+                                                    ) { _, thumbnailScale ->
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                                                             verticalAlignment = Alignment.CenterVertically,
@@ -636,7 +625,12 @@ fun MediaDetailsModal(
                                                                         model = TmdbApi.IMAGE_BASE_URL + "w300" + still,
                                                                         contentDescription = null,
                                                                         contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.fillMaxSize()
+                                                                        modifier = Modifier
+                                                                            .fillMaxSize()
+                                                                            .graphicsLayer {
+                                                                                scaleX = thumbnailScale
+                                                                                scaleY = thumbnailScale
+                                                                            }
                                                                     )
                                                                 } else {
                                                                     ArtworkFallback(
@@ -949,9 +943,9 @@ fun MediaDetailsModal(
                                             }
                                             return@Row
                                         }
-                                        ExpressiveFilledButton(
-                                            onClick = { onPlay(m.id, false) },
-                                            modifier = Modifier
+                                        ExpressiveConnectedActionGroup(
+                                            onPrimaryClick = { onPlay(m.id, false) },
+                                            primaryModifier = Modifier
                                                 .focusRequester(playButtonFocusRequester)
                                                 .focusProperties {
                                                     if (showEpisodeSelector) up = episodeButtonFocusRequester
@@ -984,65 +978,66 @@ fun MediaDetailsModal(
                                                         }
                                                         else -> false
                                                     }
-                                                }
-                                        ) {
-                                            Icon(
-                                                if (hasBeenCompleted && !hasActiveProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
-                                                null,
-                                                Modifier.size(20.dp),
-                                            )
-                                            Text(
-                                                when {
-                                                    hasActiveProgress -> "Continue"
-                                                    hasBeenCompleted -> "Rewatch"
-                                                    else -> "Play"
                                                 },
-                                                style = MaterialTheme.typography.titleSmall.copy(
-                                                    fontFamily = ApertureBrandFontFamily,
-                                                    fontWeight = FontWeight.Bold,
-                                                ),
-                                            )
-                                        }
-
-                                        if (hasActiveProgress) {
-                                            ExpressiveTonalIconButton(
-                                                icon = Icons.Rounded.Replay,
-                                                contentDescription = "Restart",
-                                                onClick = { onPlay(m.id, true) },
-                                            )
-                                        }
-
-                                        ExpressiveTonalIconButton(
-                                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                            contentDescription = if (m.isFavorite) "Remove from My List" else "Add to My List",
-                                            selected = m.isFavorite,
-                                            onClick = { viewModel.toggleFavorite(m.id) },
+                                            primaryContent = {
+                                                Icon(
+                                                    if (hasBeenCompleted && !hasActiveProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
+                                                    null,
+                                                    Modifier.size(20.dp),
+                                                )
+                                                Text(
+                                                    when {
+                                                        hasActiveProgress -> "Continue"
+                                                        hasBeenCompleted -> "Rewatch"
+                                                        else -> "Play"
+                                                    },
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        fontFamily = ApertureBrandFontFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                    ),
+                                                )
+                                            },
+                                            secondaryIcon = if (hasActiveProgress) Icons.Rounded.Replay else null,
+                                            secondaryContentDescription = "Restart",
+                                            onSecondaryClick = if (hasActiveProgress) {
+                                                { onPlay(m.id, true) }
+                                            } else null,
                                         )
                                         // watched, as on a Jellyfin title's panel
                                         val watched = hasBeenCompleted
-                                        ExpressiveTonalIconButton(
-                                            icon = if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                            contentDescription = when {
-                                                m.type == "EPISODE" && watched -> "Mark episode unwatched"
-                                                m.type == "EPISODE" -> "Mark episode watched"
-                                                watched -> "Mark unwatched"
-                                                else -> "Mark watched"
-                                            },
-                                            selected = watched,
-                                            onClick = { viewModel.toggleWatched(m.id) },
-                                        )
-                                        ExpressiveTonalIconButton(
-                                            icon = Icons.Rounded.ImageSearch,
-                                            contentDescription = "Select artwork",
-                                            onClick = {
-                                                showAssetPicker = true
-                                                viewModel.findAssetCandidates()
-                                            },
-                                        )
-                                        ExpressiveTonalIconButton(
-                                            icon = Icons.Rounded.Info,
-                                            contentDescription = "Info",
-                                            onClick = viewModel::loadInfo,
+                                        ExpressiveConnectedIconGroup(
+                                            actions = listOf(
+                                                ExpressiveIconAction(
+                                                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                                    contentDescription = if (m.isFavorite) "Remove from My List" else "Add to My List",
+                                                    selected = m.isFavorite,
+                                                    onClick = { viewModel.toggleFavorite(m.id) },
+                                                ),
+                                                ExpressiveIconAction(
+                                                    icon = if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                    contentDescription = when {
+                                                        m.type == "EPISODE" && watched -> "Mark episode unwatched"
+                                                        m.type == "EPISODE" -> "Mark episode watched"
+                                                        watched -> "Mark unwatched"
+                                                        else -> "Mark watched"
+                                                    },
+                                                    selected = watched,
+                                                    onClick = { viewModel.toggleWatched(m.id) },
+                                                ),
+                                                ExpressiveIconAction(
+                                                    icon = Icons.Rounded.ImageSearch,
+                                                    contentDescription = "Select artwork",
+                                                    onClick = {
+                                                        showAssetPicker = true
+                                                        viewModel.findAssetCandidates()
+                                                    },
+                                                ),
+                                                ExpressiveIconAction(
+                                                    icon = Icons.Rounded.Info,
+                                                    contentDescription = "Info",
+                                                    onClick = viewModel::loadInfo,
+                                                ),
+                                            ),
                                         )
                                     }
                                 }
@@ -1109,17 +1104,6 @@ private fun EpisodePickerDialog(
     }
 
     val episodeFocusRequester = remember { FocusRequester() }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val seasonEpisodes = episodes.filter { (it.seasonNumber ?: 0) == selectedSeason }
-    val selectedIndex = seasonEpisodes.indexOfFirst { it.id == selectedEpisodeId }.coerceAtLeast(0)
-
-    LaunchedEffect(selectedSeason, seasonEpisodes.map { it.id }) {
-        if (seasonEpisodes.isNotEmpty()) {
-            listState.scrollToItem(selectedIndex)
-            delay(80)
-            runCatching { episodeFocusRequester.requestFocus() }
-        }
-    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1152,81 +1136,102 @@ private fun EpisodePickerDialog(
                     )
                     Spacer(Modifier.height(16.dp))
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    lazyItemsIndexed(seasonEpisodes, key = { _, it -> it.id }) { index, episode ->
-                        val isEntryEpisode = episode.id == seasonEpisodes.getOrNull(selectedIndex)?.id
-                        val isSelected = episode.id == selectedEpisodeId
-                        val cardShape = bentoGroupShape(index = index, count = seasonEpisodes.size, outer = 24.dp, inner = 6.dp)
-                        val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.26f)
-                        val focusedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.34f)
-                        Surface(
-                            onClick = { onSelectEpisode(episode.id) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(if (isEntryEpisode) Modifier.focusRequester(episodeFocusRequester) else Modifier),
-                            shape = ClickableSurfaceDefaults.shape(cardShape),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (isSelected) selectedFill else ApertureTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = ApertureTheme.colorScheme.onSurface,
-                                focusedContainerColor = focusedFill,
-                                focusedContentColor = ApertureTheme.colorScheme.onSurface,
-                                pressedContainerColor = ApertureTheme.colorScheme.primary,
-                                pressedContentColor = ApertureTheme.colorScheme.onPrimary,
-                            ),
-                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.985f),
-                            border = ClickableSurfaceDefaults.border(
-                                border = Border.None,
-                                focusedBorder = Border.None,
-                                pressedBorder = Border.None,
-                            ),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (!episode.stillPath.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = TmdbApi.IMAGE_BASE_URL + "w300" + episode.stillPath,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .width(132.dp)
-                                            .height(74.dp)
-                                            .clip(RoundedCornerShape(12.dp)),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                    Spacer(Modifier.width(14.dp))
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "Episode ${episode.episodeNumber ?: "?"}",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = ApertureBrandFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = ApertureTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        episode.episodeTitle
-                                            ?: episode.filePath.substringAfterLast('/').substringBeforeLast('.'),
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = ApertureBrandFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        episode.episodeOverview ?: "No synopsis available.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = ApertureTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                val seasonEffects = ApertureTheme.motion.brandEffects<Float>()
+                val seasonFastEffects = ApertureTheme.motion.brandFastEffects<Float>()
+                val seasonSpatial = ApertureTheme.motion.brandFastSpatial<androidx.compose.ui.unit.IntOffset>()
+                AnimatedContent(
+                    targetState = selectedSeason,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        val forward = targetState >= initialState
+                        (slideInHorizontally(seasonSpatial) { if (forward) it / 8 else -it / 8 } + fadeIn(seasonEffects)) togetherWith
+                            (slideOutHorizontally(seasonSpatial) { if (forward) -it / 8 else it / 8 } + fadeOut(seasonFastEffects))
+                    },
+                    label = "localEpisodeSeasonContent",
+                ) { activeSeason ->
+                    val seasonEpisodes = episodes.filter { (it.seasonNumber ?: 0) == activeSeason }
+                    val selectedIndex = seasonEpisodes.indexOfFirst { it.id == selectedEpisodeId }.coerceAtLeast(0)
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+                    LaunchedEffect(activeSeason, seasonEpisodes.map { it.id }) {
+                        if (seasonEpisodes.isNotEmpty()) {
+                            listState.scrollToItem(selectedIndex)
+                            if (activeSeason == selectedSeason) {
+                                delay(80)
+                                runCatching { episodeFocusRequester.requestFocus() }
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        lazyItemsIndexed(seasonEpisodes, key = { _, it -> it.id }) { index, episode ->
+                            val isEntryEpisode = activeSeason == selectedSeason && episode.id == seasonEpisodes.getOrNull(selectedIndex)?.id
+                            val isSelected = episode.id == selectedEpisodeId
+                            ExpressiveEpisodeListItem(
+                                index = index,
+                                count = seasonEpisodes.size,
+                                selected = isSelected,
+                                onClick = { onSelectEpisode(episode.id) },
+                                modifier = Modifier
+                                    .then(if (isEntryEpisode) Modifier.focusRequester(episodeFocusRequester) else Modifier),
+                            ) { _, thumbnailScale ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (!episode.stillPath.isNullOrBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(132.dp)
+                                                .height(74.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                        ) {
+                                            AsyncImage(
+                                                model = TmdbApi.IMAGE_BASE_URL + "w300" + episode.stillPath,
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .graphicsLayer {
+                                                        scaleX = thumbnailScale
+                                                        scaleY = thumbnailScale
+                                                    },
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        }
+                                        Spacer(Modifier.width(14.dp))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Episode ${episode.episodeNumber ?: "?"}",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = ApertureTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            episode.episodeTitle
+                                                ?: episode.filePath.substringAfterLast('/').substringBeforeLast('.'),
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            episode.episodeOverview ?: "No synopsis available.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = ApertureTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }

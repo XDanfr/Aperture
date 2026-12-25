@@ -1,11 +1,15 @@
 package me.xdan.aperture.ui.screen.jellyfin
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -36,11 +40,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedActionGroup
 import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedGroup
+import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedIconGroup
+import me.xdan.aperture.ui.component.expressive.ExpressiveEpisodeListItem
 import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveIconAction
 import me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton
 import me.xdan.aperture.ui.component.expressive.ExpressiveWatermarkShape
-import me.xdan.aperture.ui.component.expressive.bentoGroupShape
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import androidx.compose.runtime.*
@@ -364,42 +371,35 @@ fun JellyfinDetailsDialog(
                                                     onClick = viewModel::loadInfo,
                                                 )
                                             } else {
-                                                ExpressiveFilledButton(
-                                                    onClick = { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, false) } },
-                                                    enabled = playable != null,
-                                                    modifier = Modifier.focusRequester(firstAction),
-                                                ) {
-                                                    Icon(
-                                                        if (playable?.played == true && !inProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
-                                                        null,
-                                                        Modifier.size(20.dp),
-                                                    )
-                                                    Text(
-                                                        text = when {
-                                                            isShow && inProgress && playable?.episodeLabel != null -> "Continue ${playable.episodeLabel}"
-                                                            inProgress -> "Continue"
-                                                            playable?.played == true -> "Rewatch"
-                                                            isShow && playable?.episodeLabel != null -> "Play ${playable.episodeLabel}"
-                                                            else -> "Play"
-                                                        },
-                                                        style = MaterialTheme.typography.titleSmall.copy(
-                                                            fontFamily = ApertureBrandFontFamily,
-                                                            fontWeight = FontWeight.Bold,
-                                                        ),
-                                                    )
-                                                }
-                                                if (inProgress) {
-                                                    ExpressiveTonalIconButton(
-                                                        icon = Icons.Rounded.Replay,
-                                                        contentDescription = "Play from the beginning",
-                                                        onClick = { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, true) } },
-                                                    )
-                                                }
-                                                ExpressiveTonalIconButton(
-                                                    icon = if (shown.isFavorite) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                                    contentDescription = if (shown.isFavorite) "Remove from My List" else "Add to My List",
-                                                    selected = shown.isFavorite,
-                                                    onClick = viewModel::toggleFavorite,
+                                                ExpressiveConnectedActionGroup(
+                                                    onPrimaryClick = { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, false) } },
+                                                    primaryEnabled = playable != null,
+                                                    primaryModifier = Modifier.focusRequester(firstAction),
+                                                    primaryContent = {
+                                                        Icon(
+                                                            if (playable?.played == true && !inProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
+                                                            null,
+                                                            Modifier.size(20.dp),
+                                                        )
+                                                        Text(
+                                                            text = when {
+                                                                isShow && inProgress && playable?.episodeLabel != null -> "Continue ${playable.episodeLabel}"
+                                                                inProgress -> "Continue"
+                                                                playable?.played == true -> "Rewatch"
+                                                                isShow && playable?.episodeLabel != null -> "Play ${playable.episodeLabel}"
+                                                                else -> "Play"
+                                                            },
+                                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                                fontFamily = ApertureBrandFontFamily,
+                                                                fontWeight = FontWeight.Bold,
+                                                            ),
+                                                        )
+                                                    },
+                                                    secondaryIcon = if (inProgress) Icons.Rounded.Replay else null,
+                                                    secondaryContentDescription = "Play from the beginning",
+                                                    onSecondaryClick = if (inProgress) {
+                                                        { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, true) } }
+                                                    } else null,
                                                 )
                                                 val watchedLabel = when {
                                                     isShow && target.played -> "Mark episode unwatched"
@@ -407,16 +407,26 @@ fun JellyfinDetailsDialog(
                                                     target.played -> "Mark unwatched"
                                                     else -> "Mark watched"
                                                 }
-                                                ExpressiveTonalIconButton(
-                                                    icon = if (target.played) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                                    contentDescription = watchedLabel,
-                                                    selected = target.played,
-                                                    onClick = viewModel::togglePlayed,
-                                                )
-                                                ExpressiveTonalIconButton(
-                                                    icon = Icons.Rounded.Info,
-                                                    contentDescription = "Info",
-                                                    onClick = viewModel::loadInfo,
+                                                ExpressiveConnectedIconGroup(
+                                                    actions = listOf(
+                                                        ExpressiveIconAction(
+                                                            icon = if (shown.isFavorite) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                                            contentDescription = if (shown.isFavorite) "Remove from My List" else "Add to My List",
+                                                            selected = shown.isFavorite,
+                                                            onClick = viewModel::toggleFavorite,
+                                                        ),
+                                                        ExpressiveIconAction(
+                                                            icon = if (target.played) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                                            contentDescription = watchedLabel,
+                                                            selected = target.played,
+                                                            onClick = viewModel::togglePlayed,
+                                                        ),
+                                                        ExpressiveIconAction(
+                                                            icon = Icons.Rounded.Info,
+                                                            contentDescription = "Info",
+                                                            onClick = viewModel::loadInfo,
+                                                        ),
+                                                    ),
                                                 )
                                             }
                                         }
@@ -687,36 +697,29 @@ fun JellyfinDetailsDialog(
                                     )
                                     return@Row
                                 }
-                                ExpressiveFilledButton(
-                                    onClick = { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, false) } },
-                                    enabled = playable != null,
-                                    modifier = Modifier.focusRequester(firstAction)
-                                ) {
-                                    Icon(if (playable?.played == true && !inProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
-                                    Text(
-                                        when {
-                                            inProgress -> "Continue"
-                                            playable?.played == true -> "Rewatch"
-                                            else -> "Play"
-                                        },
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontFamily = ApertureBrandFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                    )
-                                }
-                                if (inProgress) {
-                                    ExpressiveTonalIconButton(
-                                        icon = Icons.Rounded.Replay,
-                                        contentDescription = "Play from the beginning",
-                                        onClick = { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, true) } },
-                                    )
-                                }
-                                ExpressiveTonalIconButton(
-                                    icon = if (shown.isFavorite) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                    contentDescription = if (shown.isFavorite) "Remove from My List" else "Add to My List",
-                                    selected = shown.isFavorite,
-                                    onClick = viewModel::toggleFavorite,
+                                ExpressiveConnectedActionGroup(
+                                    onPrimaryClick = { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, false) } },
+                                    primaryEnabled = playable != null,
+                                    primaryModifier = Modifier.focusRequester(firstAction),
+                                    primaryContent = {
+                                        Icon(if (playable?.played == true && !inProgress) Icons.Rounded.Replay else Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
+                                        Text(
+                                            when {
+                                                inProgress -> "Continue"
+                                                playable?.played == true -> "Rewatch"
+                                                else -> "Play"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                        )
+                                    },
+                                    secondaryIcon = if (inProgress) Icons.Rounded.Replay else null,
+                                    secondaryContentDescription = "Play from the beginning",
+                                    onSecondaryClick = if (inProgress) {
+                                        { playable?.let { onPlay(it.key as me.xdan.aperture.domain.model.MediaKey.Jellyfin, true) } }
+                                    } else null,
                                 )
                                 val watchedLabel = when {
                                     isShow && target.played -> "Mark episode unwatched"
@@ -724,16 +727,26 @@ fun JellyfinDetailsDialog(
                                     target.played -> "Mark unwatched"
                                     else -> "Mark watched"
                                 }
-                                ExpressiveTonalIconButton(
-                                    icon = if (target.played) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = watchedLabel,
-                                    selected = target.played,
-                                    onClick = viewModel::togglePlayed,
-                                )
-                                ExpressiveTonalIconButton(
-                                    icon = Icons.Rounded.Info,
-                                    contentDescription = "Info",
-                                    onClick = viewModel::loadInfo,
+                                ExpressiveConnectedIconGroup(
+                                    actions = listOf(
+                                        ExpressiveIconAction(
+                                            icon = if (shown.isFavorite) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                            contentDescription = if (shown.isFavorite) "Remove from My List" else "Add to My List",
+                                            selected = shown.isFavorite,
+                                            onClick = viewModel::toggleFavorite,
+                                        ),
+                                        ExpressiveIconAction(
+                                            icon = if (target.played) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                            contentDescription = watchedLabel,
+                                            selected = target.played,
+                                            onClick = viewModel::togglePlayed,
+                                        ),
+                                        ExpressiveIconAction(
+                                            icon = Icons.Rounded.Info,
+                                            contentDescription = "Info",
+                                            onClick = viewModel::loadInfo,
+                                        ),
+                                    ),
                                 )
                             }
                         }
@@ -800,20 +813,9 @@ private fun EpisodePicker(
 ) {
     val seasons = remember(episodes) { episodes.map { it.seasonNumber ?: 0 }.distinct().sorted() }
     var season by remember(episodes) { mutableStateOf(selected?.seasonNumber ?: seasons.firstOrNull() ?: 0) }
-    val seasonEpisodes = episodes.filter { (it.seasonNumber ?: 0) == season }
-    val entryIndex = seasonEpisodes.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0)
     val entry = remember { FocusRequester() }
-    val listState = rememberLazyListState()
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        LaunchedEffect(season, seasonEpisodes.size) {
-            if (seasonEpisodes.isEmpty()) return@LaunchedEffect
-            listState.scrollToItem(entryIndex)
-            repeat(30) {
-                withFrameNanos { }
-                if (runCatching { entry.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            }
-        }
         Surface(
             modifier = Modifier.width(780.dp).height(650.dp),
             shape = RoundedCornerShape(28.dp),
@@ -841,82 +843,107 @@ private fun EpisodePicker(
                     )
                     Spacer(Modifier.height(16.dp))
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    itemsIndexed(seasonEpisodes, key = { _, it -> it.key.stableId }) { index, episode ->
-                        val isSelected = episode.key == selected?.key
-                        val cardShape = bentoGroupShape(index = index, count = seasonEpisodes.size, outer = 24.dp, inner = 6.dp)
-                        val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.26f)
-                        val focusedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.34f)
-                        Surface(
-                            onClick = { onSelect(episode) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(if (episode == seasonEpisodes.getOrNull(entryIndex)) Modifier.focusRequester(entry) else Modifier),
-                            shape = ClickableSurfaceDefaults.shape(cardShape),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (isSelected) selectedFill else ApertureTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = ApertureTheme.colorScheme.onSurface,
-                                focusedContainerColor = focusedFill,
-                                focusedContentColor = ApertureTheme.colorScheme.onSurface,
-                                pressedContainerColor = ApertureTheme.colorScheme.primary,
-                                pressedContentColor = ApertureTheme.colorScheme.onPrimary,
-                            ),
-                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.985f),
-                            border = ClickableSurfaceDefaults.border(
-                                border = Border.None,
-                                focusedBorder = Border.None,
-                                pressedBorder = Border.None,
-                            ),
-                        ) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                episode.thumb?.let { url ->
-                                    AsyncImage(
-                                        model = url,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.width(132.dp).height(74.dp).clip(RoundedCornerShape(12.dp))
-                                    )
-                                    Spacer(Modifier.width(14.dp))
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "Episode ${episode.episodeNumber ?: "?"}",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = ApertureBrandFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = ApertureTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        episode.episodeTitle ?: "Episode ${episode.episodeNumber ?: "?"}",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = ApertureBrandFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        episode.overview ?: "No synopsis available.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = ApertureTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (episode.played) {
-                                    Spacer(Modifier.width(10.dp))
-                                    Icon(
-                                        Icons.Rounded.CheckCircle,
-                                        contentDescription = "Watched",
-                                        tint = ApertureTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                val seasonEffects = ApertureTheme.motion.brandEffects<Float>()
+                val seasonFastEffects = ApertureTheme.motion.brandFastEffects<Float>()
+                val seasonSpatial = ApertureTheme.motion.brandFastSpatial<androidx.compose.ui.unit.IntOffset>()
+                AnimatedContent(
+                    targetState = season,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        val forward = targetState >= initialState
+                        (slideInHorizontally(seasonSpatial) { if (forward) it / 8 else -it / 8 } + fadeIn(seasonEffects)) togetherWith
+                            (slideOutHorizontally(seasonSpatial) { if (forward) -it / 8 else it / 8 } + fadeOut(seasonFastEffects))
+                    },
+                    label = "jfEpisodeSeasonContent",
+                ) { activeSeason ->
+                    val seasonEpisodes = episodes.filter { (it.seasonNumber ?: 0) == activeSeason }
+                    val entryIndex = seasonEpisodes.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0)
+                    val listState = rememberLazyListState()
+
+                    LaunchedEffect(activeSeason, seasonEpisodes.size) {
+                        if (seasonEpisodes.isEmpty()) return@LaunchedEffect
+                        listState.scrollToItem(entryIndex)
+                        if (activeSeason == season) {
+                            repeat(30) {
+                                withFrameNanos { }
+                                if (runCatching { entry.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        itemsIndexed(seasonEpisodes, key = { _, it -> it.key.stableId }) { index, episode ->
+                            val isSelected = episode.key == selected?.key
+                            ExpressiveEpisodeListItem(
+                                index = index,
+                                count = seasonEpisodes.size,
+                                selected = isSelected,
+                                onClick = { onSelect(episode) },
+                                modifier = Modifier
+                                    .then(if (activeSeason == season && episode == seasonEpisodes.getOrNull(entryIndex)) Modifier.focusRequester(entry) else Modifier),
+                            ) { _, thumbnailScale ->
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    episode.thumb?.let { url ->
+                                        Box(
+                                            modifier = Modifier
+                                                .width(132.dp)
+                                                .height(74.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                        ) {
+                                            AsyncImage(
+                                                model = url,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .graphicsLayer {
+                                                        scaleX = thumbnailScale
+                                                        scaleY = thumbnailScale
+                                                    }
+                                            )
+                                        }
+                                        Spacer(Modifier.width(14.dp))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Episode ${episode.episodeNumber ?: "?"}",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = ApertureTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            episode.episodeTitle ?: "Episode ${episode.episodeNumber ?: "?"}",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFamily = ApertureBrandFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            episode.overview ?: "No synopsis available.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = ApertureTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (episode.played) {
+                                        Spacer(Modifier.width(10.dp))
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = "Watched",
+                                            tint = ApertureTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -951,32 +978,14 @@ private fun InlineJellyfinEpisodeRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cardShape = bentoGroupShape(index = index, count = count, outer = 24.dp, inner = 6.dp)
     val thumbUrl = episode.thumb ?: episode.backdrop
-    val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.26f)
-    val focusedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.20f)
-    val pressedFill = lerp(ApertureTheme.colorScheme.surfaceContainerHigh, ApertureTheme.colorScheme.primary, 0.30f)
-    Surface(
+    ExpressiveEpisodeListItem(
+        index = index,
+        count = count,
+        selected = isSelected,
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(cardShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (isSelected) selectedFill else ApertureTheme.colorScheme.surfaceContainerHigh,
-            contentColor = ApertureTheme.colorScheme.onSurface,
-            focusedContainerColor = focusedFill,
-            focusedContentColor = ApertureTheme.colorScheme.onSurface,
-            pressedContainerColor = pressedFill,
-            pressedContentColor = ApertureTheme.colorScheme.onSurface,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 0.99f),
-        border = ClickableSurfaceDefaults.border(
-            border = Border.None,
-            focusedBorder = Border.None,
-            pressedBorder = Border.None,
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .pointerHoverIcon(PointerIcon.Hand),
-    ) {
+        modifier = modifier,
+    ) { _, thumbnailScale ->
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -994,7 +1003,12 @@ private fun InlineJellyfinEpisodeRow(
                         model = thumbUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = thumbnailScale
+                                scaleY = thumbnailScale
+                            }
                     )
                 } else {
                     ArtworkFallback(

@@ -2,26 +2,37 @@ package me.xdan.aperture.ui.component.expressive
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -79,7 +90,8 @@ fun ExpressiveFilledButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tonal: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+    height: Dp = 44.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -92,7 +104,7 @@ fun ExpressiveFilledButton(
         targetValue = when {
             pressed -> 10.dp
             active -> 14.dp
-            else -> 26.dp
+            else -> height / 2
         },
         animationSpec = ApertureTheme.motion.brandFastSpatial(),
         label = "expressiveFilledCorner",
@@ -141,16 +153,321 @@ fun ExpressiveFilledButton(
             pressedBorder = Border.None,
         ),
         modifier = modifier
+            .height(height)
             .then(if (usesMouse && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
     ) {
         Row(
             modifier = Modifier
-                .heightIn(min = 44.dp)
+                .fillMaxHeight()
                 .padding(contentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
+    }
+}
+
+/**
+ * M3 Expressive connected primary split button group (e.g., **Continue** + **Restart**)
+ * Both segments share the exact same [height], solid primary fill, hover/focus tonal shift,
+ * and smooth corner morphing across the crisp `2.dp` inner seam
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ExpressiveConnectedActionGroup(
+    onPrimaryClick: () -> Unit,
+    primaryContent: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    primaryModifier: Modifier = Modifier,
+    primaryEnabled: Boolean = true,
+    secondaryIcon: ImageVector? = null,
+    secondaryContentDescription: String? = null,
+    onSecondaryClick: (() -> Unit)? = null,
+    secondaryModifier: Modifier = Modifier,
+    height: Dp = 44.dp,
+    secondaryWidth: Dp = 46.dp,
+    innerCorner: Dp = 6.dp,
+    primaryPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+) {
+    if (secondaryIcon == null || onSecondaryClick == null) {
+        ExpressiveFilledButton(
+            onClick = onPrimaryClick,
+            enabled = primaryEnabled,
+            height = height,
+            contentPadding = primaryPadding,
+            modifier = modifier.then(primaryModifier),
+            content = primaryContent,
+        )
+        return
+    }
+
+    val outerCap = height / 2
+    val primaryInteraction = remember { MutableInteractionSource() }
+    val primaryFocused by primaryInteraction.collectIsFocusedAsState()
+    val primaryHovered by primaryInteraction.collectIsHoveredAsState()
+    val primaryPressed by primaryInteraction.collectIsPressedAsState()
+    val primaryActive = primaryFocused || primaryHovered
+
+    val primaryOuter by animateDpAsState(
+        targetValue = when {
+            primaryPressed -> 10.dp
+            primaryActive -> 14.dp
+            else -> outerCap
+        },
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "splitPrimaryOuter",
+    )
+    val primaryInner by animateDpAsState(
+        targetValue = when {
+            primaryPressed -> 10.dp
+            primaryActive -> 14.dp
+            else -> innerCorner
+        },
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "splitPrimaryInner",
+    )
+    val primaryShape = RoundedCornerShape(
+        topStart = primaryOuter,
+        bottomStart = primaryOuter,
+        topEnd = primaryInner,
+        bottomEnd = primaryInner,
+    )
+
+    val secondaryInteraction = remember { MutableInteractionSource() }
+    val secondaryFocused by secondaryInteraction.collectIsFocusedAsState()
+    val secondaryHovered by secondaryInteraction.collectIsHoveredAsState()
+    val secondaryPressed by secondaryInteraction.collectIsPressedAsState()
+    val secondaryActive = secondaryFocused || secondaryHovered
+
+    val secondaryInner by animateDpAsState(
+        targetValue = when {
+            secondaryPressed -> 10.dp
+            secondaryActive -> 14.dp
+            else -> innerCorner
+        },
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "splitSecondaryInner",
+    )
+    val secondaryOuter by animateDpAsState(
+        targetValue = when {
+            secondaryPressed -> 10.dp
+            secondaryActive -> 14.dp
+            else -> outerCap
+        },
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "splitSecondaryOuter",
+    )
+    val secondaryShape = RoundedCornerShape(
+        topStart = secondaryInner,
+        bottomStart = secondaryInner,
+        topEnd = secondaryOuter,
+        bottomEnd = secondaryOuter,
+    )
+
+    val focusedContainer = expressiveFocusedPrimary()
+    val pressedContainer = lerp(ApertureTheme.colorScheme.primary, Color.Black, 0.08f)
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            onClick = onPrimaryClick,
+            enabled = primaryEnabled,
+            interactionSource = primaryInteraction,
+            shape = ClickableSurfaceDefaults.shape(primaryShape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = ApertureTheme.colorScheme.primary,
+                contentColor = ApertureTheme.colorScheme.onPrimary,
+                focusedContainerColor = focusedContainer,
+                focusedContentColor = ApertureTheme.colorScheme.onPrimary,
+                pressedContainerColor = pressedContainer,
+                pressedContentColor = ApertureTheme.colorScheme.onPrimary,
+                disabledContainerColor = ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
+                disabledContentColor = ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            ),
+            scale = ClickableSurfaceDefaults.scale(
+                focusedScale = if (usesMouse) 1.0f else 1.02f,
+                pressedScale = 0.96f,
+            ),
+            border = ClickableSurfaceDefaults.border(
+                border = Border.None,
+                focusedBorder = Border.None,
+                pressedBorder = Border.None,
+            ),
+            modifier = primaryModifier
+                .height(height)
+                .then(if (usesMouse && primaryEnabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(primaryPadding),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                content = primaryContent,
+            )
+        }
+
+        Surface(
+            onClick = onSecondaryClick,
+            enabled = primaryEnabled,
+            interactionSource = secondaryInteraction,
+            shape = ClickableSurfaceDefaults.shape(secondaryShape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = ApertureTheme.colorScheme.primary,
+                contentColor = ApertureTheme.colorScheme.onPrimary,
+                focusedContainerColor = focusedContainer,
+                focusedContentColor = ApertureTheme.colorScheme.onPrimary,
+                pressedContainerColor = pressedContainer,
+                pressedContentColor = ApertureTheme.colorScheme.onPrimary,
+                disabledContainerColor = ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
+                disabledContentColor = ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            ),
+            scale = ClickableSurfaceDefaults.scale(
+                focusedScale = if (usesMouse) 1.0f else 1.02f,
+                pressedScale = 0.96f,
+            ),
+            border = ClickableSurfaceDefaults.border(
+                border = Border.None,
+                focusedBorder = Border.None,
+                pressedBorder = Border.None,
+            ),
+            modifier = secondaryModifier
+                .height(height)
+                .width(secondaryWidth)
+                .then(if (usesMouse && primaryEnabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = secondaryIcon,
+                    contentDescription = secondaryContentDescription,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Descriptor for an item inside [ExpressiveConnectedIconGroup] */
+data class ExpressiveIconAction(
+    val icon: ImageVector,
+    val contentDescription: String?,
+    val onClick: () -> Unit,
+    val selected: Boolean = false,
+    val enabled: Boolean = true,
+)
+
+/**
+ * M3 Expressive connected toolbar of tonal icon buttons (e.g., My List | Watched | Artwork | Info).
+ * Shares the same height, `2.dp` seam, borderless opaque fills, and spring corner morphing
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ExpressiveConnectedIconGroup(
+    actions: List<ExpressiveIconAction>,
+    modifier: Modifier = Modifier,
+    height: Dp = 44.dp,
+    itemWidth: Dp = 46.dp,
+    iconSize: Dp = 20.dp,
+    innerCorner: Dp = 6.dp,
+) {
+    val outerCap = height / 2
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        actions.forEachIndexed { index, action ->
+            val interaction = remember { MutableInteractionSource() }
+            val focused by interaction.collectIsFocusedAsState()
+            val hovered by interaction.collectIsHoveredAsState()
+            val pressed by interaction.collectIsPressedAsState()
+            val active = focused || hovered || action.selected
+
+            val isFirst = index == 0
+            val isLast = index == actions.lastIndex
+
+            val startTarget = when {
+                pressed -> 10.dp
+                active -> 14.dp
+                isFirst -> outerCap
+                else -> innerCorner
+            }
+            val endTarget = when {
+                pressed -> 10.dp
+                active -> 14.dp
+                isLast -> outerCap
+                else -> innerCorner
+            }
+            val startCorner by animateDpAsState(startTarget, ApertureTheme.motion.brandFastSpatial(), label = "iconGrpStart")
+            val endCorner by animateDpAsState(endTarget, ApertureTheme.motion.brandFastSpatial(), label = "iconGrpEnd")
+            val shape = RoundedCornerShape(
+                topStart = startCorner,
+                bottomStart = startCorner,
+                topEnd = endCorner,
+                bottomEnd = endCorner,
+            )
+
+            val restContainer = if (action.selected) {
+                expressiveSelectedContainer()
+            } else {
+                ApertureTheme.colorScheme.surfaceContainerHighest
+            }
+            val restContent = if (action.selected) {
+                expressiveSelectedContent()
+            } else {
+                ApertureTheme.colorScheme.onSurface
+            }
+            val focusedContainer = if (action.selected) {
+                expressiveFocusedPrimary()
+            } else {
+                ApertureTheme.colorScheme.primary
+            }
+
+            Surface(
+                onClick = action.onClick,
+                enabled = action.enabled,
+                interactionSource = interaction,
+                shape = ClickableSurfaceDefaults.shape(shape),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = restContainer,
+                    contentColor = restContent,
+                    focusedContainerColor = focusedContainer,
+                    focusedContentColor = ApertureTheme.colorScheme.onPrimary,
+                    pressedContainerColor = lerp(ApertureTheme.colorScheme.primary, Color.Black, 0.08f),
+                    pressedContentColor = ApertureTheme.colorScheme.onPrimary,
+                ),
+                scale = ClickableSurfaceDefaults.scale(
+                    focusedScale = if (usesMouse) 1.0f else 1.04f,
+                    pressedScale = 0.94f,
+                ),
+                border = ClickableSurfaceDefaults.border(
+                    border = Border.None,
+                    focusedBorder = Border.None,
+                    pressedBorder = Border.None,
+                ),
+                modifier = Modifier
+                    .height(height)
+                    .width(itemWidth)
+                    .then(if (usesMouse && action.enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = action.icon,
+                        contentDescription = action.contentDescription,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -237,6 +554,156 @@ fun ExpressiveTonalIconButton(
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),
             )
+        }
+    }
+}
+
+/**
+ * M3 Expressive borderless bento episode row with spring-synchronized focus/hover micro-interactions:
+ * fading + left-to-right swiping tonal color block, leading accent indicator pill, corner radius
+ * softening inside the stack, subtle scale pop, and zoomed thumbnail framing
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ExpressiveEpisodeListItem(
+    index: Int,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    outerCorner: Dp = 24.dp,
+    innerCorner: Dp = 6.dp,
+    focusedInnerCorner: Dp = 16.dp,
+    content: @Composable BoxScope.(focusProgress: Float, thumbnailScale: Float) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val active = focused || hovered
+
+    val focusProgress by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "epFocusProgress",
+    )
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "epPressProgress",
+    )
+
+    val isFirst = index == 0
+    val isLast = index == count - 1
+    val topTarget = if (isFirst) outerCorner else if (active) focusedInnerCorner else innerCorner
+    val bottomTarget = if (isLast) outerCorner else if (active) focusedInnerCorner else innerCorner
+    val topCorner by animateDpAsState(topTarget, ApertureTheme.motion.brandFastSpatial(), label = "epTopCorner")
+    val bottomCorner by animateDpAsState(bottomTarget, ApertureTheme.motion.brandFastSpatial(), label = "epBottomCorner")
+    val shape = RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+
+    val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.26f)
+    val baseFill by animateColorAsState(
+        targetValue = if (selected) selectedFill else ApertureTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
+        label = "epBaseFill",
+    )
+    val highlightFill = lerp(
+        ApertureTheme.colorScheme.surfaceContainerHigh,
+        ApertureTheme.colorScheme.primary,
+        if (usesMouse) 0.22f else 0.36f,
+    )
+    val pressedFill = lerp(
+        ApertureTheme.colorScheme.surfaceContainerHigh,
+        ApertureTheme.colorScheme.primary,
+        0.44f,
+    )
+
+    val cardScale = 1f + (if (usesMouse) 0.005f else 0.014f) * focusProgress - 0.022f * pressProgress
+    val thumbScale = 1f + 0.05f * focusProgress
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interaction,
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = baseFill,
+            contentColor = ApertureTheme.colorScheme.onSurface,
+            focusedContainerColor = baseFill,
+            focusedContentColor = ApertureTheme.colorScheme.onSurface,
+            pressedContainerColor = baseFill,
+            pressedContentColor = ApertureTheme.colorScheme.onSurface,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 1.0f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border.None,
+            focusedBorder = Border.None,
+            pressedBorder = Border.None,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .then(if (usesMouse) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape),
+        ) {
+            // animated swiping/fading highlight color block behind content
+            if (focusProgress > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = focusProgress.coerceIn(0f, 1f)
+                            scaleX = 0.94f + 0.06f * focusProgress
+                            translationX = -(1f - focusProgress) * 28f
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .background(highlightFill)
+                )
+            }
+            if (pressProgress > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = pressProgress.coerceIn(0f, 1f) * 0.6f }
+                        .background(pressedFill)
+                )
+            }
+            // crisp leading indicator pill that grows vertically on focus/hover
+            if (focusProgress > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 6.dp)
+                        .width(4.dp)
+                        .height(34.dp)
+                        .graphicsLayer {
+                            alpha = focusProgress.coerceIn(0f, 1f)
+                            scaleY = focusProgress.coerceIn(0f, 1f)
+                        }
+                        .clip(CircleShape)
+                        .background(ApertureTheme.colorScheme.primary)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationX = focusProgress * 6f
+                    },
+            ) {
+                content(focusProgress, thumbScale)
+            }
         }
     }
 }

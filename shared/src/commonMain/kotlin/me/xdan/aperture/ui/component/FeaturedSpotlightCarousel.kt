@@ -3,6 +3,7 @@ package me.xdan.aperture.ui.component
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -11,6 +12,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +61,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +85,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.delay
 import me.xdan.aperture.ui.component.expressive.ExpressiveWatermarkShape
+import me.xdan.aperture.ui.component.expressive.expressiveFocusedPrimary
 import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
@@ -386,9 +393,67 @@ fun FeaturedSpotlightCarousel(
 
                             Spacer(Modifier.height(4.dp))
 
+                            val primaryInteraction = remember { MutableInteractionSource() }
+                            val primaryPressed by primaryInteraction.collectIsPressedAsState()
+                            val primaryHovered by primaryInteraction.collectIsHoveredAsState()
+                            val detailsInteraction = remember { MutableInteractionSource() }
+                            val detailsPressed by detailsInteraction.collectIsPressedAsState()
+                            val detailsHovered by detailsInteraction.collectIsHoveredAsState()
+
+                            // on TV, corner rounding follows the debounced outer Spotlight focus state
+                            // (`visualFocused`) so it morphs once when entering/leaving Spotlight rather
+                            // than bouncing on every slide transition. On desktop, rounding changes only
+                            // on select/press — never on hover
+                            val primaryOuterCorner by animateDpAsState(
+                                targetValue = when {
+                                    primaryPressed -> 10.dp
+                                    !usesMouse && visualFocused -> 14.dp
+                                    else -> 22.dp
+                                },
+                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
+                                label = "spotlightPrimaryOuter",
+                            )
+                            val primaryInnerCorner by animateDpAsState(
+                                targetValue = when {
+                                    usesMouse && primaryPressed -> 10.dp
+                                    usesMouse -> 6.dp
+                                    primaryPressed -> 10.dp
+                                    visualFocused -> 14.dp
+                                    else -> 22.dp
+                                },
+                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
+                                label = "spotlightPrimaryInner",
+                            )
+                            val detailsOuterCorner by animateDpAsState(
+                                targetValue = if (detailsPressed) 10.dp else 22.dp,
+                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
+                                label = "spotlightDetailsOuter",
+                            )
+                            val detailsInnerCorner by animateDpAsState(
+                                targetValue = if (detailsPressed) 10.dp else 6.dp,
+                                animationSpec = ApertureTheme.motion.brandFastSpatial(),
+                                label = "spotlightDetailsInner",
+                            )
+
+                            val primaryShape = RoundedCornerShape(
+                                topStart = primaryOuterCorner,
+                                bottomStart = primaryOuterCorner,
+                                topEnd = primaryInnerCorner,
+                                bottomEnd = primaryInnerCorner,
+                            )
+                            val detailsShape = RoundedCornerShape(
+                                topStart = detailsInnerCorner,
+                                bottomStart = detailsInnerCorner,
+                                topEnd = detailsOuterCorner,
+                                bottomEnd = detailsOuterCorner,
+                            )
+
+                            val primaryHoverFill = expressiveFocusedPrimary()
+                            val primaryPressFill = lerp(primary, Color.Black, 0.08f)
+
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (usesMouse) 2.dp else 12.dp),
                             ) {
                                 Button(
                                     onClick = {
@@ -398,26 +463,29 @@ fun FeaturedSpotlightCarousel(
                                             onDetailsAction(index, buttonRequester)
                                         }
                                     },
-                                    shape = ButtonDefaults.shape(CircleShape),
-                                    scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
-                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                                    interactionSource = primaryInteraction,
+                                    shape = ButtonDefaults.shape(primaryShape),
+                                    scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.96f),
+                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                                     modifier = Modifier
+                                        .height(44.dp)
                                         .then(
                                             if (drawerFocusRequester != null && index == 0) {
                                                 Modifier.focusProperties { left = drawerFocusRequester }
                                             } else Modifier
                                         )
                                         .focusRequester(buttonRequester)
-                                        .onFocusChanged { if (it.isFocused) onContentFocused(buttonRequester) },
+                                        .onFocusChanged { if (it.isFocused) onContentFocused(buttonRequester) }
+                                        .then(if (usesMouse) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
                                     colors = if (ApertureTheme.isMaterialTv) {
                                         ButtonDefaults.colors()
                                     } else {
                                         ButtonDefaults.colors(
-                                            containerColor = primary,
+                                            containerColor = if (primaryHovered) primaryHoverFill else primary,
                                             contentColor = ApertureTheme.colorScheme.onPrimary,
-                                            focusedContainerColor = primary,
+                                            focusedContainerColor = primaryHoverFill,
                                             focusedContentColor = ApertureTheme.colorScheme.onPrimary,
-                                            pressedContainerColor = primary,
+                                            pressedContainerColor = primaryPressFill,
                                             pressedContentColor = ApertureTheme.colorScheme.onPrimary,
                                         )
                                     }
@@ -432,24 +500,54 @@ fun FeaturedSpotlightCarousel(
                                 }
 
                                 if (usesMouse) {
+                                    val detailsBg by animateColorAsState(
+                                        targetValue = when {
+                                            detailsPressed -> ApertureTheme.colorScheme.primary
+                                            detailsHovered -> ApertureTheme.colorScheme.surfaceBright
+                                            else -> ApertureTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
+                                        },
+                                        animationSpec = ApertureTheme.motion.brandFastEffects(),
+                                        label = "spotlightDetailsBg",
+                                    )
+                                    val detailsFg by animateColorAsState(
+                                        targetValue = if (detailsPressed) {
+                                            ApertureTheme.colorScheme.onPrimary
+                                        } else {
+                                            ApertureTheme.colorScheme.onSurface
+                                        },
+                                        animationSpec = ApertureTheme.motion.brandFastEffects(),
+                                        label = "spotlightDetailsFg",
+                                    )
                                     M3Surface(
                                         onClick = { onDetailsAction(index, buttonRequester) },
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.16f),
-                                        contentColor = Color.White,
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
-                                        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
+                                        interactionSource = detailsInteraction,
+                                        shape = detailsShape,
+                                        color = detailsBg,
+                                        contentColor = detailsFg,
+                                        modifier = Modifier
+                                            .height(44.dp)
+                                            .graphicsLayer {
+                                                val s = if (detailsPressed) 0.96f else 1f
+                                                scaleX = s
+                                                scaleY = s
+                                            }
+                                            .pointerHoverIcon(PointerIcon.Hand),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .padding(horizontal = 20.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
                                             Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Text(
                                                 text = "Details",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontFamily = ApertureBrandFontFamily,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = detailsFg,
                                             )
                                         }
                                     }
