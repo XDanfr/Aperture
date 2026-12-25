@@ -1,7 +1,14 @@
 package me.xdan.aperture.mobile.ui.screens
 
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.xdan.aperture.companion.protocol.CompanionMedia
@@ -63,6 +71,7 @@ import me.xdan.aperture.mobile.data.progressFraction
 import me.xdan.aperture.mobile.ui.components.Artwork
 import me.xdan.aperture.mobile.ui.components.CompanionShapes
 import me.xdan.aperture.mobile.ui.components.DotSeparatedRow
+import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,7 +122,7 @@ private fun PlayActions(
     onPlay: (CompanionMedia, Boolean) -> Unit,
     favourite: Boolean,
     onFavourite: (Boolean) -> Unit,
-    playLabel: String = if (media.isInProgress) "Resume on ${LocalDeviceNoun.current}" else "Play on ${LocalDeviceNoun.current}"
+    playLabel: String = if (media.isInProgress) "Resume" else "Play on ${LocalDeviceNoun.current}"
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -129,7 +138,12 @@ private fun PlayActions(
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
             Spacer(Modifier.width(8.dp))
-            Text(playLabel, style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+            Text(
+                playLabel,
+                style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (media.isInProgress) {
             OutlinedButton(
@@ -147,10 +161,19 @@ private fun PlayActions(
             shapes = IconButtonDefaults.toggleableShapes(),
             modifier = Modifier.size(IconButtonDefaults.mediumContainerSize())
         ) {
-            Icon(
-                if (favourite) Icons.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
-                contentDescription = if (favourite) "Remove from My List" else "Add to My List"
-            )
+            AnimatedContent(
+                targetState = favourite,
+                transitionSpec = {
+                    (fadeIn(CompanionMotion.brandFastEffects()) + scaleIn(initialScale = 0.7f)) togetherWith
+                        (fadeOut(CompanionMotion.brandFastEffects()) + scaleOut(targetScale = 0.7f))
+                },
+                label = "favToggle"
+            ) { fav ->
+                Icon(
+                    if (fav) Icons.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = if (fav) "Remove from My List" else "Add to My List"
+                )
+            }
         }
     }
 }
@@ -202,12 +225,13 @@ private fun MovieDetails(
     ) {
         Backdrop(media.backdropPath, media.posterPath, media.title)
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(media.title, style = MaterialTheme.typography.headlineMedium)
+            Text(media.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             DotSeparatedRow(listOfNotNull(media.year?.toString(), media.durationMs?.let(::formatRuntime), sourceLabel(media.source)))
         }
         if (media.isInProgress) {
             LinearWavyProgressIndicator(
                 progress = { media.progressFraction },
+                waveSpeed = 0.dp,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
             )
         }
@@ -234,7 +258,7 @@ private fun ShowDetails(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Backdrop(show.backdropPath, show.posterPath, show.title)
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(show.title, style = MaterialTheme.typography.headlineMedium)
+                    Text(show.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     DotSeparatedRow(
                         listOfNotNull(
                             show.year?.toString(),
@@ -297,6 +321,7 @@ private fun EpisodeRow(episode: CompanionMedia, canControlTv: Boolean, onPlay: (
                 if (episode.isInProgress) {
                     LinearWavyProgressIndicator(
                         progress = { episode.progressFraction },
+                        waveSpeed = 0.dp,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)
                     )
                 }
@@ -321,7 +346,10 @@ private fun EpisodeRow(episode: CompanionMedia, canControlTv: Boolean, onPlay: (
                 Icon(Icons.Rounded.Cast, contentDescription = "Play on ${LocalDeviceNoun.current}")
             }
         },
-        modifier = Modifier.padding(horizontal = 4.dp)
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(enabled = canControlTv) { onPlay(episode, false) }
+            .padding(horizontal = 4.dp)
     )
 }
 

@@ -1,62 +1,57 @@
 package me.xdan.aperture.mobile
 
-import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
 import android.os.Build
 import android.os.Bundle
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
-import me.xdan.aperture.mobile.ui.theme.brandPalette
-import me.xdan.aperture.mobile.ui.theme.companionColorScheme
-import me.xdan.aperture.mobile.ui.theme.splashPaletteIdFor
-import me.xdan.aperture.mobile.ui.theme.splashThemeFor
-import me.xdan.aperture.ui.theme.DefaultThemeId
 import android.window.SplashScreenView
-import androidx.compose.ui.geometry.Rect
-import me.xdan.aperture.mobile.ui.screens.LaunchOverlay
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tv
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
@@ -65,31 +60,56 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.xdan.aperture.mobile.data.ConnectionState
 import me.xdan.aperture.mobile.data.LibraryEntry
+import me.xdan.aperture.mobile.data.NavBarStyle
+import me.xdan.aperture.mobile.data.NavTabIds
+import me.xdan.aperture.mobile.data.ResolvedTab
+import me.xdan.aperture.mobile.data.TvRepository
+import me.xdan.aperture.mobile.data.resolveTabs
 import me.xdan.aperture.mobile.ui.CompanionViewModel
+import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.mobile.ui.screens.CollectionTabScreen
+import me.xdan.aperture.mobile.ui.screens.CustomizeLibrarySheet
 import me.xdan.aperture.mobile.ui.screens.DetailsSheet
+import me.xdan.aperture.mobile.ui.screens.DiscoverScreen
 import me.xdan.aperture.mobile.ui.screens.HomeScreen
+import me.xdan.aperture.mobile.ui.screens.LaunchOverlay
 import me.xdan.aperture.mobile.ui.screens.LibraryLoading
 import me.xdan.aperture.mobile.ui.screens.LibraryScreen
+import me.xdan.aperture.mobile.ui.screens.MyListTabScreen
 import me.xdan.aperture.mobile.ui.screens.NotPairedPrompt
 import me.xdan.aperture.mobile.ui.screens.NowPlayingBar
 import me.xdan.aperture.mobile.ui.screens.NowPlayingSheet
 import me.xdan.aperture.mobile.ui.screens.OnboardingScreen
 import me.xdan.aperture.mobile.ui.screens.PairingPage
+import me.xdan.aperture.mobile.ui.screens.SearchOverlay
 import me.xdan.aperture.mobile.ui.screens.SettingsScreen
-import me.xdan.aperture.mobile.ui.screens.DiscoverScreen
+import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 import me.xdan.aperture.mobile.ui.theme.CompanionTheme
+import me.xdan.aperture.mobile.ui.theme.brandPalette
+import me.xdan.aperture.mobile.ui.theme.companionColorScheme
+import me.xdan.aperture.mobile.ui.theme.splashPaletteIdFor
+import me.xdan.aperture.mobile.ui.theme.splashThemeFor
+import me.xdan.aperture.ui.theme.DefaultThemeId
 
 class MainActivity : ComponentActivity() {
     private val viewModel: CompanionViewModel by viewModels()
@@ -135,33 +155,32 @@ class MainActivity : ComponentActivity() {
             }
             val pairedTv by viewModel.pairedTv.collectAsState()
             CompanionTheme(paletteId) {
-              androidx.compose.runtime.CompositionLocalProvider(
-                  me.xdan.aperture.mobile.ui.components.LocalDeviceNoun provides
-                      (pairedTv?.noun ?: me.xdan.aperture.mobile.data.TvRepository.UNKNOWN_NOUN)
-              ) {
-                val onboarded by viewModel.onboardingDone.collectAsState()
-                Box(Modifier.fillMaxSize()) {
-                    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-                        if (!onboarded) OnboardingScreen(viewModel) else CompanionHome(viewModel)
-                    }
-                    if (launching) {
-                        val context = LocalContext.current
-                        val dark = isSystemInDarkTheme()
-                        LaunchOverlay(
-                            splashPalette = remember {
-                                companionColorScheme(context, shownSplashPaletteId, dark).brandPalette()
-                            },
-                            palette = MaterialTheme.colorScheme.brandPalette(),
-                            splashMark = { splashMark?.takeUnless { it == Rect.Zero } },
-                            onFirstFrame = {
-                                splashView?.remove()
-                                splashView = null
-                            },
-                            onFinished = { launching = false }
-                        )
+                CompositionLocalProvider(
+                    LocalDeviceNoun provides (pairedTv?.noun ?: TvRepository.UNKNOWN_NOUN)
+                ) {
+                    val onboarded by viewModel.onboardingDone.collectAsState()
+                    Box(Modifier.fillMaxSize()) {
+                        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                            if (!onboarded) OnboardingScreen(viewModel) else CompanionHome(viewModel)
+                        }
+                        if (launching) {
+                            val context = LocalContext.current
+                            val dark = isSystemInDarkTheme()
+                            LaunchOverlay(
+                                splashPalette = remember {
+                                    companionColorScheme(context, shownSplashPaletteId, dark).brandPalette()
+                                },
+                                palette = MaterialTheme.colorScheme.brandPalette(),
+                                splashMark = { splashMark?.takeUnless { it == Rect.Zero } },
+                                onFirstFrame = {
+                                    splashView?.remove()
+                                    splashView = null
+                                },
+                                onFinished = { launching = false }
+                            )
+                        }
                     }
                 }
-              }
             }
         }
     }
@@ -177,14 +196,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    HOME("Home", Icons.Outlined.Home, Icons.Rounded.Home),
-    /** Only when the TV's server has a Discover library. */
-    DISCOVER("Discover", Icons.Outlined.Explore, Icons.Rounded.Explore),
-    LIBRARY("Library", Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary),
-    SETTINGS("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings)
-}
-
 private const val KEY_SPLASH_PALETTE = "palette_id"
 
 // how much of the splash icon the mark fills (checked on a fold5)
@@ -193,86 +204,215 @@ private const val SPLASH_MARK_FRACTION = 100f / 176f * 108f / 72f
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CompanionHome(viewModel: CompanionViewModel) {
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var tabId by rememberSaveable { mutableStateOf(NavTabIds.HOME) }
     var pairing by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var customizeLibraryOpen by remember { mutableStateOf(false) }
     var openEntry by remember { mutableStateOf<LibraryEntry?>(null) }
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
+
     val connection by viewModel.connection.collectAsState()
     val library by viewModel.library.collectAsState()
     val nowPlaying by viewModel.nowPlaying.collectAsState()
     val tvState by viewModel.tvState.collectAsState()
+    val navBarStyle by viewModel.navBarStyle.collectAsState()
+    val savedTabs by viewModel.navTabs.collectAsState()
+    val libraryOrder by viewModel.libraryOrder.collectAsState()
+
     val canControl = connection == ConnectionState.Connected
-    // Discover goes when the TV's profile has none; don't leave the tab showing.
-    if (tab == Tab.DISCOVER && library?.hasDiscover == false) tab = Tab.HOME
+    val visibleTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
+    val activeTab = visibleTabs.firstOrNull { it.id == tabId } ?: visibleTabs.first()
+    if (tabId != activeTab.id) tabId = activeTab.id
 
     if (pairing) {
         PairingPage(viewModel, onDone = { pairing = false })
         return
     }
 
-    Scaffold(
-        topBar = { ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true }) },
-        bottomBar = {
-            Column {
-                AnimatedVisibility(
-                    visible = nowPlaying != null,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    nowPlaying?.let { live ->
-                        NowPlayingBar(live, onExpand = { nowPlayingExpanded = true }, onCommand = viewModel::send)
+    // Back from any non-Home tab returns to Home; Back on Home exits the app natively.
+    BackHandler(
+        enabled = activeTab.id != NavTabIds.HOME &&
+            !searchOpen &&
+            openEntry == null &&
+            !nowPlayingExpanded &&
+            !customizeLibraryOpen
+    ) {
+        tabId = NavTabIds.HOME
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = { ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true }) },
+            bottomBar = {
+                Column(Modifier.fillMaxWidth()) {
+                    AnimatedVisibility(
+                        visible = nowPlaying != null,
+                        enter = expandVertically(CompanionMotion.brandSpatial()) + fadeIn(CompanionMotion.brandEffects()),
+                        exit = shrinkVertically(CompanionMotion.brandFastSpatial()) + fadeOut(CompanionMotion.brandFastEffects())
+                    ) {
+                        nowPlaying?.let { live ->
+                            NowPlayingBar(
+                                live = live,
+                                onExpand = { nowPlayingExpanded = true },
+                                onCommand = viewModel::send
+                            )
+                        }
+                    }
+                    AnimatedContent(
+                        targetState = navBarStyle,
+                        transitionSpec = {
+                            fadeIn(CompanionMotion.brandFastEffects()) togetherWith fadeOut(CompanionMotion.brandFastEffects())
+                        },
+                        label = "navBarStyle"
+                    ) { style ->
+                        when (style) {
+                            NavBarStyle.FLOATING -> FloatingNavBar(
+                                tabs = visibleTabs,
+                                selectedId = activeTab.id,
+                                onSelect = { tabId = it }
+                            )
+                            NavBarStyle.DOCKED -> ShortNavigationBar {
+                                visibleTabs.forEach { item ->
+                                    ShortNavigationBarItem(
+                                        selected = activeTab.id == item.id,
+                                        onClick = { tabId = item.id },
+                                        icon = {
+                                            Icon(
+                                                if (activeTab.id == item.id) item.selectedIcon else item.icon,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                item.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                ShortNavigationBar {
-                    Tab.entries.filter { it != Tab.DISCOVER || library?.hasDiscover == true }.forEach { item ->
-                        ShortNavigationBarItem(
-                            selected = tab == item,
-                            onClick = { tab = item },
-                            icon = { Icon(if (tab == item) item.selectedIcon else item.icon, contentDescription = null) },
-                            label = { Text(item.label) }
+            },
+            contentWindowInsets = WindowInsets(0)
+        ) { padding ->
+            val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val topInset = if (connectionMessage(connection, LocalDeviceNoun.current) == null) statusBar else 0.dp
+            val contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding())
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    val fromIndex = visibleTabs.indexOfFirst { it.id == initialState.id }
+                    val toIndex = visibleTabs.indexOfFirst { it.id == targetState.id }
+                    val forward = toIndex >= fromIndex
+                    val enterOffset = if (forward) { w: Int -> (w * 0.22f).toInt() } else { w: Int -> -(w * 0.22f).toInt() }
+                    val exitOffset = if (forward) { w: Int -> -(w * 0.18f).toInt() } else { w: Int -> (w * 0.18f).toInt() }
+                    (slideInHorizontally(
+                        animationSpec = CompanionMotion.brandSpatial(),
+                        initialOffsetX = enterOffset
+                    ) + fadeIn(CompanionMotion.brandFastEffects())) togetherWith
+                        (slideOutHorizontally(
+                            animationSpec = CompanionMotion.brandFastSpatial(),
+                            targetOffsetX = exitOffset
+                        ) + fadeOut(CompanionMotion.brandFastEffects()))
+                },
+                label = "tab",
+                modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
+            ) { current ->
+                val lib = library
+                val onOpen: (LibraryEntry) -> Unit = { openEntry = it }
+                if (current.id == NavTabIds.HOME && connection != ConnectionState.NotPaired && lib != null) {
+                    HomeScreen(
+                        library = lib,
+                        topInset = topInset,
+                        bottomPadding = padding.calculateBottomPadding(),
+                        canPlay = canControl,
+                        onOpen = onOpen,
+                        onPlay = { media -> viewModel.playOnTv(media.id) },
+                        onResume = { media -> openEntry = lib.entryFor(media) },
+                        onOpenSearch = { searchOpen = true },
+                        librarySource = tvState?.librarySource.orEmpty()
+                    )
+                    return@AnimatedContent
+                }
+                Box(Modifier.padding(top = topInset)) {
+                    when {
+                        current.id == NavTabIds.SETTINGS -> SettingsScreen(
+                            viewModel = viewModel,
+                            contentPadding = contentPadding,
+                            onPair = { pairing = true },
+                            onOpenSearch = { searchOpen = true },
+                            onCustomizeLibrary = { customizeLibraryOpen = true }
+                        )
+                        connection == ConnectionState.NotPaired -> Box(Modifier.padding(contentPadding)) {
+                            NotPairedPrompt(onPair = { pairing = true })
+                        }
+                        lib == null -> LibraryLoading(Modifier.padding(contentPadding))
+                        current.id == NavTabIds.DISCOVER -> DiscoverScreen(
+                            library = lib,
+                            contentPadding = contentPadding,
+                            onOpen = onOpen,
+                            onOpenSearch = { searchOpen = true }
+                        )
+                        current.id == NavTabIds.MY_LIST -> MyListTabScreen(
+                            library = lib,
+                            contentPadding = contentPadding,
+                            onOpen = onOpen,
+                            onOpenSearch = { searchOpen = true }
+                        )
+                        current.collectionKey != null -> {
+                            val collection = lib.collections.firstOrNull { it.key == current.collectionKey }
+                            if (collection != null) {
+                                CollectionTabScreen(
+                                    collection = collection,
+                                    library = lib,
+                                    contentPadding = contentPadding,
+                                    onOpen = onOpen,
+                                    onOpenSearch = { searchOpen = true }
+                                )
+                            } else {
+                                LibraryScreen(
+                                    library = lib,
+                                    libraryOrder = libraryOrder,
+                                    contentPadding = contentPadding,
+                                    onOpen = onOpen,
+                                    onOpenSearch = { searchOpen = true },
+                                    onCustomizeLibrary = { customizeLibraryOpen = true }
+                                )
+                            }
+                        }
+                        else -> LibraryScreen(
+                            library = lib,
+                            libraryOrder = libraryOrder,
+                            contentPadding = contentPadding,
+                            onOpen = onOpen,
+                            onOpenSearch = { searchOpen = true },
+                            onCustomizeLibrary = { customizeLibraryOpen = true }
                         )
                     }
                 }
             }
-        },
-        contentWindowInsets = WindowInsets(0)
-    ) { padding ->
-        // content stops at the status bar instead of scrolling under it (Home draws its
-        // spotlight beneath it instead); the bottom padding stays inside lists so they
-        // scroll behind the floating Now Playing bar.
-        val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val topInset = if (connectionMessage(connection, LocalDeviceNoun.current) == null) statusBar else 0.dp
-        val contentPadding = PaddingValues(top = 8.dp, bottom = padding.calculateBottomPadding())
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "tab",
-            modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
-        ) { current ->
-            val lib = library
-            val onOpen: (LibraryEntry) -> Unit = { openEntry = it }
-            if (current == Tab.HOME && connection != ConnectionState.NotPaired && lib != null) {
-                HomeScreen(
-                    library = lib,
-                    topInset = topInset,
-                    bottomPadding = padding.calculateBottomPadding(),
-                    canPlay = canControl,
-                    onOpen = onOpen,
-                    onPlay = { media -> viewModel.playOnTv(media.id) },
-                    onResume = { media -> openEntry = lib.entryFor(media) },
-                    librarySource = tvState?.librarySource.orEmpty()
-                )
-                return@AnimatedContent
-            }
-            Box(Modifier.padding(top = topInset)) { when {
-                current == Tab.SETTINGS -> SettingsScreen(viewModel, contentPadding, onPair = { pairing = true })
-                connection == ConnectionState.NotPaired -> Box(Modifier.padding(contentPadding)) {
-                    NotPairedPrompt(onPair = { pairing = true })
-                }
-                lib == null -> LibraryLoading(Modifier.padding(contentPadding))
-                current == Tab.DISCOVER -> DiscoverScreen(lib, contentPadding, onOpen)
-                else -> LibraryScreen(lib, contentPadding, onOpen)
-            } }
+        }
+
+        // Global search overlay accessible from every screen, with predictive back.
+        AnimatedVisibility(
+            visible = searchOpen,
+            enter = fadeIn(CompanionMotion.brandFastEffects()) + scaleIn(
+                initialScale = 0.96f,
+                animationSpec = CompanionMotion.brandSpatial()
+            ),
+            exit = fadeOut(CompanionMotion.brandFastEffects()) + scaleOut(
+                targetScale = 0.96f,
+                animationSpec = CompanionMotion.brandFastSpatial()
+            )
+        ) {
+            SearchOverlay(
+                library = library,
+                onDismiss = { searchOpen = false },
+                onOpen = { entry -> openEntry = entry }
+            )
         }
     }
 
@@ -297,11 +437,131 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             onFavourite = { media, fav -> viewModel.setFavourite(media.id, fav) }
         )
     }
+
     val live = nowPlaying
     if (nowPlayingExpanded && live != null) {
-        NowPlayingSheet(live, onDismiss = { nowPlayingExpanded = false }, onCommand = viewModel::send)
+        NowPlayingSheet(
+            live = live,
+            library = library,
+            onDismiss = { nowPlayingExpanded = false },
+            onCommand = viewModel::send,
+            onOpenDetails = { openEntry = it },
+            onFavourite = { mediaId, fav -> viewModel.setFavourite(mediaId, fav) }
+        )
     } else if (live == null) {
         nowPlayingExpanded = false
+    }
+
+    val lib = library
+    if (customizeLibraryOpen && lib != null) {
+        CustomizeLibrarySheet(
+            libraryOrder = libraryOrder,
+            library = lib,
+            onSave = viewModel::setLibraryOrder,
+            onReset = viewModel::resetLibraryOrder,
+            onDismiss = { customizeLibraryOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun FloatingNavBar(
+    tabs: List<ResolvedTab>,
+    selectedId: String,
+    onSelect: (String) -> Unit
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 6.dp,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+        ) {
+            BoxWithConstraints(
+                Modifier
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .fillMaxWidth()
+            ) {
+                val count = tabs.size.coerceAtLeast(1)
+                val slotWidth = maxWidth / count
+                val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+                val pillOffset by animateDpAsState(
+                    targetValue = slotWidth * selectedIndex,
+                    animationSpec = CompanionMotion.brandSpatial(),
+                    label = "pillOffset"
+                )
+
+                // Shared sliding selection pill behind the row of tabs.
+                Box(
+                    Modifier
+                        .offset(x = pillOffset)
+                        .width(slotWidth)
+                        .height(54.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                )
+
+                Row(
+                    Modifier.fillMaxWidth().height(54.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = tab.id == selectedId
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = CompanionMotion.brandFastEffects(),
+                            label = "navContent"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.08f else 1f,
+                            animationSpec = CompanionMotion.brandFastSpatial(),
+                            label = "navIconScale"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
+                        CompositionLocalProvider(LocalContentColor provides contentColor) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(54.dp)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = null
+                                    ) { onSelect(tab.id) }
+                                    .padding(horizontal = 4.dp)
+                            ) {
+                                Icon(
+                                    if (selected) tab.selectedIcon else tab.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                                Text(
+                                    tab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -1,12 +1,21 @@
 package me.xdan.aperture.mobile.ui.screens
 
-import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,21 +26,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -41,28 +62,38 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.first
-import kotlin.math.abs
-import kotlin.math.exp
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
+import kotlin.math.exp
 import me.xdan.aperture.companion.protocol.CompanionCommand
+import me.xdan.aperture.mobile.data.Library
+import me.xdan.aperture.mobile.data.LibraryEntry
 import me.xdan.aperture.mobile.data.LiveNowPlaying
 import me.xdan.aperture.mobile.ui.components.Artwork
 import me.xdan.aperture.mobile.ui.components.CompanionShapes
+import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 
 /**
  * playback progress, updated every frame between TV updates.
@@ -118,96 +149,267 @@ fun NowPlayingBar(
 ) {
     val np = live.value
     val progress = rememberSmoothProgress(live)
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
-    ) {
-        Column(Modifier.clickable(onClick = onExpand)) {
-            Row(
-                Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Artwork(
-                    np.posterPath,
-                    size = "w154",
-                    modifier = Modifier.size(width = 40.dp, height = 60.dp).clip(MaterialTheme.shapes.small)
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(np.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        np.subtitle ?: "Playing on ${LocalDeviceNoun.current}",
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = { onCommand(CompanionCommand.SeekBy(-10_000)) }) {
-                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds")
-                }
-                FilledIconButton(
-                    onClick = { onCommand(CompanionCommand.TogglePlayback) },
-                    shapes = IconButtonDefaults.shapes()
+    val haptics = LocalHapticFeedback.current
+    val waveAmplitude by animateFloatAsState(
+        targetValue = if (np.isPlaying && !np.isBuffering) 1f else 0f,
+        animationSpec = CompanionMotion.brandEffects(),
+        label = "waveAmp"
+    )
+    val position = progress.positionMs.coerceAtLeast(0L)
+    val timeText = if (np.durationMs > 0) "${formatClock(position)} / ${formatClock(np.durationMs)}" else null
+
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            shape = RoundedCornerShape(24.dp),
+            shadowElevation = 4.dp,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+            modifier = modifier
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+        ) {
+            Column(Modifier.clickable(onClick = onExpand)) {
+                Row(
+                    Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        if (np.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (np.isPlaying) "Pause" else "Play"
-                    )
+                    Box {
+                        Artwork(
+                            np.posterPath,
+                            size = "w154",
+                            modifier = Modifier.size(width = 44.dp, height = 62.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                        if (np.isBuffering) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.Black.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LoadingIndicator(Modifier.size(22.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            np.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val meta = listOfNotNull(
+                            np.subtitle ?: "Playing on ${LocalDeviceNoun.current}",
+                            timeText
+                        ).joinToString("  ·  ")
+                        Text(
+                            meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCommand(CompanionCommand.SeekBy(-10_000))
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds")
+                    }
+                    FilledIconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCommand(CompanionCommand.TogglePlayback)
+                        },
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        AnimatedContent(
+                            targetState = np.isPlaying,
+                            transitionSpec = {
+                                (fadeIn(CompanionMotion.brandFastEffects()) + scaleIn(initialScale = 0.75f)) togetherWith
+                                    (fadeOut(CompanionMotion.brandFastEffects()) + scaleOut(targetScale = 0.75f))
+                            },
+                            label = "playPauseMini"
+                        ) { playing ->
+                            Icon(
+                                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (playing) "Pause" else "Play"
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCommand(CompanionCommand.SeekBy(10_000))
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds")
+                    }
                 }
+                LinearWavyProgressIndicator(
+                    progress = { progress.fraction.coerceAtLeast(0f) },
+                    amplitude = { waveAmplitude },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 10.dp, top = 2.dp)
+                )
             }
-            LinearWavyProgressIndicator(
-                progress = { progress.fraction.coerceAtLeast(0f) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp, top = 2.dp)
-            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun NowPlayingSheet(
     live: LiveNowPlaying,
+    library: Library? = null,
     onDismiss: () -> Unit,
-    onCommand: (CompanionCommand) -> Unit
+    onCommand: (CompanionCommand) -> Unit,
+    onOpenDetails: ((LibraryEntry) -> Unit)? = null,
+    onFavourite: ((Long, Boolean) -> Unit)? = null
 ) {
     val np = live.value
     val progress = rememberSmoothProgress(live)
+    val haptics = LocalHapticFeedback.current
     val position = progress.positionMs.coerceAtLeast(0L)
     var scrubbing by remember { mutableStateOf(false) }
     var scrubValue by remember { mutableFloatStateOf(0f) }
+
+    val matchedMedia = remember(library, np.mediaId) {
+        library?.items?.firstOrNull { it.id == np.mediaId }
+    }
+    val matchedEntry = remember(library, matchedMedia) {
+        if (library != null && matchedMedia != null) library.entryFor(matchedMedia) else null
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Backdrop artwork with status badge
             Box(
-                Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(CompanionShapes.hero)
+                Modifier
+                    .widthIn(max = 540.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(CompanionShapes.hero)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 Artwork(np.backdropPath ?: np.posterPath, size = "w780", modifier = Modifier.matchParentSize())
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Playing on your ${LocalDeviceNoun.current}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(np.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                np.subtitle?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
+                        )
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.62f),
+                    contentColor = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (np.isBuffering) {
+                            LoadingIndicator(Modifier.size(16.dp), color = Color.White)
+                        }
+                        Text(
+                            when {
+                                np.isBuffering -> "Buffering…"
+                                np.isPlaying -> "Playing"
+                                else -> "Paused"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
+
+            // Title & device pill
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Text(
+                        "Playing on your ${LocalDeviceNoun.current}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    np.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                np.subtitle?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            // Scrubber with live delta while dragging
             val duration = np.durationMs.coerceAtLeast(1)
-            Column(Modifier.widthIn(max = 520.dp)) {
+            val displayMs = if (scrubbing) (scrubValue * duration).toLong() else position
+            val remainingMs = (np.durationMs - displayMs).coerceAtLeast(0L)
+            Column(Modifier.widthIn(max = 540.dp)) {
+                if (scrubbing) {
+                    val deltaSec = (displayMs - position) / 1000L
+                    val deltaText = if (deltaSec >= 0) "+${formatClock(deltaSec * 1000L)}" else "-${formatClock(-deltaSec * 1000L)}"
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                "${formatClock(displayMs)}  ($deltaText)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
                 Slider(
                     value = if (scrubbing) scrubValue else progress.fraction.coerceIn(0f, 1f),
                     onValueChange = { scrubbing = true; scrubValue = it },
                     onValueChangeFinished = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.SeekTo((scrubValue * duration).toLong()))
-                        // hold the thumb where it was dropped rather than easing back from the old spot.
                         progress.fraction = scrubValue
                         scrubbing = false
                     },
@@ -215,55 +417,178 @@ fun NowPlayingSheet(
                 )
                 Row(Modifier.fillMaxWidth()) {
                     Text(
-                        formatClock(if (scrubbing) (scrubValue * duration).toLong() else position),
-                        style = MaterialTheme.typography.labelMedium
+                        formatClock(displayMs),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.weight(1f))
-                    Text(formatClock(np.durationMs), style = MaterialTheme.typography.labelMedium)
+                    if (np.durationMs > 0) {
+                        Text(
+                            "-${formatClock(remainingMs)}  ·  ${formatClock(np.durationMs)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
+
+            // 5-button primary transport row: -30s, -10s, Play/Pause, +10s, +30s
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 FilledTonalIconButton(
-                    onClick = { onCommand(CompanionCommand.SeekBy(-10_000)) },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.SeekBy(-30_000))
+                    },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize())
-                ) { Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds") }
-                // hero control: the large play/pause button morphs shape when pressed.
-                FilledIconButton(
-                    onClick = { onCommand(CompanionCommand.TogglePlayback) },
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(IconButtonDefaults.largeContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide))
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Icon(
-                        if (np.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (np.isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(IconButtonDefaults.largeIconSize)
-                    )
+                    Icon(Icons.Rounded.Replay30, contentDescription = "Back 30 seconds", modifier = Modifier.size(20.dp))
                 }
                 FilledTonalIconButton(
-                    onClick = { onCommand(CompanionCommand.SeekBy(10_000)) },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.SeekBy(-10_000))
+                    },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(IconButtonDefaults.mediumContainerSize())
-                ) { Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds") }
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", modifier = Modifier.size(24.dp))
+                }
+                FilledIconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.TogglePlayback)
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(width = 88.dp, height = 64.dp)
+                ) {
+                    AnimatedContent(
+                        targetState = np.isPlaying,
+                        transitionSpec = {
+                            (fadeIn(CompanionMotion.brandFastEffects()) + scaleIn(initialScale = 0.75f)) togetherWith
+                                (fadeOut(CompanionMotion.brandFastEffects()) + scaleOut(targetScale = 0.75f))
+                        },
+                        label = "playPauseSheet"
+                    ) { playing ->
+                        Icon(
+                            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (playing) "Pause" else "Play",
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.SeekBy(10_000))
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds", modifier = Modifier.size(24.dp))
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.SeekBy(30_000))
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(Icons.Rounded.Forward30, contentDescription = "Forward 30 seconds", modifier = Modifier.size(20.dp))
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onCommand(CompanionCommand.Stop); onDismiss() }) {
-                    Icon(Icons.Rounded.Stop, contentDescription = null)
+
+            // Secondary quick actions
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth()
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.SeekTo(0L))
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Stop")
+                    Text("Restart")
+                }
+                FilledTonalButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.SeekBy(85_000L))
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(Icons.Rounded.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("+85s intro")
+                }
+                if (matchedMedia != null && onFavourite != null) {
+                    val isFav = matchedMedia.isFavorite
+                    FilledTonalButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFavourite(matchedMedia.id, !isFav)
+                        },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Icon(
+                            if (isFav) Icons.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isFav) "In My List" else "My List")
+                    }
+                }
+                if (matchedEntry != null && onOpenDetails != null) {
+                    FilledTonalButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenDetails(matchedEntry)
+                        },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Details")
+                    }
                 }
                 if (np.hasNextEpisode) {
-                    OutlinedButton(onClick = { onCommand(CompanionCommand.NextEpisode) }) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                    FilledTonalButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCommand(CompanionCommand.NextEpisode)
+                        },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Next episode")
                     }
                 }
+                OutlinedButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCommand(CompanionCommand.Stop)
+                        onDismiss()
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Stop")
+                }
             }
+
             Spacer(Modifier.height(4.dp))
         }
     }

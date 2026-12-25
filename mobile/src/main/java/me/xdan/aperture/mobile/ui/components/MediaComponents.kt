@@ -1,12 +1,18 @@
 package me.xdan.aperture.mobile.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,33 +23,64 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import me.xdan.aperture.companion.protocol.tmdbImageUrl
 import me.xdan.aperture.mobile.data.LibraryEntry
+import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 
 /** M3 corner scale steps used across the companion. */
 object CompanionShapes {
     val poster = RoundedCornerShape(16.dp)
+    val posterSmall = RoundedCornerShape(14.dp)
     val hero = RoundedCornerShape(28.dp)
     val sheetArtwork = RoundedCornerShape(20.dp)
+    val card = RoundedCornerShape(24.dp)
 }
 
-/** TMDB artwork, streamed from TMDB's CDN; a quiet placeholder while loading or missing. */
+/** Tactile spring press scale for cards and interactive thumbnails. */
+fun Modifier.pressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.955f
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = CompanionMotion.brandFastSpatial(),
+        label = "pressScale"
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/** TMDB artwork, streamed from TMDB's CDN with smooth crossfade; a quiet placeholder while loading or missing. */
 @Composable
 fun Artwork(
     path: String?,
@@ -57,14 +94,25 @@ fun Artwork(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Movie, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+            Icon(
+                Icons.Rounded.Movie,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            )
         }
     }
     if (url == null) {
         Box(modifier) { placeholder() }
     } else {
+        val context = LocalContext.current
+        val request = remember(url) {
+            ImageRequest.Builder(context)
+                .data(url)
+                .crossfade(220)
+                .build()
+        }
         SubcomposeAsyncImage(
-            model = url,
+            model = request,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier,
@@ -82,18 +130,50 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    progress: Float? = null
+    progress: Float? = null,
+    badge: String? = null
 ) {
-    Column(modifier.clip(CompanionShapes.poster).clickable(onClick = onClick)) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Column(
+        modifier
+            .pressScale(interactionSource)
+            .clip(CompanionShapes.poster)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    ) {
         Box {
             Artwork(
                 path = posterPath,
                 contentDescription = title,
-                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(CompanionShapes.poster)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .clip(CompanionShapes.poster)
+                    .border(
+                        width = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        shape = CompanionShapes.poster
+                    )
             )
+            if (badge != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                ) {
+                    Text(
+                        badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
             if (progress != null && progress > 0f) {
                 LinearWavyProgressIndicator(
                     progress = { progress },
+                    waveSpeed = 0.dp,
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)
                 )
             }
@@ -101,6 +181,7 @@ fun PosterCard(
         Text(
             title,
             style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp)
@@ -118,11 +199,64 @@ fun PosterCard(
     }
 }
 
+/** Consistent M3 Expressive header used across Library, Discover, custom tabs, and Settings. */
+@Composable
+fun ScreenHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (onBack != null) 4.dp else 16.dp,
+                end = 8.dp,
+                top = 4.dp,
+                bottom = 4.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = if (onBack != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            content = actions
+        )
+    }
+}
+
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
         modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }
@@ -145,11 +279,37 @@ fun PosterRow(
                     title = entry.title,
                     posterPath = entry.posterPath,
                     onClick = { onOpen(entry) },
-                    modifier = Modifier.width(120.dp)
+                    modifier = Modifier.width(124.dp)
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** Tonal pill badge for subtle status or metadata callouts. */
+@Composable
+fun StatusPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    border: BorderStroke? = null
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
+        modifier = modifier
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -166,7 +326,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         action?.invoke()
     }
@@ -183,5 +343,5 @@ fun DotSeparatedRow(parts: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
-val PosterGridMinSize = 100.dp
+val PosterGridMinSize = 102.dp
 val IconSizeSmall = Modifier.size(18.dp)

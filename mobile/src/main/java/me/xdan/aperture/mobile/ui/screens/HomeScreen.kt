@@ -28,14 +28,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.CarouselState
@@ -166,6 +169,7 @@ fun HomeScreen(
     onOpen: (LibraryEntry) -> Unit,
     onPlay: (CompanionMedia) -> Unit,
     onResume: (CompanionMedia) -> Unit,
+    onOpenSearch: () -> Unit,
     /** Where the TV profile's library comes from ([MediaSource]); blank from older TVs. */
     librarySource: String = ""
 ) {
@@ -257,13 +261,13 @@ fun HomeScreen(
             item(key = "shows") { PosterRow("TV shows", library.shows.take(20).map(LibraryEntry::Show), onOpen) }
         }
 
-        HomeBar(topInset = topInset, solid = { dismissed })
+        HomeBar(topInset = topInset, solid = { dismissed }, onOpenSearch = onOpenSearch)
     }
 }
 
 /** the pinned Aperture bar: transparent over the spotlight, solid once it has scrolled away. */
 @Composable
-private fun HomeBar(topInset: Dp, solid: () -> Float) {
+private fun HomeBar(topInset: Dp, solid: () -> Float, onOpenSearch: () -> Unit) {
     val surface = MaterialTheme.colorScheme.surface
     val collapsed by remember { derivedStateOf { solid() >= 1f } }
     val rotation = remember { Animatable(0f) }
@@ -275,14 +279,15 @@ private fun HomeBar(topInset: Dp, solid: () -> Float) {
     val palette = MaterialTheme.colorScheme.brandPalette()
     // same glass chip as the TV's Ambient Mode, so the brand stands apart from artwork.
     val chip = lerp(MaterialTheme.colorScheme.background, palette.play, 0.06f).copy(alpha = 0.82f)
-    Box(
+    Row(
         Modifier
             .fillMaxWidth()
             .drawBehind { drawRect(surface.copy(alpha = solid())) }
             .padding(top = topInset)
             .height(HomeBarHeight)
             .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             Modifier
@@ -304,6 +309,17 @@ private fun HomeBar(topInset: Dp, solid: () -> Float) {
                 color = palette.play,
                 maxLines = 1
             )
+        }
+        Surface(
+            onClick = onOpenSearch,
+            shape = CircleShape,
+            color = chip,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(44.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search")
+            }
         }
     }
 }
@@ -389,11 +405,23 @@ private fun SpotlightPage(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             newLabel(pick.addedAt, pick.fromJellyfin, LocalDeviceNoun.current)?.let {
-                Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
             Text(
                 pick.entry.title,
                 style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

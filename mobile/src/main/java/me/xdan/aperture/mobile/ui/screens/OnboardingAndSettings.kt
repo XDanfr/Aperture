@@ -1,10 +1,15 @@
 package me.xdan.aperture.mobile.ui.screens
 
-import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,71 +20,115 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import me.xdan.aperture.mobile.ui.components.deviceIcon
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.WebAsset
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import me.xdan.aperture.mobile.BuildConfig
+import me.xdan.aperture.mobile.R
 import me.xdan.aperture.mobile.data.ConnectionState
+import me.xdan.aperture.mobile.data.Library
+import me.xdan.aperture.mobile.data.NavBarStyle
+import me.xdan.aperture.mobile.data.NavTabIds
 import me.xdan.aperture.mobile.data.ThemeChoice
+import me.xdan.aperture.mobile.data.availableTabOptions
+import me.xdan.aperture.mobile.data.resolveLibraryCategories
+import me.xdan.aperture.mobile.data.resolveTabs
 import me.xdan.aperture.mobile.ui.CompanionViewModel
+import me.xdan.aperture.mobile.ui.components.CollectionIcons
+import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.mobile.ui.components.ScreenHeader
+import me.xdan.aperture.mobile.ui.components.deviceIcon
+import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 import me.xdan.aperture.mobile.ui.theme.PhoneThemeOptions
 import me.xdan.aperture.mobile.ui.theme.brandPalette
 import me.xdan.aperture.mobile.ui.theme.supportsMaterialYou
 import me.xdan.aperture.ui.component.ApertureBrandArtwork
-import me.xdan.aperture.ui.component.ApertureThemeSwatch
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
 import me.xdan.aperture.ui.component.ApertureBrandPose
+import me.xdan.aperture.ui.component.ApertureThemeSwatch
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 import me.xdan.aperture.ui.theme.DynamicThemeId
 
 @Composable
 private fun BrandHero(modifier: Modifier = Modifier) {
     // the shared Aperture mark, assembling once like the TV's launch animation.
-    val assembly = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { assembly.animateTo(1f, me.xdan.aperture.mobile.ui.theme.CompanionMotion.brandSlowSpatial()) }
+    val assembly = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { assembly.animateTo(1f, CompanionMotion.brandSlowSpatial()) }
     ApertureBrandArtwork(
         modifier = modifier,
         palette = MaterialTheme.colorScheme.brandPalette(),
@@ -166,139 +215,260 @@ fun NotPairedPrompt(onPair: () -> Unit, modifier: Modifier = Modifier) {
 fun SettingsScreen(
     viewModel: CompanionViewModel,
     contentPadding: PaddingValues,
-    onPair: () -> Unit
+    onPair: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onCustomizeLibrary: () -> Unit
 ) {
     val choice by viewModel.themeChoice.collectAsState()
     val tv by viewModel.pairedTv.collectAsState()
     val tvState by viewModel.tvState.collectAsState()
     val connection by viewModel.connection.collectAsState()
+    val library by viewModel.library.collectAsState()
+    val navBarStyle by viewModel.navBarStyle.collectAsState()
+    val savedTabs by viewModel.navTabs.collectAsState()
+    val activeTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
     var confirmForget by remember { mutableStateOf(false) }
+    var customizeTabsOpen by remember { mutableStateOf(false) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding).padding(horizontal = 16.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 8.dp))
-
-        SettingsSection("${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}") {
-            val current = tv
-            if (current == null) {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(Icons.Rounded.Tv, null) },
-                    headlineContent = { Text("Nothing paired") },
-                    trailingContent = { Button(onClick = onPair) { Text("Pair") } }
-                )
-            } else {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(deviceIcon(tvState?.deviceKind ?: current.deviceKind), null) },
-                    headlineContent = { Text(tvState?.tvName ?: current.name) },
-                    supportingContent = {
-                        Text(
-                            when (val c = connection) {
-                                ConnectionState.Connected -> tvState?.profileName
-                                    ?.let { "Connected · Watching as $it" }
-                                    ?: "Connected · ${current.host}"
-                                ConnectionState.Connecting -> "Connecting…"
-                                is ConnectionState.Offline -> "Offline · retrying in ${c.retryInSeconds}s"
-                                ConnectionState.Revoked -> "This phone was removed on the ${LocalDeviceNoun.current}"
-                                ConnectionState.NotPaired -> "Not paired"
-                            }
-                        )
-                    }
-                )
-                Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onPair) { Text("Pair another") }
-                    TextButton(onClick = { confirmForget = true }) {
-                        Icon(Icons.Rounded.LinkOff, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Unpair")
+        ScreenHeader(
+            title = "Settings",
+            actions = {
+                if (library != null) {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(Icons.Rounded.Search, contentDescription = "Search")
                     }
                 }
             }
-        }
+        )
 
-        SettingsSection("Theme") {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ThemeRow(
-                    selected = choice == ThemeChoice.SYNC_TV,
-                    icon = Icons.Rounded.Sync,
-                    title = "Match ${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}",
-                    subtitle = tvState?.let { state ->
-                        when {
-                            state.themeId == DynamicThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} uses Artwork Dynamic · Aperture Purple here"
-                            state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId && state.themeDeviceId == viewModel.deviceId ->
-                                "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches this phone · Material You"
-                            state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches another phone's colours"
-                            else -> ApertureThemeOptions.firstOrNull { it.id == state.themeId }?.label
-                        }
-                    } ?: "Follows the ${LocalDeviceNoun.current}'s theme",
-                    onClick = { viewModel.setThemeChoice(ThemeChoice.SYNC_TV) }
-                )
-                if (supportsMaterialYou()) {
-                    ThemeRow(
-                        selected = choice == ThemeChoice.MATERIAL_YOU,
-                        icon = Icons.Rounded.Wallpaper,
-                        title = "Material You",
-                        subtitle = "Colours from your wallpaper, light or dark with your phone",
-                        onClick = { viewModel.setThemeChoice(ThemeChoice.MATERIAL_YOU) }
+        Column(
+            Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            SettingsSection("${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}") {
+                val current = tv
+                if (current == null) {
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = { Icon(Icons.Rounded.Tv, null) },
+                        headlineContent = { Text("Nothing paired") },
+                        trailingContent = { Button(onClick = onPair) { Text("Pair") } }
                     )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Aperture palettes", style = MaterialTheme.typography.titleSmall)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PhoneThemeOptions.forEach { option ->
-                        val selected = choice == option.id
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(76.dp).clip(MaterialTheme.shapes.medium)
-                                .selectable(selected = selected, role = Role.RadioButton) { viewModel.setThemeChoice(option.id) }
-                                .padding(4.dp)
-                        ) {
-                            // the TV's three-colour swatch, with a separated ring when selected
-                            // so it stays visible on a swatch of the same colour.
-                            Box(
-                                Modifier
-                                    .size(64.dp)
-                                    .then(
-                                        if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                        else Modifier
-                                    )
-                                    .padding(4.dp)
-                            ) {
-                                ApertureThemeSwatch(
-                                    option = option,
-                                    outlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
+                } else {
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = { Icon(deviceIcon(tvState?.deviceKind ?: current.deviceKind), null) },
+                        headlineContent = { Text(tvState?.tvName ?: current.name) },
+                        supportingContent = {
                             Text(
-                                option.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                modifier = Modifier.padding(top = 4.dp)
+                                when (val c = connection) {
+                                    ConnectionState.Connected -> tvState?.profileName
+                                        ?.let { "Connected · Watching as $it" }
+                                        ?: "Connected · ${current.host}"
+                                    ConnectionState.Connecting -> "Connecting…"
+                                    is ConnectionState.Offline -> "Offline · retrying in ${c.retryInSeconds}s"
+                                    ConnectionState.Revoked -> "This phone was removed on the ${LocalDeviceNoun.current}"
+                                    ConnectionState.NotPaired -> "Not paired"
+                                }
                             )
                         }
+                    )
+                    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onPair) { Text("Pair another") }
+                        TextButton(onClick = { confirmForget = true }) {
+                            Icon(Icons.Rounded.LinkOff, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Unpair")
+                        }
                     }
                 }
             }
-        }
 
-        SettingsSection("About") {
-            ListItem(
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                headlineContent = { Text("Aperture Companion ${BuildConfig.VERSION_NAME}") },
-                supportingContent = {
-                    Text("Artwork from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            SettingsSection("Navigation & Library") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Bottom bar style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NavBarStyle.entries.forEach { style ->
+                            val selected = navBarStyle == style
+                            Surface(
+                                onClick = { viewModel.setNavBarStyle(style) },
+                                shape = MaterialTheme.shapes.large,
+                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        if (style == NavBarStyle.FLOATING) Icons.Rounded.ViewCarousel else Icons.Rounded.WebAsset,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(style.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                    if (selected) {
+                                        Spacer(Modifier.weight(1f))
+                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Rounded.SwapVert, contentDescription = null) },
+                    headlineContent = { Text("Navigation tabs") },
+                    supportingContent = {
+                        Text("${activeTabs.joinToString(" · ") { it.label }} (${activeTabs.size}/${NavTabIds.MAX_TABS})")
+                    },
+                    modifier = Modifier.clip(MaterialTheme.shapes.medium).let { m ->
+                        m.selectable(selected = false, onClick = { customizeTabsOpen = true })
+                    }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Rounded.SwapVert, contentDescription = null) },
+                    headlineContent = { Text("Library order") },
+                    supportingContent = { Text("Reorder categories shown on the Library tab") },
+                    modifier = Modifier.clip(MaterialTheme.shapes.medium).let { m ->
+                        m.selectable(selected = false, enabled = library != null, onClick = onCustomizeLibrary)
+                    }
+                )
+            }
+
+            SettingsSection("Theme") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ThemeRow(
+                        selected = choice == ThemeChoice.SYNC_TV,
+                        icon = Icons.Rounded.Sync,
+                        title = "Match ${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}",
+                        subtitle = tvState?.let { state ->
+                            when {
+                                state.themeId == DynamicThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} uses Artwork Dynamic · Aperture Purple here"
+                                state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId && state.themeDeviceId == viewModel.deviceId ->
+                                    "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches this phone · Material You"
+                                state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches another phone's colours"
+                                else -> ApertureThemeOptions.firstOrNull { it.id == state.themeId }?.label
+                            }
+                        } ?: "Follows the ${LocalDeviceNoun.current}'s theme",
+                        onClick = { viewModel.setThemeChoice(ThemeChoice.SYNC_TV) }
+                    )
+                    if (supportsMaterialYou()) {
+                        ThemeRow(
+                            selected = choice == ThemeChoice.MATERIAL_YOU,
+                            icon = Icons.Rounded.Wallpaper,
+                            title = "Material You",
+                            subtitle = "Colours from your wallpaper, light or dark with your phone",
+                            onClick = { viewModel.setThemeChoice(ThemeChoice.MATERIAL_YOU) }
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Aperture palettes", style = MaterialTheme.typography.titleSmall)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PhoneThemeOptions.forEach { option ->
+                            val selected = choice == option.id
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(76.dp).clip(MaterialTheme.shapes.medium)
+                                    .selectable(selected = selected, role = Role.RadioButton) { viewModel.setThemeChoice(option.id) }
+                                    .padding(4.dp)
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(64.dp)
+                                        .then(
+                                            if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            else Modifier
+                                        )
+                                        .padding(4.dp)
+                                ) {
+                                    ApertureThemeSwatch(
+                                        option = option,
+                                        outlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Text(
+                                    option.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsSection("About") {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text("Aperture Companion ${BuildConfig.VERSION_NAME}") },
+                    supportingContent = { Text("Companion remote for Aperture") }
+                )
+            }
+
+            val uriHandler = LocalUriHandler.current
+            SettingsSection("The Movie Database") {
+                Surface(
+                    onClick = { uriHandler.openUri("https://www.themoviedb.org") },
+                    color = Color.Transparent,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.tmdb_logo),
+                                contentDescription = "TMDB logo",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.height(20.dp)
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Open themoviedb.org",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(
+                            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "themoviedb.org",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
-        Spacer(Modifier.height(16.dp))
     }
 
     if (confirmForget) {
@@ -311,6 +481,365 @@ fun SettingsScreen(
             },
             dismissButton = { TextButton(onClick = { confirmForget = false }) { Text("Cancel") } }
         )
+    }
+
+    if (customizeTabsOpen) {
+        CustomizeTabsSheet(
+            savedTabs = savedTabs,
+            library = library,
+            onSave = viewModel::setNavTabs,
+            onReset = viewModel::resetNavTabs,
+            onDismiss = { customizeTabsOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun DraggableReorderRow(
+    itemKey: String,
+    icon: ImageVector,
+    label: String,
+    isDragging: Boolean,
+    dragOffsetY: Float,
+    modifier: Modifier = Modifier,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+    trailing: @Composable (() -> Unit)? = null
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
+        animationSpec = CompanionMotion.brandFastEffects(),
+        label = "reorderColor"
+    )
+    val elevation by animateDpAsState(
+        targetValue = if (isDragging) 8.dp else 0.dp,
+        animationSpec = CompanionMotion.brandFastSpatial(),
+        label = "reorderElev"
+    )
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+        shadowElevation = elevation,
+        modifier = modifier
+            .fillMaxWidth()
+            .zIndex(if (isDragging) 1f else 0f)
+            .graphicsLayer {
+                translationY = if (isDragging) dragOffsetY else 0f
+                val s = if (isDragging) 1.02f else 1f
+                scaleX = s
+                scaleY = s
+            }
+    ) {
+        Row(
+            Modifier.padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .pointerInput(itemKey) {
+                        detectDragGestures(
+                            onDragStart = { onDragStart() },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                onDrag(dragAmount.y)
+                            },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() }
+                        )
+                    }
+            ) {
+                Icon(
+                    Icons.Rounded.DragHandle,
+                    contentDescription = "Drag to reorder $label",
+                    tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (trailing != null) {
+                trailing()
+            } else {
+                Spacer(Modifier.width(8.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CustomizeTabsSheet(
+    savedTabs: List<String>?,
+    library: Library?,
+    onSave: (List<String>) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val active = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
+    val allOptions = remember(library) { availableTabOptions(library) }
+    val activeIds = remember(active) { active.map { it.id }.toSet() }
+    val available = remember(allOptions, activeIds) { allOptions.filter { it.id !in activeIds } }
+    val canAdd = active.size < NavTabIds.MAX_TABS
+
+    val listState = rememberLazyListState()
+    val haptics = LocalHapticFeedback.current
+    var draggedId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var orderedIds by remember { mutableStateOf(active.map { it.id }) }
+    LaunchedEffect(active, draggedId) {
+        if (draggedId == null) orderedIds = active.map { it.id }
+    }
+    val tabById = remember(active) { active.associateBy { it.id } }
+    val displayedTabs = remember(orderedIds, tabById) { orderedIds.mapNotNull(tabById::get) }
+    val currentSave by rememberUpdatedState(onSave)
+    val currentOrderedIds by rememberUpdatedState(orderedIds)
+
+    fun handleDrag(itemId: String, deltaY: Float) {
+        dragOffsetY += deltaY
+        val key = "active:$itemId"
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val draggedInfo = visible.firstOrNull { it.key == key } ?: return
+        val draggedCenter = draggedInfo.offset + dragOffsetY + draggedInfo.size / 2f
+        val targetInfo = visible.firstOrNull { info ->
+            val infoKey = info.key as? String ?: return@firstOrNull false
+            if (!infoKey.startsWith("active:") || infoKey == key) return@firstOrNull false
+            draggedCenter in info.offset.toFloat()..(info.offset + info.size).toFloat()
+        } ?: return
+        val targetId = (targetInfo.key as String).removePrefix("active:")
+        val ids = currentOrderedIds.toMutableList()
+        val fromIdx = ids.indexOf(itemId)
+        val toIdx = ids.indexOf(targetId)
+        if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return
+        ids.add(toIdx, ids.removeAt(fromIdx))
+        orderedIds = ids
+        dragOffsetY -= (targetInfo.offset - draggedInfo.offset)
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        currentSave(ids)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item(key = "header") {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Navigation tabs", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Reorder or add up to ${NavTabIds.MAX_TABS} tabs · ${active.size}/${NavTabIds.MAX_TABS}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(onClick = onReset) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset")
+                    }
+                }
+            }
+
+            itemsIndexed(displayedTabs, key = { _, item -> "active:${item.id}" }) { _, tab ->
+                val isDragging = draggedId == tab.id
+                DraggableReorderRow(
+                    itemKey = tab.id,
+                    icon = tab.selectedIcon,
+                    label = tab.label,
+                    isDragging = isDragging,
+                    dragOffsetY = dragOffsetY,
+                    modifier = if (isDragging) Modifier else Modifier.animateItem(placementSpec = CompanionMotion.brandSpatial()),
+                    onDragStart = {
+                        draggedId = tab.id
+                        dragOffsetY = 0f
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    onDrag = { deltaY -> handleDrag(tab.id, deltaY) },
+                    onDragEnd = {
+                        draggedId = null
+                        dragOffsetY = 0f
+                    },
+                    trailing = if (tab.removable && active.size > NavTabIds.MIN_TABS) {
+                        {
+                            IconButton(
+                                onClick = {
+                                    onSave(orderedIds.filterNot { it == tab.id })
+                                }
+                            ) {
+                                Icon(Icons.Rounded.RemoveCircleOutline, contentDescription = "Remove ${tab.label}")
+                            }
+                        }
+                    } else null
+                )
+            }
+
+            if (available.isNotEmpty()) {
+                item(key = "add_header") {
+                    Text(
+                        if (canAdd) "Add a tab" else "Remove a tab to add another (max ${NavTabIds.MAX_TABS})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp)
+                    )
+                }
+                itemsIndexed(available, key = { _, item -> "avail:${item.id}" }) { _, tab ->
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (canAdd) 1f else 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(tab.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tab.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            IconButton(
+                                onClick = {
+                                    val ids = orderedIds.toMutableList()
+                                    val settingsIdx = ids.indexOf(NavTabIds.SETTINGS)
+                                    if (settingsIdx >= 0) ids.add(settingsIdx, tab.id) else ids.add(tab.id)
+                                    onSave(ids)
+                                },
+                                enabled = canAdd
+                            ) { Icon(Icons.Rounded.Add, contentDescription = "Add ${tab.label}") }
+                        }
+                    }
+                }
+            }
+
+            item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CustomizeLibrarySheet(
+    libraryOrder: List<String>?,
+    library: Library,
+    onSave: (List<String>) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val categories = remember(libraryOrder, library) { resolveLibraryCategories(libraryOrder, library) }
+    val listState = rememberLazyListState()
+    val haptics = LocalHapticFeedback.current
+    var draggedId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var orderedIds by remember { mutableStateOf(categories.map { it.id }) }
+    LaunchedEffect(categories, draggedId) {
+        if (draggedId == null) orderedIds = categories.map { it.id }
+    }
+    val categoryById = remember(categories) { categories.associateBy { it.id } }
+    val displayed = remember(orderedIds, categoryById) { orderedIds.mapNotNull(categoryById::get) }
+    val currentSave by rememberUpdatedState(onSave)
+    val currentOrderedIds by rememberUpdatedState(orderedIds)
+
+    fun handleDrag(itemId: String, deltaY: Float) {
+        dragOffsetY += deltaY
+        val key = "cat:$itemId"
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val draggedInfo = visible.firstOrNull { it.key == key } ?: return
+        val draggedCenter = draggedInfo.offset + dragOffsetY + draggedInfo.size / 2f
+        val targetInfo = visible.firstOrNull { info ->
+            val infoKey = info.key as? String ?: return@firstOrNull false
+            if (!infoKey.startsWith("cat:") || infoKey == key) return@firstOrNull false
+            draggedCenter in info.offset.toFloat()..(info.offset + info.size).toFloat()
+        } ?: return
+        val targetId = (targetInfo.key as String).removePrefix("cat:")
+        val ids = currentOrderedIds.toMutableList()
+        val fromIdx = ids.indexOf(itemId)
+        val toIdx = ids.indexOf(targetId)
+        if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return
+        ids.add(toIdx, ids.removeAt(fromIdx))
+        orderedIds = ids
+        dragOffsetY -= (targetInfo.offset - draggedInfo.offset)
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        currentSave(ids)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item(key = "header") {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Library order", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Drag to reorder categories on Library",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(onClick = onReset) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset")
+                    }
+                }
+            }
+
+            itemsIndexed(displayed, key = { _, cat -> "cat:${cat.id}" }) { _, category ->
+                val isDragging = draggedId == category.id
+                DraggableReorderRow(
+                    itemKey = category.id,
+                    icon = CollectionIcons.forId(category.iconId),
+                    label = category.name,
+                    isDragging = isDragging,
+                    dragOffsetY = dragOffsetY,
+                    modifier = if (isDragging) Modifier else Modifier.animateItem(placementSpec = CompanionMotion.brandSpatial()),
+                    onDragStart = {
+                        draggedId = category.id
+                        dragOffsetY = 0f
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    onDrag = { deltaY -> handleDrag(category.id, deltaY) },
+                    onDragEnd = {
+                        draggedId = null
+                        dragOffsetY = 0f
+                    }
+                )
+            }
+
+            item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
+        }
     }
 }
 
@@ -332,7 +861,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun ThemeRow(
     selected: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit
@@ -355,17 +884,51 @@ private fun ThemeRow(
     }
 }
 
-/** full-screen pairing reached from Settings or empty states. */
+/** full-screen pairing reached from Settings or empty states, with predictive back. */
 @Composable
 fun PairingPage(viewModel: CompanionViewModel, onDone: () -> Unit) {
-    androidx.activity.compose.BackHandler(onBack = onDone)
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+
+    PredictiveBackHandler(enabled = true) { events ->
+        try {
+            events.collect { event ->
+                backProgress = event.progress
+                backEdge = event.swipeEdge
+            }
+            onDone()
+        } catch (_: CancellationException) {
+            val anim = Animatable(backProgress)
+            anim.animateTo(0f, CompanionMotion.brandFastSpatial()) {
+                backProgress = value
+            }
+        }
+    }
+
+    val slideSign = if (backEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+    val cornerDp = (28f * backProgress).dp
+    val scale = 1f - 0.08f * backProgress
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = slideSign * backProgress * size.width * 0.14f
+                shape = RoundedCornerShape(cornerDp)
+                clip = backProgress > 0f
+            }
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.IconButton(onClick = onDone) {
+                IconButton(onClick = onDone) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Text("Pair with Aperture", style = MaterialTheme.typography.headlineSmall)
