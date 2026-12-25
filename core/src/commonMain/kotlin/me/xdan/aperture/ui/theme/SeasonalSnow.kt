@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -115,11 +116,14 @@ internal class SnowSurface(
     var catchChance: Float,
     val seed: Int,
     var topOffsetPx: Float = 0f,
+    var alpha: Float = 1f,
 ) {
     var leftPx: Float = 0f
     var topPx: Float = 0f
     var rightPx: Float = 0f
     var bottomPx: Float = 0f
+    var clipLeftPx: Float = 0f
+    var clipRightPx: Float = 0f
     var rootWidthPx: Float = 0f
     var rootHeightPx: Float = 0f
     var visible: Boolean = false
@@ -205,8 +209,9 @@ class SeasonalSnowState(
         catchChance: Float,
         seed: Int,
         topOffsetPx: Float = 0f,
+        alpha: Float = 1f,
     ): SnowSurface {
-        val surface = SnowSurface(nextSurfaceId++, insetPx, maxDepthPx, catchChance, seed, topOffsetPx)
+        val surface = SnowSurface(nextSurfaceId++, insetPx, maxDepthPx, catchChance, seed, topOffsetPx, alpha)
         if (reducedMotion) surface.seedStaticMounds()
         synchronized(lock) { surfaceList.add(surface) }
         return surface
@@ -218,15 +223,15 @@ class SeasonalSnowState(
     }
 
     /** Refreshes live bounds from attached LayoutCoordinates so graphicsLayer scales, translations & scrolls never misalign snow. */
-    internal fun refreshLiveBounds(density: Float) {
+    internal fun refreshLiveBounds(density: Float, triggerScrollShed: Boolean = true) {
         val ox = overlayOriginX
         val oy = overlayOriginY
         val snapshot = synchronized(lock) { surfaceList.toList() }
         for (i in snapshot.indices) {
             val s = snapshot[i]
             val c = s.coords ?: continue
-            if (!c.isAttached) {
-                updateBounds(s, 0f, 0f, 0f, 0f, 0f, 0f, visible = false, density = density)
+            if (!c.isAttached || s.alpha <= 0.02f) {
+                updateBounds(s, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, visible = false, density = density, triggerScrollShed = false)
                 continue
             }
             runCatching {
@@ -240,7 +245,7 @@ class SeasonalSnowState(
                 val rawBottom = max(tl.y, br.y)
                 val root = c.findRootCoordinates()
                 val localTop = rawTop - oy + s.topOffsetPx
-                val topExposed = visibleRect.width >= 24f * density &&
+                val topExposed = visibleRect.width >= 20f * density &&
                     visibleRect.height >= 12f * density &&
                     rawTop >= visibleRect.top - 4f * density &&
                     localTop >= 4f * density
@@ -250,13 +255,16 @@ class SeasonalSnowState(
                     top = localTop,
                     right = rawRight - ox,
                     bottom = rawBottom - oy,
+                    clipLeft = visibleRect.left - ox,
+                    clipRight = visibleRect.right - ox,
                     rootW = root.size.width.toFloat(),
                     rootH = root.size.height.toFloat(),
                     visible = topExposed,
                     density = density,
+                    triggerScrollShed = triggerScrollShed,
                 )
             }.onFailure {
-                updateBounds(s, 0f, 0f, 0f, 0f, 0f, 0f, visible = false, density = density)
+                updateBounds(s, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, visible = false, density = density, triggerScrollShed = false)
             }
         }
     }
@@ -267,10 +275,13 @@ class SeasonalSnowState(
         top: Float,
         right: Float,
         bottom: Float,
+        clipLeft: Float,
+        clipRight: Float,
         rootW: Float,
         rootH: Float,
         visible: Boolean,
         density: Float,
+        triggerScrollShed: Boolean = true,
     ) {
         synchronized(lock) {
             val wasPositioned = surface.positionedOnce
@@ -282,13 +293,15 @@ class SeasonalSnowState(
             surface.topPx = top
             surface.rightPx = right
             surface.bottomPx = bottom
+            surface.clipLeftPx = clipLeft
+            surface.clipRightPx = clipRight
             surface.rootWidthPx = rootW
             surface.rootHeightPx = rootH
             surface.visible = visible
             surface.positionedOnce = true
 
             val sizeChanged = abs((right - left) - prevW) > 1.5f * density || abs((bottom - top) - prevH) > 1.5f * density
-            if (wasPositioned && visible && !reducedMotion && !sizeChanged && surface.totalMass > 4f * density) {
+            if (triggerScrollShed && wasPositioned && visible && !reducedMotion && !sizeChanged && surface.totalMass > 4f * density) {
                 val dx = left - prevLeft
                 val dy = top - prevTop
                 val moveDist = hypot(dx, dy)
@@ -795,6 +808,10 @@ fun SeasonalSnowOverlay(
         val palette = state.palette
         val t = elapsed[0]
 
+        // Refresh live coordinates in the draw phase (post-layout & post-scroll/graphicsLayer)
+        // so snow caps lock to scrolling carousels, parallax headers, and scaled cards with zero 1-frame lag.
+        state.refreshLiveBounds(density, triggerScrollShed = false)
+
         for (i in 0 until field.count) {
             if (field.depth[i] >= 0.45f) continue
             drawFlake(field, i, w, h, t, palette, alphaScale)
@@ -803,19 +820,24 @@ fun SeasonalSnowOverlay(
         state.snapshotSurfaces(surfaceBuf)
         for (si in 0 until surfaceBuf.size) {
             val s = surfaceBuf[si]
-            if (!s.visible || s.totalMass <= 0.4f) continue
-            drawBumpySurfaceSnow(s, palette, fillPath, crestPath)
+            if (!s.visible || s.totalMass <= 0.4f || s.alpha <= 0.02f) continue
+            val cLeft = s.clipLeftPx.coerceIn(0f, w)
+            val cRight = s.clipRightPx.coerceIn(0f, w)
+            if (cRight - cLeft < 8f) continue
+            clipRect(left = cLeft, top = 0f, right = cRight, bottom = h) {
+                drawBumpySurfaceSnow(s, palette, fillPath, crestPath)
+            }
         }
 
         for (i in 0 until MAX_SINK_PUFFS) {
             if (!state.sinkActive[i]) continue
             val s = state.sinkSurface[i] ?: continue
-            if (!s.visible) continue
+            if (!s.visible || s.alpha <= 0.02f) continue
             val p = (state.sinkAge[i] / 0.24f).coerceIn(0f, 1f)
             val cx = s.leftPx + state.sinkRelX[i]
             val cy = s.topPx + state.sinkStartOffsetY[i] + p * 3.2.dp.toPx()
             val r = state.sinkRadius[i] * (1f - p * 0.52f)
-            val color = palette.flakes[state.sinkColorSlot[i]].copy(alpha = (1f - p) * 0.85f)
+            val color = palette.flakes[state.sinkColorSlot[i]].copy(alpha = (1f - p) * 0.85f * s.alpha)
             drawCircle(color = color, radius = r, center = Offset(cx, cy))
         }
 
@@ -931,7 +953,7 @@ private fun DrawScope.drawBumpySurfaceSnow(
         fillPath.quadraticTo(backX, backY, segLeftX, baseEdgeY)
         fillPath.close()
 
-        val densityAlpha = (maxSegH / (2.4.dp.toPx())).coerceIn(0.35f, 1f)
+        val densityAlpha = (maxSegH / (2.4.dp.toPx())).coerceIn(0.35f, 1f) * s.alpha.coerceIn(0f, 1f)
 
         drawContext.canvas.save()
         drawContext.transform.translate(0f, shadeShift)
@@ -990,6 +1012,7 @@ fun Modifier.seasonalSnowCap(
     seedBias: Int = 0,
     catchChance: Float = 0.52f,
     topOffset: Dp = 0.dp,
+    alpha: Float = 1f,
 ): Modifier {
     val state = LocalSeasonalSnowState.current
     if (!state.enabled) return this
@@ -999,7 +1022,11 @@ fun Modifier.seasonalSnowCap(
     val maxDepthPx = maxHeight.value * density
     val topOffsetPx = topOffset.value * density
     val surface = remember(state, seedBias) {
-        state.registerSurface(insetPx, maxDepthPx, catchChance, seedBias, topOffsetPx)
+        state.registerSurface(insetPx, maxDepthPx, catchChance, seedBias, topOffsetPx, alpha)
+    }
+
+    SideEffect {
+        surface.alpha = alpha
     }
 
     DisposableEffect(state, surface) {
@@ -1016,8 +1043,8 @@ fun Modifier.seasonalSnowCap(
 
     return this.onGloballyPositioned { coords ->
         surface.coords = if (coords.isAttached) coords else null
-        if (!coords.isAttached) {
-            state.updateBounds(surface, 0f, 0f, 0f, 0f, 0f, 0f, visible = false, density = density)
+        if (!coords.isAttached || alpha <= 0.02f) {
+            state.updateBounds(surface, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, visible = false, density = density, triggerScrollShed = false)
             return@onGloballyPositioned
         }
         val visibleRect = coords.boundsInRoot()
@@ -1032,7 +1059,7 @@ fun Modifier.seasonalSnowCap(
         val ox = state.overlayOriginX
         val oy = state.overlayOriginY
         val localTop = rawTop - oy + topOffsetPx
-        val topExposed = visibleRect.width >= 24f * density &&
+        val topExposed = visibleRect.width >= 20f * density &&
             visibleRect.height >= 12f * density &&
             rawTop >= visibleRect.top - 4f * density &&
             localTop >= 4f * density
@@ -1040,12 +1067,15 @@ fun Modifier.seasonalSnowCap(
         surface.maxDepthPx = maxDepthPx
         surface.catchChance = catchChance
         surface.topOffsetPx = topOffsetPx
+        surface.alpha = alpha
         state.updateBounds(
             surface = surface,
             left = rawLeft - ox,
             top = localTop,
             right = rawRight - ox,
             bottom = rawBottom - oy,
+            clipLeft = visibleRect.left - ox,
+            clipRight = visibleRect.right - ox,
             rootW = root.size.width.toFloat(),
             rootH = root.size.height.toFloat(),
             visible = topExposed,

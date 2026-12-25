@@ -231,10 +231,12 @@ fun HomeScreen(
         ) {
             if (hasSpotlight) {
                 item(key = "spotlight") {
+                    val spotlightSnowAlpha = (1f - dismissed * 2.2f).coerceIn(0f, 1f)
                     Spotlight(
                         picks = picks,
                         topInset = topInset,
                         canPlay = canPlay,
+                        snowAlpha = spotlightSnowAlpha,
                         onOpen = onOpen,
                         onPlay = onPlay,
                         modifier = Modifier
@@ -339,6 +341,7 @@ private fun Spotlight(
     picks: List<SpotlightPick>,
     topInset: Dp,
     canPlay: Boolean,
+    snowAlpha: Float,
     onOpen: (LibraryEntry) -> Unit,
     onPlay: (CompanionMedia) -> Unit,
     modifier: Modifier = Modifier
@@ -359,6 +362,7 @@ private fun Spotlight(
                 landscape = landscape,
                 topInset = topInset,
                 canPlay = canPlay,
+                snowAlpha = snowAlpha,
                 onOpen = onOpen,
                 onPlay = onPlay,
                 modifier = Modifier.fillMaxSize().maskClip(androidx.compose.ui.graphics.RectangleShape)
@@ -381,6 +385,7 @@ private fun SpotlightPage(
     landscape: Boolean,
     topInset: Dp,
     canPlay: Boolean,
+    snowAlpha: Float,
     onOpen: (LibraryEntry) -> Unit,
     onPlay: (CompanionMedia) -> Unit,
     modifier: Modifier = Modifier
@@ -456,7 +461,13 @@ private fun SpotlightPage(
                         onPlay(pick.play)
                     },
                     enabled = canPlay,
-                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 4.5.dp, shedVersion = playShed, seedBias = 7),
+                    modifier = Modifier.seasonalSnowCap(
+                        cornerInset = 14.dp,
+                        maxHeight = 4.5.dp,
+                        shedVersion = playShed,
+                        seedBias = pick.entry.key.hashCode() + 7,
+                        alpha = snowAlpha,
+                    ),
                     shapes = ButtonDefaults.shapes()
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
@@ -471,7 +482,13 @@ private fun SpotlightPage(
                 }
                 FilledTonalButton(
                     onClick = { detailsShed++; onOpen(pick.entry) },
-                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 4.5.dp, shedVersion = detailsShed, seedBias = 11),
+                    modifier = Modifier.seasonalSnowCap(
+                        cornerInset = 14.dp,
+                        maxHeight = 4.5.dp,
+                        shedVersion = detailsShed,
+                        seedBias = pick.entry.key.hashCode() + 11,
+                        alpha = snowAlpha,
+                    ),
                     shapes = ButtonDefaults.shapes()
                 ) {
                     Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
@@ -514,6 +531,7 @@ private fun ContinueWatching(items: List<CompanionMedia>, onResume: (CompanionMe
             Box(
                 Modifier.fillMaxSize()
                     .maskClip(MaterialTheme.shapes.extraLarge)
+                    .seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.2.dp, seedBias = media.id.hashCode(), catchChance = 0.44f)
                     .clickable { onResume(media) }
             ) {
                 Artwork(
