@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import me.xdan.aperture.data.local.entity.MediaEntity
 import me.xdan.aperture.data.remote.api.TmdbApi
 import me.xdan.aperture.ui.theme.ApertureTheme
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 
 /** A TMDB path at [size], or a full URL (e.g. a Jellyfin image) as it is. */
 fun artworkUrl(pathOrUrl: String?, size: String): String? = pathOrUrl
@@ -160,6 +161,7 @@ fun ArtworkCard(
     val density = LocalDensity.current
     val screenWidthPx = with(density) { screenWidthDp.dp.toPx() }
     val opensToRight = remember { booleanArrayOf(true) }
+    var snowShed by remember { mutableIntStateOf(0) }
 
     Box(
         modifier = modifier
@@ -172,7 +174,10 @@ fun ArtworkCard(
             .graphicsLayer { clip = false }
     ) {
         Surface(
-            onClick = { onClick(cardFocusRequester) },
+            onClick = {
+                snowShed++
+                onClick(cardFocusRequester)
+            },
             interactionSource = interactionSource,
             scale = ClickableSurfaceDefaults.scale(
                 focusedScale = focusScale
@@ -230,7 +235,17 @@ fun ArtworkCard(
                 )
             )
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .seasonalSnowCap(
+                        cornerInset = 12.dp,
+                        maxHeight = 3.8.dp,
+                        shedVersion = snowShed,
+                        seedBias = title.hashCode(),
+                        catchChance = 0.42f,
+                    )
+            ) {
                 if (artwork.isNullOrBlank()) {
                     ArtworkFallback(
                         title = fallbackTitle,

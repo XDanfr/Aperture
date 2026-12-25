@@ -22,6 +22,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import kotlinx.coroutines.delay
 import me.xdan.aperture.ui.screen.actions.MediaActionState
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 
 /** One entry in a title's long-press menu. */
 data class ContextMenuAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
@@ -102,10 +103,13 @@ fun TitleContextMenu(
             contentAlignment = if (opensToRight) Alignment.CenterEnd else Alignment.CenterStart
         ) {
             Surface(
-                modifier = Modifier.width(390.dp).padding(
-                    start = if (opensToRight) 0.dp else 42.dp,
-                    end = if (opensToRight) 42.dp else 0.dp
-                ),
+                modifier = Modifier
+                    .width(390.dp)
+                    .padding(
+                        start = if (opensToRight) 0.dp else 42.dp,
+                        end = if (opensToRight) 42.dp else 0.dp
+                    )
+                    .seasonalSnowCap(cornerInset = 22.dp, maxHeight = 4.6.dp, seedBias = 53, catchChance = 0.58f),
                 shape = if (opensToRight) {
                     androidx.compose.foundation.shape.RoundedCornerShape(28.dp, 4.dp, 28.dp, 28.dp)
                 } else {

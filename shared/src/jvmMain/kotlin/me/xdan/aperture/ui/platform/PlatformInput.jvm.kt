@@ -107,15 +107,22 @@ actual fun Dialog(
     BackHandler(enabled = properties.dismissOnBackPress, onBack = onDismissRequest)
     if (properties.usePlatformDefaultWidth || !properties.dismissOnClickOutside) {
         // Compose closes default-width dialogs on outside clicks itself.
-        content()
+        me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(flakeCount = 24) {
+            content()
+        }
     } else {
         // Full-window dialogs draw their own scrim, so Compose never sees a click "outside". A
         // click that no panel took (panels are Surfaces, which absorb clicks) landed on the scrim.
-        androidx.compose.foundation.layout.Box(
-            androidx.compose.ui.Modifier.fillMaxSize().onBackgroundClick(onClick = onDismissRequest),
-            // Compose centres dialog content itself; this full-window Box must keep doing so.
-            contentAlignment = androidx.compose.ui.Alignment.Center
-        ) { content() }
+        me.xdan.aperture.ui.theme.SeasonalSnowPopupHost(
+            modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+            flakeCount = 24,
+        ) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.fillMaxSize().onBackgroundClick(onClick = onDismissRequest),
+                // Compose centres dialog content itself; this full-window Box must keep doing so.
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) { content() }
+        }
     }
 }
 

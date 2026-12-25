@@ -2,6 +2,8 @@ package me.xdan.aperture.ui.screen.settings
 
 import androidx.tv.material3.textInputFocusTracking
 import me.xdan.aperture.platform.AppBuild
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+import androidx.compose.runtime.mutableIntStateOf
 import org.koin.compose.viewmodel.koinViewModel
 
 import androidx.compose.foundation.background
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Dns
@@ -113,6 +116,7 @@ fun SettingsScreen(
 ) {
     val spotlightSettings by viewModel.spotlightSettings.collectAsState()
     val selectedThemeId by viewModel.themeId.collectAsState()
+    val seasonalTouches by viewModel.seasonalTouches.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val openSubtitlesSession by viewModel.openSubtitlesSession.collectAsState()
     val hiddenMedia by viewModel.hiddenMedia.collectAsState()
@@ -325,6 +329,34 @@ fun SettingsScreen(
                         onContentFocused(requester)
                     },
                     onClick = { showThemes = true }
+                )
+            }
+
+            item {
+                SettingsItem(
+                    title = "Seasonal Touches",
+                    subtitle = if (seasonalTouches) {
+                        "On · Material snow and frosted buttons (paused during playback)"
+                    } else {
+                        "Off · Standard interface without seasonal effects"
+                    },
+                    icon = Icons.Rounded.AcUnit,
+                    drawerFocusRequester = drawerFocusRequester,
+                    focusRequester = contentEntryFocusRequester.takeIf {
+                        restoreFocusKey == SETTINGS_SEASONAL_TOUCHES_FOCUS_KEY
+                    },
+                    onFocused = { requester ->
+                        onFocusKeyChanged(SETTINGS_SEASONAL_TOUCHES_FOCUS_KEY)
+                        onContentFocused(requester)
+                    },
+                    onClick = { viewModel.setSeasonalTouches(!seasonalTouches) },
+                    trailingContent = {
+                        ExpressiveToggle(
+                            checked = seasonalTouches,
+                            onCheckedChange = null,
+                            isFocused = false
+                        )
+                    }
                 )
             }
 
@@ -985,6 +1017,7 @@ private const val SETTINGS_COMPANION_FOCUS_KEY = "companion"
 private const val SETTINGS_PROFILES_FOCUS_KEY = "profiles"
 private const val SETTINGS_JELLYFIN_FOCUS_KEY = "jellyfin"
 private const val SETTINGS_THEME_FOCUS_KEY = "theme"
+private const val SETTINGS_SEASONAL_TOUCHES_FOCUS_KEY = "seasonal_touches"
 private const val SETTINGS_SIDEBAR_FOCUS_KEY = "sidebar"
 private const val SETTINGS_HOME_ROWS_FOCUS_KEY = "home_rows"
 private const val SETTINGS_AMBIENT_FOCUS_KEY = "ambient"
@@ -1630,11 +1663,13 @@ private fun SettingsItem(
         ?.takeUnless { it == FocusRequester.Default }
         ?: internalFocusRequester
 
+    var snowShed by remember { mutableIntStateOf(0) }
     Surface(
-        onClick = onClick,
+        onClick = { snowShed++; onClick() },
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
+            .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 5.6.dp, shedVersion = snowShed, seedBias = title.hashCode(), catchChance = 0.56f)
             .then(
                 if (drawerFocusRequester != null) {
                     Modifier.focusProperties { left = drawerFocusRequester }

@@ -90,6 +90,7 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
     val companionHub: CompanionHub = koinInject()
     val mainViewModel: me.xdan.aperture.ui.MainViewModel = koinViewModel()
     val themeId by mainViewModel.themeId.collectAsState()
+    val seasonalTouches by mainViewModel.seasonalTouches.collectAsState()
     val dynamicAccentArgb by mainViewModel.dynamicAccentArgb.collectAsState()
     val updateState by mainViewModel.updateState.collectAsState()
     val onboardingCompleted by mainViewModel.isOnboardingCompleted.collectAsState()
@@ -202,6 +203,23 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
         phoneColors = themePhone?.colors
     ) {
         val brandMotion = ApertureTheme.motion
+        val backstack = me.xdan.aperture.ui.navigation.rememberDestinationBackStack()
+        // Synchronous dual check ensures the video player is never affected by snow for even 1 frame.
+        val isPlayerActive = appState.isPlayerActive || backstack.lastOrNull() is Destination.Player
+        val snowActive = seasonalTouches && launchFinished && !legacyCleanupRequired && !isPlayerActive && !appState.isAmbientActive
+        val tvScheme = androidx.tv.material3.MaterialTheme.colorScheme
+        val snowPalette = me.xdan.aperture.ui.theme.seasonalSnowPalette(
+            primary = tvScheme.primary,
+            secondary = tvScheme.secondary,
+            tertiary = tvScheme.tertiary,
+            primaryContainer = tvScheme.primaryContainer,
+            onSurface = tvScheme.onSurface,
+            background = tvScheme.background,
+        )
+        me.xdan.aperture.ui.theme.ProvideSeasonalSnow(
+            enabled = snowActive,
+            palette = snowPalette,
+        ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = launchFinished,
@@ -213,7 +231,6 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                         containerColor = androidx.tv.material3.MaterialTheme.colorScheme.background
                     )
                 ) {
-                    val backstack = me.xdan.aperture.ui.navigation.rememberDestinationBackStack()
 
                     // paired phones can start playback and leave the player.
                     LaunchedEffect(backstack) {
@@ -365,6 +382,10 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                 me.xdan.aperture.ui.screen.companion.CompanionPairingRequestHost()
             }
 
+            if (snowActive) {
+                me.xdan.aperture.ui.theme.SeasonalSnowOverlay(flakeCount = 42)
+            }
+
             AnimatedVisibility(
                 visible = !launchFinished,
                 exit = fadeOut(brandMotion.brandFastEffects())
@@ -373,6 +394,7 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                     onFinished = { launchFinished = true }
                 )
             }
+        }
         }
     }
 }
