@@ -13,7 +13,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.xdan.aperture.data.local.entity.MediaEntity
 import me.xdan.aperture.data.local.entity.PlaybackProgressEntity
@@ -25,6 +24,10 @@ import me.xdan.aperture.domain.repository.MediaRepository
  * Publishes Aperture's active Continue Watching items to Android TV's public
  * [TvContract.WatchNextPrograms] provider so launchers like Hearth and Google TV
  * can display and deep-link straight back into playback.
+ *
+ * Reads only [MediaRepository.getAllProgress] and fetches individual items via
+ * [MediaRepository.getMediaById] / [MediaRepository.getEpisodesForShow] to avoid
+ * competing with Home for a full `media` table CursorWindow read.
  */
 class AndroidWatchNextPublisher(
     private val context: Context,
@@ -36,52 +39,65 @@ class AndroidWatchNextPublisher(
     fun start() {
         if (syncJob?.isActive == true) return
         syncJob = scope.launch {
-            combine(
-                repository.getAllMedia(),
-                repository.getAllProgress(),
-            ) { media, progress ->
-                media.filter { it.missingSince == null } to progress
-            }.collectLatest { (mediaList, progressList) ->
-                delay(500L)
-                runCatching { syncWatchNext(mediaList, progressList) }
-                    .onFailure { Log.w(TAG, "Failed to sync Watch Next programs", it) }
-            }
+            runCatching {
+                repository.getAllProgress().collectLatest { progressList ->
+                    delay(1_500L)
+                    runCatching { syncWatchNext(progressList) }
+                        .onFailure { Log.w(TAG, "Failed to sync Watch Next programs", it) }
+                }
+            }.onFailure { Log.w(TAG, "Watch Next observer stopped", it) }
         }
     }
 
-    private fun syncWatchNext(
-        mediaList: List<MediaEntity>,
-        progressList: List<PlaybackProgressEntity>,
-    ) {
-        val resolver = context.contentResolver
+    private suspend fun syncWatchNext(progressList: List<PlaybackProgressEntity>) {
         val progressMap = progressList.associateBy { it.mediaId }
+        val relevant = progressList
+            .filter { p ->
+                p.isCompleted || p.keepInContinueWatching ||
+                    (p.duration > 0L && p.position >= p.duration * RESUME_THRESHOLD)
+            }
+            .sortedByDescending { it.lastUpdated }
 
-        val movies = mediaList.filter { it.type == "MOVIE" }
-        val episodeGroups = mediaList.filter { it.type == "EPISODE" }.groupBy { it.title }
+        val movieItems = mutableListOf<Pair<MediaEntity, Long>>()
+        val seenShows = mutableSetOf<String>()
+        val episodeItems = mutableListOf<Pair<MediaEntity, Long>>()
 
-        val movieContinue = movies.mapNotNull { media ->
-            val progress = progressMap[media.id] ?: return@mapNotNull null
-            if (
-                progress.duration > 0 &&
-                progress.position >= progress.duration * RESUME_THRESHOLD &&
-                progress.position < progress.duration * COMPLETION_THRESHOLD
-            ) {
-                media to progress.lastUpdated
-            } else {
-                null
+        for (progress in relevant) {
+            if (movieItems.size + episodeItems.size >= MAX_ITEMS * 2) break
+            val media = repository.getMediaById(progress.mediaId) ?: continue
+            if (media.missingSince != null) continue
+            when (media.type) {
+                "MOVIE" -> {
+                    if (
+                        !progress.isCompleted &&
+                        progress.duration > 0L &&
+                        progress.position >= progress.duration * RESUME_THRESHOLD &&
+                        progress.position < progress.duration * COMPLETION_THRESHOLD
+                    ) {
+                        movieItems += media to progress.lastUpdated
+                    }
+                }
+                "EPISODE" -> {
+                    if (seenShows.add(media.title)) {
+                        val episodes = repository.getEpisodesForShow(media.title)
+                            .filter { it.missingSince == null }
+                        nextEpisodeForContinueWatching(episodes, progressMap)?.let {
+                            episodeItems += it
+                        }
+                    }
+                }
             }
         }
-        val episodeContinue = episodeGroups.values.mapNotNull { episodes ->
-            nextEpisodeForContinueWatching(episodes, progressMap)
-        }
 
-        val desired = (movieContinue + episodeContinue)
+        val desired = (movieItems + episodeItems)
             .sortedByDescending { it.second }
             .take(MAX_ITEMS)
 
         val desiredByKey = desired.associateBy { providerIdFor(it.first.id) }
+        val resolver = context.contentResolver
 
         val existing = mutableMapOf<String, Long>()
+        var deleted = 0
         val projection = arrayOf(
             TvContract.WatchNextPrograms._ID,
             TvContract.WatchNextPrograms.COLUMN_PACKAGE_NAME,
@@ -93,7 +109,11 @@ class AndroidWatchNextPublisher(
             null,
             null,
             null,
-        ) ?: return
+        )
+        if (cursor == null) {
+            Log.w(TAG, "WatchNextPrograms query returned null")
+            return
+        }
 
         cursor.use { c ->
             val idxId = c.getColumnIndex(TvContract.WatchNextPrograms._ID)
@@ -108,10 +128,13 @@ class AndroidWatchNextPublisher(
                     existing[providerId] = id
                 } else {
                     resolver.delete(ContentUris.withAppendedId(TvContract.WatchNextPrograms.CONTENT_URI, id), null, null)
+                    deleted++
                 }
             }
         }
 
+        var inserted = 0
+        var updated = 0
         for ((media, lastUpdated) in desired) {
             val providerId = providerIdFor(media.id)
             val values = toContentValues(media, progressMap[media.id], lastUpdated, providerId)
@@ -123,10 +146,13 @@ class AndroidWatchNextPublisher(
                     null,
                     null,
                 )
+                updated++
             } else {
-                resolver.insert(TvContract.WatchNextPrograms.CONTENT_URI, values)
+                val uri = resolver.insert(TvContract.WatchNextPrograms.CONTENT_URI, values)
+                if (uri != null) inserted++
             }
         }
+        Log.i(TAG, "Synced ${desired.size} Watch Next items (inserted=$inserted, updated=$updated, deleted=$deleted)")
     }
 
     private fun toContentValues(
