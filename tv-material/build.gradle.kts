@@ -28,6 +28,7 @@ kotlin {
             api(libs.compose.mp.foundation)
             api(libs.compose.mp.ui)
             implementation(libs.compose.mp.material3)
+            implementation(project(":core"))
             implementation("androidx.annotation:annotation:1.9.1")
         }
     }
