@@ -57,6 +57,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -90,6 +92,7 @@ fun SearchOverlay(
     val query = state.text.toString()
     var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
     val focusRequester = remember { FocusRequester() }
+    val haptics = LocalHapticFeedback.current
 
     val backProgress = remember { Animatable(0f) }
     var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
@@ -187,7 +190,10 @@ fun SearchOverlay(
                             enter = fadeIn(CompanionMotion.brandFastEffects()),
                             exit = fadeOut(CompanionMotion.brandFastEffects())
                         ) {
-                            IconButton(onClick = { state.clearText() }) {
+                            IconButton(onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                state.clearText()
+                            }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                             }
                         }
@@ -212,7 +218,10 @@ fun SearchOverlay(
                     items(availableFilters) { item ->
                         FilterChip(
                             selected = filter == item,
-                            onClick = { filter = item },
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                filter = item
+                            },
                             label = { Text(item.label) }
                         )
                     }

@@ -24,8 +24,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,8 +64,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,10 +77,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import me.xdan.aperture.mobile.data.ConnectionState
 import me.xdan.aperture.mobile.data.LibraryEntry
 import me.xdan.aperture.mobile.data.NavBarStyle
@@ -271,25 +284,33 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                                 selectedId = activeTab.id,
                                 onSelect = { tabId = it }
                             )
-                            NavBarStyle.DOCKED -> ShortNavigationBar {
-                                visibleTabs.forEach { item ->
-                                    ShortNavigationBarItem(
-                                        selected = activeTab.id == item.id,
-                                        onClick = { tabId = item.id },
-                                        icon = {
-                                            Icon(
-                                                if (activeTab.id == item.id) item.selectedIcon else item.icon,
-                                                contentDescription = null
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                item.label,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    )
+                            NavBarStyle.DOCKED -> {
+                                val haptics = LocalHapticFeedback.current
+                                ShortNavigationBar {
+                                    visibleTabs.forEach { item ->
+                                        ShortNavigationBarItem(
+                                            selected = activeTab.id == item.id,
+                                            onClick = {
+                                                if (activeTab.id != item.id) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    tabId = item.id
+                                                }
+                                            },
+                                            icon = {
+                                                Icon(
+                                                    if (activeTab.id == item.id) item.selectedIcon else item.icon,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    item.label,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -470,6 +491,40 @@ private fun FloatingNavBar(
     selectedId: String,
     onSelect: (String) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    val density = LocalDensity.current
+
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubOffsetPx by remember { mutableFloatStateOf(0f) }
+
+    val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val currentTabs by rememberUpdatedState(tabs)
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+
+    val pillColor by animateColorAsState(
+        targetValue = if (isScrubbing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = CompanionMotion.brandFastEffects(),
+        label = "pillColor"
+    )
+    val pillScaleX by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.07f else 1f,
+        animationSpec = CompanionMotion.brandFastSpatial(),
+        label = "pillScaleX"
+    )
+    val pillScaleY by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.16f else 1f,
+        animationSpec = CompanionMotion.brandFastSpatial(),
+        label = "pillScaleY"
+    )
+    val pillElevation by animateDpAsState(
+        targetValue = if (isScrubbing) 8.dp else 0.dp,
+        animationSpec = CompanionMotion.brandFastSpatial(),
+        label = "pillElevation"
+    )
+
     Box(
         Modifier
             .fillMaxWidth()
@@ -491,40 +546,119 @@ private fun FloatingNavBar(
             ) {
                 val count = tabs.size.coerceAtLeast(1)
                 val slotWidth = maxWidth / count
-                val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
-                val pillOffset by animateDpAsState(
-                    targetValue = slotWidth * selectedIndex,
-                    animationSpec = CompanionMotion.brandSpatial(),
-                    label = "pillOffset"
-                )
+                val totalWidthPx = with(density) { maxWidth.toPx() }
+                val slotWidthPx = totalWidthPx / count
+                val currentTotalWidthPx by rememberUpdatedState(totalWidthPx)
+                val currentSlotWidthPx by rememberUpdatedState(slotWidthPx)
 
-                // Shared sliding selection pill behind the row of tabs.
-                Box(
-                    Modifier
-                        .offset(x = pillOffset)
+                val settledOffsetPx by animateFloatAsState(
+                    targetValue = slotWidthPx * selectedIndex,
+                    animationSpec = CompanionMotion.brandSpatial(),
+                    label = "pillOffsetPx"
+                )
+                val renderedOffsetPx = if (isScrubbing) scrubOffsetPx else settledOffsetPx
+
+                // Opaque M3 Expressive selection pill that lifts, expands, and scrubs smoothly across tabs.
+                Surface(
+                    shape = CircleShape,
+                    color = pillColor,
+                    shadowElevation = pillElevation,
+                    modifier = Modifier
+                        .offset { IntOffset(x = renderedOffsetPx.roundToInt(), y = 0) }
                         .width(slotWidth)
                         .height(54.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                )
+                        .graphicsLayer {
+                            scaleX = pillScaleX
+                            scaleY = pillScaleY
+                        }
+                ) {}
 
                 Row(
-                    Modifier.fillMaxWidth().height(54.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .pointerInput(count) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val downX = down.position.x
+                                var activeScrub = false
+
+                                val holdJob = scope.launch {
+                                    delay(150L)
+                                    if (!activeScrub) {
+                                        activeScrub = true
+                                        isScrubbing = true
+                                        val sW = currentSlotWidthPx
+                                        val maxOff = (currentTotalWidthPx - sW).coerceAtLeast(0f)
+                                        scrubOffsetPx = (downX - sW / 2f).coerceIn(0f, maxOff)
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                }
+
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        val sW = currentSlotWidthPx
+                                        val maxOff = (currentTotalWidthPx - sW).coerceAtLeast(0f)
+                                        if (!change.pressed) {
+                                            holdJob.cancel()
+                                            if (!activeScrub) {
+                                                val tappedIdx = (change.position.x / sW).toInt().coerceIn(0, currentTabs.lastIndex)
+                                                if (tappedIdx != currentSelectedIndex) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    currentOnSelect(currentTabs[tappedIdx].id)
+                                                }
+                                            }
+                                            break
+                                        }
+                                        val dx = abs(change.position.x - downX)
+                                        if (!activeScrub && dx > touchSlop) {
+                                            holdJob.cancel()
+                                            activeScrub = true
+                                            isScrubbing = true
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                        if (activeScrub) {
+                                            change.consume()
+                                            val raw = change.position.x - sW / 2f
+                                            scrubOffsetPx = raw.coerceIn(-sW * 0.08f, maxOff + sW * 0.08f)
+                                            val idx = (change.position.x / sW).toInt().coerceIn(0, currentTabs.lastIndex)
+                                            if (idx != currentSelectedIndex) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                currentOnSelect(currentTabs[idx].id)
+                                            }
+                                        }
+                                    }
+                                } finally {
+                                    holdJob.cancel()
+                                    if (activeScrub) isScrubbing = false
+                                }
+                            }
+                        },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEach { tab ->
                         val selected = tab.id == selectedId
+                        val activeContent = if (isScrubbing) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        }
                         val contentColor by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (selected) activeContent else MaterialTheme.colorScheme.onSurfaceVariant,
                             animationSpec = CompanionMotion.brandFastEffects(),
                             label = "navContent"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.08f else 1f,
+                            targetValue = when {
+                                selected && isScrubbing -> 1.16f
+                                selected -> 1.08f
+                                else -> 1f
+                            },
                             animationSpec = CompanionMotion.brandFastSpatial(),
                             label = "navIconScale"
                         )
-                        val interactionSource = remember { MutableInteractionSource() }
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -532,16 +666,11 @@ private fun FloatingNavBar(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(54.dp)
-                                    .clip(CircleShape)
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null
-                                    ) { onSelect(tab.id) }
                                     .padding(horizontal = 4.dp)
                             ) {
                                 Icon(
                                     if (selected) tab.selectedIcon else tab.icon,
-                                    contentDescription = null,
+                                    contentDescription = tab.label,
                                     modifier = Modifier
                                         .size(22.dp)
                                         .graphicsLayer {

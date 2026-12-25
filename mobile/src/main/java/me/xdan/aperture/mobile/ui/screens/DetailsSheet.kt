@@ -59,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -124,6 +126,7 @@ private fun PlayActions(
     onFavourite: (Boolean) -> Unit,
     playLabel: String = if (media.isInProgress) "Resume" else "Play on ${LocalDeviceNoun.current}"
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -131,7 +134,10 @@ private fun PlayActions(
     ) {
         // M3 Expressive medium button: the primary action on this sheet.
         Button(
-            onClick = { onPlay(media, false) },
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onPlay(media, false)
+            },
             enabled = canControlTv,
             modifier = Modifier.weight(1f).height(ButtonDefaults.MediumContainerHeight),
             contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
@@ -147,7 +153,10 @@ private fun PlayActions(
         }
         if (media.isInProgress) {
             OutlinedButton(
-                onClick = { onPlay(media, true) },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPlay(media, true)
+                },
                 enabled = canControlTv,
                 modifier = Modifier.height(ButtonDefaults.MediumContainerHeight)
             ) {
@@ -156,7 +165,10 @@ private fun PlayActions(
         }
         FilledTonalIconToggleButton(
             checked = favourite,
-            onCheckedChange = onFavourite,
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onFavourite(it)
+            },
             enabled = canControlTv,
             shapes = IconButtonDefaults.toggleableShapes(),
             modifier = Modifier.size(IconButtonDefaults.mediumContainerSize())
@@ -186,10 +198,14 @@ private fun PlayActions(
 @Composable
 private fun DownloadAction(media: CompanionMedia, canControlTv: Boolean, onRequest: (Boolean) -> Unit) {
     val requested = media.isFavorite
+    val haptics = LocalHapticFeedback.current
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (requested) {
             OutlinedButton(
-                onClick = { onRequest(false) },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRequest(false)
+                },
                 enabled = canControlTv,
                 modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
             ) {
@@ -199,7 +215,10 @@ private fun DownloadAction(media: CompanionMedia, canControlTv: Boolean, onReque
             }
         } else {
             Button(
-                onClick = { onRequest(true) },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRequest(true)
+                },
                 enabled = canControlTv,
                 modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
             ) {
