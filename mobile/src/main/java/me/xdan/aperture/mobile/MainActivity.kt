@@ -11,8 +11,10 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +50,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -497,33 +500,54 @@ private fun FloatingNavBar(
     val density = LocalDensity.current
 
     var isScrubbing by remember { mutableStateOf(false) }
-    var scrubOffsetPx by remember { mutableFloatStateOf(0f) }
+    var fingerLeanPx by remember { mutableFloatStateOf(0f) }
 
     val selectedIndex = tabs.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val currentTabs by rememberUpdatedState(tabs)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnSelect by rememberUpdatedState(onSelect)
 
+    // Expressive squash-and-stretch + corner-radius morph pulse on every tab snap.
+    val snapPulse = remember { Animatable(0f) }
+    val firstSelection = remember { booleanArrayOf(true) }
+    LaunchedEffect(selectedIndex) {
+        if (firstSelection[0]) {
+            firstSelection[0] = false
+        } else {
+            snapPulse.snapTo(1f)
+            snapPulse.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.50f, stiffness = 420f)
+            )
+        }
+    }
+
     val pillColor by animateColorAsState(
         targetValue = if (isScrubbing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
         animationSpec = CompanionMotion.brandFastEffects(),
         label = "pillColor"
     )
-    val pillScaleX by animateFloatAsState(
-        targetValue = if (isScrubbing) 1.07f else 1f,
+    val baseScaleX by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.03f else 1f,
         animationSpec = CompanionMotion.brandFastSpatial(),
-        label = "pillScaleX"
+        label = "pillBaseScaleX"
     )
-    val pillScaleY by animateFloatAsState(
-        targetValue = if (isScrubbing) 1.16f else 1f,
+    val baseScaleY by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.10f else 1f,
         animationSpec = CompanionMotion.brandFastSpatial(),
-        label = "pillScaleY"
+        label = "pillBaseScaleY"
     )
     val pillElevation by animateDpAsState(
         targetValue = if (isScrubbing) 8.dp else 0.dp,
         animationSpec = CompanionMotion.brandFastSpatial(),
         label = "pillElevation"
     )
+
+    val pulse = snapPulse.value
+    val morph = (abs(pulse) + if (isScrubbing) 0.4f else 0f).coerceIn(0f, 1f)
+    val pillCorner = (27f - 8f * morph).dp
+    val pillScaleX = (baseScaleX + 0.08f * pulse).coerceIn(0.92f, 1.14f)
+    val pillScaleY = (baseScaleY - 0.09f * pulse).coerceIn(0.88f, 1.16f)
 
     Box(
         Modifier
@@ -551,20 +575,34 @@ private fun FloatingNavBar(
                 val currentTotalWidthPx by rememberUpdatedState(totalWidthPx)
                 val currentSlotWidthPx by rememberUpdatedState(slotWidthPx)
 
-                val settledOffsetPx by animateFloatAsState(
-                    targetValue = slotWidthPx * selectedIndex,
-                    animationSpec = CompanionMotion.brandSpatial(),
+                val maxOffPx = (totalWidthPx - slotWidthPx).coerceAtLeast(0f)
+                val targetOffsetPx = (slotWidthPx * selectedIndex + if (isScrubbing) fingerLeanPx else 0f)
+                    .coerceIn(0f, maxOffPx)
+                val animatedOffsetPx by animateFloatAsState(
+                    targetValue = targetOffsetPx,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
                     label = "pillOffsetPx"
                 )
-                val renderedOffsetPx = if (isScrubbing) scrubOffsetPx else settledOffsetPx
 
-                // Opaque M3 Expressive selection pill that lifts, expands, and scrubs smoothly across tabs.
+                fun computeLean(pointerX: Float, slotIdx: Int, sW: Float, tW: Float): Float {
+                    val slotCenter = slotIdx * sW + sW / 2f
+                    val rawPull = (pointerX - slotCenter) * 0.22f
+                    val maxLean = (sW * 0.16f).coerceAtMost(tW * 0.08f)
+                    val clamped = rawPull.coerceIn(-maxLean, maxLean)
+                    return when {
+                        slotIdx == 0 && clamped < 0f -> 0f
+                        slotIdx >= currentTabs.lastIndex && clamped > 0f -> 0f
+                        else -> clamped
+                    }
+                }
+
+                // Opaque M3 Expressive pill: magnetically snaps to each tab with squash-and-stretch + corner morph.
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(pillCorner),
                     color = pillColor,
                     shadowElevation = pillElevation,
                     modifier = Modifier
-                        .offset { IntOffset(x = renderedOffsetPx.roundToInt(), y = 0) }
+                        .offset { IntOffset(x = animatedOffsetPx.roundToInt(), y = 0) }
                         .width(slotWidth)
                         .height(54.dp)
                         .graphicsLayer {
@@ -589,8 +627,8 @@ private fun FloatingNavBar(
                                         activeScrub = true
                                         isScrubbing = true
                                         val sW = currentSlotWidthPx
-                                        val maxOff = (currentTotalWidthPx - sW).coerceAtLeast(0f)
-                                        scrubOffsetPx = (downX - sW / 2f).coerceIn(0f, maxOff)
+                                        val tW = currentTotalWidthPx
+                                        fingerLeanPx = computeLean(downX, currentSelectedIndex, sW, tW)
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     }
                                 }
@@ -600,7 +638,7 @@ private fun FloatingNavBar(
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                         val sW = currentSlotWidthPx
-                                        val maxOff = (currentTotalWidthPx - sW).coerceAtLeast(0f)
+                                        val tW = currentTotalWidthPx
                                         if (!change.pressed) {
                                             holdJob.cancel()
                                             if (!activeScrub) {
@@ -621,9 +659,8 @@ private fun FloatingNavBar(
                                         }
                                         if (activeScrub) {
                                             change.consume()
-                                            val raw = change.position.x - sW / 2f
-                                            scrubOffsetPx = raw.coerceIn(-sW * 0.08f, maxOff + sW * 0.08f)
                                             val idx = (change.position.x / sW).toInt().coerceIn(0, currentTabs.lastIndex)
+                                            fingerLeanPx = computeLean(change.position.x, idx, sW, tW)
                                             if (idx != currentSelectedIndex) {
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 currentOnSelect(currentTabs[idx].id)
@@ -632,7 +669,10 @@ private fun FloatingNavBar(
                                     }
                                 } finally {
                                     holdJob.cancel()
-                                    if (activeScrub) isScrubbing = false
+                                    if (activeScrub) {
+                                        isScrubbing = false
+                                        fingerLeanPx = 0f
+                                    }
                                 }
                             }
                         },
