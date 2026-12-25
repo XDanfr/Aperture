@@ -39,6 +39,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_file_paths" />
         </provider>
+        <provider
+            android:name="me.xdan.aperture.data.watchnext.ApertureWatchNextProvider"
+            android:authorities="cc.xdan.aperture.watchnext"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

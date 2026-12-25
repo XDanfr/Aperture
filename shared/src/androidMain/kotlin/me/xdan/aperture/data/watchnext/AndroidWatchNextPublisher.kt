@@ -26,6 +26,8 @@ import me.xdan.aperture.domain.catalog.CatalogItem
 import me.xdan.aperture.domain.model.MediaKey
 import me.xdan.aperture.domain.playback.nextEpisodeForContinueWatching
 import me.xdan.aperture.domain.repository.MediaRepository
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Publishes Aperture's active Continue Watching items (both local library and Jellyfin)
@@ -79,6 +81,8 @@ class AndroidWatchNextPublisher(
         val desired = (localRecords + jellyfinRecords)
             .sortedByDescending { it.lastEngagementMs }
             .take(MAX_ITEMS)
+
+        persistForProvider(desired)
 
         val desiredByKey = desired.associateBy { it.providerId }
         val resolver = context.contentResolver
@@ -241,6 +245,44 @@ class AndroidWatchNextPublisher(
             durationMs = durationMs,
             lastEngagementMs = fallbackTimestamp,
         )
+    }
+
+    private fun persistForProvider(records: List<WatchNextRecord>) {
+        val arr = JSONArray()
+        records.forEachIndexed { idx, record ->
+            val deepLink = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("aperture://watch?key=${Uri.encode(record.key.stableId)}"),
+            )
+                .setPackage(context.packageName)
+                .toUri(Intent.URI_INTENT_SCHEME)
+            arr.put(
+                JSONObject().apply {
+                    put(ApertureWatchNextProvider.COL_ID, (idx + 1).toLong())
+                    put(ApertureWatchNextProvider.COL_PACKAGE_NAME, context.packageName)
+                    put(ApertureWatchNextProvider.COL_TITLE, record.title)
+                    record.episodeTitle?.takeIf { it.isNotBlank() }?.let {
+                        put(ApertureWatchNextProvider.COL_EPISODE_TITLE, it)
+                    }
+                    record.overview?.takeIf { it.isNotBlank() }?.let {
+                        put(ApertureWatchNextProvider.COL_SHORT_DESCRIPTION, it)
+                    }
+                    record.posterUri?.let { put(ApertureWatchNextProvider.COL_POSTER_ART_URI, it) }
+                    record.thumbUri?.let { put(ApertureWatchNextProvider.COL_THUMBNAIL_URI, it) }
+                    put(ApertureWatchNextProvider.COL_INTENT_URI, deepLink)
+                    put(ApertureWatchNextProvider.COL_LAST_PLAYBACK_POSITION_MILLIS, record.positionMs)
+                    put(ApertureWatchNextProvider.COL_DURATION_MILLIS, record.durationMs)
+                    put(ApertureWatchNextProvider.COL_LAST_ENGAGEMENT_TIME_UTC_MILLIS, record.lastEngagementMs)
+                },
+            )
+        }
+        context.getSharedPreferences(ApertureWatchNextProvider.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(ApertureWatchNextProvider.KEY_ITEMS_JSON, arr.toString())
+            .apply()
+        runCatching {
+            context.contentResolver.notifyChange(ApertureWatchNextProvider.CONTENT_URI, null)
+        }
     }
 
     private fun toContentValues(record: WatchNextRecord): ContentValues {
