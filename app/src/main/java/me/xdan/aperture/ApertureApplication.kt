@@ -34,6 +34,7 @@ class ApertureApplication : Application(), SingletonImageLoader.Factory {
             androidContext(this@ApertureApplication)
             modules(sharedModule, androidModule)
         }
+        get<me.xdan.aperture.data.watchnext.AndroidWatchNextPublisher>().start()
     }
 
     // AsyncImage uses the same loader as the artwork palette store.

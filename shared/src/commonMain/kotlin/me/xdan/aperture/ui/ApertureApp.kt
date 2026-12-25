@@ -42,6 +42,7 @@ class ApertureAppState(stores: KeyValueStores) {
     var lastInteractionTime by mutableLongStateOf(System.currentTimeMillis())
     var isAmbientActive by mutableStateOf(false)
     var isPlayerActive by mutableStateOf(false)
+    var pendingWatchMediaId by mutableStateOf<Long?>(null)
     private val ambientDismissKeys = mutableSetOf<Long>()
 
     /** This launch's number, for the sponsor prompt interval. */
@@ -206,7 +207,7 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
         val backstack = me.xdan.aperture.ui.navigation.rememberDestinationBackStack()
         // Synchronous dual check ensures the video player is never affected by snow for even 1 frame.
         val isPlayerActive = appState.isPlayerActive || backstack.lastOrNull() is Destination.Player
-        val snowActive = seasonalTouches && launchFinished && !legacyCleanupRequired && !isPlayerActive && !appState.isAmbientActive
+        val snowActive = seasonalTouches && launchFinished && !legacyCleanupRequired && !isPlayerActive
         val tvScheme = androidx.tv.material3.MaterialTheme.colorScheme
         val snowPalette = me.xdan.aperture.ui.theme.seasonalSnowPalette(
             primary = tvScheme.primary,
@@ -231,6 +232,18 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                         containerColor = androidx.tv.material3.MaterialTheme.colorScheme.background
                     )
                 ) {
+
+                    // Deep-links from Android TV Watch Next cards (e.g. Hearth / Google TV).
+                    LaunchedEffect(backstack, appState.pendingWatchMediaId, onboardingCompleted, legacyCleanupRequired, choosingProfile) {
+                        val mediaId = appState.pendingWatchMediaId ?: return@LaunchedEffect
+                        if (onboardingCompleted != true || legacyCleanupRequired || choosingProfile) return@LaunchedEffect
+                        appState.pendingWatchMediaId = null
+                        appState.lastInteractionTime = System.currentTimeMillis()
+                        appState.isAmbientActive = false
+                        if (backstack.lastOrNull() is Destination.Player) backstack.removeAt(backstack.lastIndex)
+                        appState.isPlayerActive = true
+                        backstack.add(Destination.Player(me.xdan.aperture.domain.model.MediaKey.Local(mediaId), false))
+                    }
 
                     // paired phones can start playback and leave the player.
                     LaunchedEffect(backstack) {

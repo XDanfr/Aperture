@@ -1,5 +1,6 @@
 package me.xdan.aperture
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -18,10 +19,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appState = ApertureAppState(get())
+        handleWatchIntent(intent)
 
         enableEdgeToEdge()
         setContent {
             ApertureApp(appState = appState, onExit = ::finish)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWatchIntent(intent)
+    }
+
+    private fun handleWatchIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "aperture" && data.host == "watch") {
+            data.getQueryParameter("mediaId")?.toLongOrNull()?.let { mediaId ->
+                appState.pendingWatchMediaId = mediaId
+            }
         }
     }
 
