@@ -1,6 +1,9 @@
 package me.xdan.aperture.mobile.ui.screens
 
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.ui.theme.SeasonalSnowPopupHost
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -91,9 +94,11 @@ fun DetailsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = entry is LibraryEntry.Show),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        when (entry) {
-            is LibraryEntry.Movie -> MovieDetails(entry.media, canControlTv, isDiscover, onPlay, onFavourite)
-            is LibraryEntry.Show -> ShowDetails(entry.group, canControlTv, onPlay, onFavourite)
+        SeasonalSnowPopupHost(flakeCount = 24) {
+            when (entry) {
+                is LibraryEntry.Movie -> MovieDetails(entry.media, canControlTv, isDiscover, onPlay, onFavourite)
+                is LibraryEntry.Show -> ShowDetails(entry.group, canControlTv, onPlay, onFavourite)
+            }
         }
     }
 }
@@ -106,6 +111,7 @@ private fun Backdrop(path: String?, poster: String?, title: String) {
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(CompanionShapes.hero)
+            .seasonalSnowCap(cornerInset = 20.dp, maxHeight = 4.6.dp, seedBias = title.hashCode(), catchChance = 0.54f)
     ) {
         Artwork(path ?: poster, size = "w780", contentDescription = title, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Box(
@@ -133,13 +139,18 @@ private fun PlayActions(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // M3 Expressive medium button: the primary action on this sheet.
+        var playShed by remember { mutableIntStateOf(0) }
         Button(
             onClick = {
+                playShed++
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onPlay(media, false)
             },
             enabled = canControlTv,
-            modifier = Modifier.weight(1f).height(ButtonDefaults.MediumContainerHeight),
+            modifier = Modifier
+                .weight(1f)
+                .height(ButtonDefaults.MediumContainerHeight)
+                .seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.8.dp, shedVersion = playShed, seedBias = 21),
             contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
@@ -152,13 +163,17 @@ private fun PlayActions(
             )
         }
         if (media.isInProgress) {
+            var replayShed by remember { mutableIntStateOf(0) }
             OutlinedButton(
                 onClick = {
+                    replayShed++
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onPlay(media, true)
                 },
                 enabled = canControlTv,
-                modifier = Modifier.height(ButtonDefaults.MediumContainerHeight)
+                modifier = Modifier
+                    .height(ButtonDefaults.MediumContainerHeight)
+                    .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 4.2.dp, shedVersion = replayShed, seedBias = 25)
             ) {
                 Icon(Icons.Rounded.Replay, contentDescription = "Play from start")
             }
@@ -201,26 +216,36 @@ private fun DownloadAction(media: CompanionMedia, canControlTv: Boolean, onReque
     val haptics = LocalHapticFeedback.current
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (requested) {
+            var cancelShed by remember { mutableIntStateOf(0) }
             OutlinedButton(
                 onClick = {
+                    cancelShed++
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onRequest(false)
                 },
                 enabled = canControlTv,
-                modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ButtonDefaults.MediumContainerHeight)
+                    .seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.8.dp, shedVersion = cancelShed, seedBias = 29)
             ) {
                 Icon(Icons.Rounded.DownloadDone, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
                 Spacer(Modifier.width(8.dp))
                 Text("Requested · Tap to cancel", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
             }
         } else {
+            var downloadShed by remember { mutableIntStateOf(0) }
             Button(
                 onClick = {
+                    downloadShed++
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onRequest(true)
                 },
                 enabled = canControlTv,
-                modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ButtonDefaults.MediumContainerHeight)
+                    .seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.8.dp, shedVersion = downloadShed, seedBias = 31)
             ) {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
                 Spacer(Modifier.width(8.dp))
@@ -313,9 +338,17 @@ private fun ShowDetails(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(seasons.keys.toList()) { season ->
+                            var seasonShed by remember { mutableIntStateOf(0) }
                             FilterChip(
                                 selected = season == selectedSeason,
-                                onClick = { selectedSeason = season },
+                                onClick = { seasonShed++; selectedSeason = season },
+                                modifier = Modifier.seasonalSnowCap(
+                                    cornerInset = 8.dp,
+                                    maxHeight = 3.8.dp,
+                                    shedVersion = seasonShed,
+                                    seedBias = season + 91,
+                                    topOffset = 8.dp,
+                                ),
                                 label = { Text(if (season == 0) "Specials" else "Season $season") }
                             )
                         }

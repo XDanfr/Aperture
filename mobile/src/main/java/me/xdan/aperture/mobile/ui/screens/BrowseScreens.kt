@@ -1,5 +1,11 @@
 package me.xdan.aperture.mobile.ui.screens
 
+import me.xdan.aperture.ui.theme.LocalSeasonalSnowState
+import me.xdan.aperture.ui.theme.SeasonalSnowState
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -171,28 +177,34 @@ fun LibraryScreen(
     val e = enterProgress.value
 
     Box(Modifier.fillMaxSize()) {
-        // Base layer stays composed so scroll position is preserved on return.
-        LibraryIndex(
-            library = library,
-            libraryOrder = libraryOrder,
-            contentPadding = contentPadding,
-            onSelect = ::openPage,
-            onOpenEntry = onOpen,
-            onOpenSearch = onOpenSearch,
-            onCustomizeLibrary = onCustomizeLibrary,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    if (current != null) {
-                        val reveal = if (p > 0f) p else (1f - e).coerceIn(0f, 1f)
-                        val scale = 0.92f + 0.08f * reveal
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = 0.45f + 0.55f * reveal
-                        translationX = (-24f * (1f - reveal)).dp.toPx()
+        // Base layer stays composed so scroll position is preserved on return,
+        // but pauses snow registration while a subpage covers it so hidden cards never draw over subpages.
+        val parentSnow = LocalSeasonalSnowState.current
+        CompositionLocalProvider(
+            LocalSeasonalSnowState provides if (current != null) SeasonalSnowState.Disabled else parentSnow
+        ) {
+            LibraryIndex(
+                library = library,
+                libraryOrder = libraryOrder,
+                contentPadding = contentPadding,
+                onSelect = ::openPage,
+                onOpenEntry = onOpen,
+                onOpenSearch = onOpenSearch,
+                onCustomizeLibrary = onCustomizeLibrary,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (current != null) {
+                            val reveal = if (p > 0f) p else (1f - e).coerceIn(0f, 1f)
+                            val scale = 0.92f + 0.08f * reveal
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 0.45f + 0.55f * reveal
+                            translationX = (-24f * (1f - reveal)).dp.toPx()
+                        }
                     }
-                }
-        )
+            )
+        }
 
         if (current != null && !isExiting) {
             // Absorb any pointer event on empty space so it never leaks to LibraryIndex underneath.
@@ -224,6 +236,8 @@ fun LibraryScreen(
             val safeBack: () -> Unit = { if (!isExiting) scope.launch { commitBack() } }
             val safeSearch: () -> Unit = { if (!isExiting) onOpenSearch() }
 
+            val subpageSnow = if (isExiting) SeasonalSnowState.Disabled else parentSnow
+            CompositionLocalProvider(LocalSeasonalSnowState provides subpageSnow) {
             Surface(
                 color = MaterialTheme.colorScheme.background,
                 shadowElevation = (12f * p).dp,
@@ -273,6 +287,7 @@ fun LibraryScreen(
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -382,7 +397,9 @@ private fun CategoryPreviewCard(
         shape = CompanionShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .seasonalSnowCap(cornerInset = 20.dp, maxHeight = 6.5.dp, seedBias = category.hashCode(), catchChance = 0.56f)
     ) {
         Column(Modifier.padding(vertical = 12.dp)) {
             Row(
@@ -629,9 +646,11 @@ private fun EntryGrid(
                 ) {
                     items(MovieSort.entries) { option ->
                         val selected = sort == option
+                        var chipShed by remember { mutableIntStateOf(0) }
                         FilterChip(
                             selected = selected,
                             onClick = {
+                                chipShed++
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (selected) {
                                     descending = !descending
@@ -640,6 +659,15 @@ private fun EntryGrid(
                                     descending = option.defaultDescending
                                 }
                             },
+                            modifier = Modifier.seasonalSnowCap(
+                                cornerInset = 8.dp,
+                                maxHeight = 3.8.dp,
+                                shedVersion = chipShed,
+                                seedBias = option.ordinal + 31,
+                                catchChance = 0.54f,
+                                // M3 FilterChip is 32.dp visual height inside a 48.dp minimum touch target (8.dp top inset).
+                                topOffset = 8.dp,
+                            ),
                             label = { Text(option.label) },
                             trailingIcon = if (selected) {
                                 {

@@ -34,6 +34,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     val navBarStyle = settings.navBarStyle
     val navTabs = settings.navTabs
     val libraryOrder = settings.libraryOrder
+    val seasonalTouches = settings.seasonalTouches
 
     val library: StateFlow<Library?> = repository.library
         .map { snapshot -> snapshot?.let { Library(it.items, it.collections) } }
@@ -72,6 +73,8 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setLibraryOrder(ids: List<String>?) = settings.setLibraryOrder(ids)
 
     fun resetLibraryOrder() = settings.setLibraryOrder(null)
+
+    fun setSeasonalTouches(enabled: Boolean) = settings.setSeasonalTouches(enabled)
 
     fun completeOnboarding() = settings.setOnboardingDone(true)
 

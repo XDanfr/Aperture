@@ -1,6 +1,9 @@
 package me.xdan.aperture.mobile.ui.screens
 
 import android.os.SystemClock
+import me.xdan.aperture.ui.theme.SeasonalSnowPopupHost
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -169,6 +172,7 @@ fun NowPlayingBar(
                 .padding(horizontal = 12.dp, vertical = 6.dp)
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
+                .seasonalSnowCap(cornerInset = 22.dp, maxHeight = 6.2.dp, seedBias = 61, catchChance = 0.68f)
         ) {
             Column(Modifier.clickable(onClick = onExpand)) {
                 Row(
@@ -293,6 +297,7 @@ fun NowPlayingSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        SeasonalSnowPopupHost(flakeCount = 24) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -310,6 +315,7 @@ fun NowPlayingSheet(
                     .aspectRatio(16f / 9f)
                     .clip(CompanionShapes.hero)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .seasonalSnowCap(cornerInset = 20.dp, maxHeight = 4.6.dp, seedBias = 67, catchChance = 0.54f)
             ) {
                 Artwork(np.backdropPath ?: np.posterPath, size = "w780", modifier = Modifier.matchParentSize())
                 Box(
@@ -458,13 +464,17 @@ fun NowPlayingSheet(
                 ) {
                     Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", modifier = Modifier.size(24.dp))
                 }
+                var playPauseShed by remember { mutableIntStateOf(0) }
                 FilledIconButton(
                     onClick = {
+                        playPauseShed++
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.TogglePlayback)
                     },
                     shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(width = 88.dp, height = 64.dp)
+                    modifier = Modifier
+                        .size(width = 88.dp, height = 64.dp)
+                        .seasonalSnowCap(cornerInset = 18.dp, maxHeight = 4.4.dp, shedVersion = playPauseShed, seedBias = 71, catchChance = 0.62f)
                 ) {
                     AnimatedContent(
                         targetState = np.isPlaying,
@@ -509,23 +519,29 @@ fun NowPlayingSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth()
             ) {
+                var restartShed by remember { mutableIntStateOf(0) }
                 FilledTonalButton(
                     onClick = {
+                        restartShed++
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.SeekTo(0L))
                     },
-                    shapes = ButtonDefaults.shapes()
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = restartShed, seedBias = 73)
                 ) {
                     Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Restart")
                 }
+                var introShed by remember { mutableIntStateOf(0) }
                 FilledTonalButton(
                     onClick = {
+                        introShed++
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.SeekBy(85_000L))
                     },
-                    shapes = ButtonDefaults.shapes()
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = introShed, seedBias = 75)
                 ) {
                     Icon(Icons.Rounded.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -533,12 +549,15 @@ fun NowPlayingSheet(
                 }
                 if (matchedMedia != null && onFavourite != null) {
                     val isFav = matchedMedia.isFavorite
+                    var favShed by remember { mutableIntStateOf(0) }
                     FilledTonalButton(
                         onClick = {
+                            favShed++
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onFavourite(matchedMedia.id, !isFav)
                         },
-                        shapes = ButtonDefaults.shapes()
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = favShed, seedBias = 77)
                     ) {
                         Icon(
                             if (isFav) Icons.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd,
@@ -550,12 +569,15 @@ fun NowPlayingSheet(
                     }
                 }
                 if (matchedEntry != null && onOpenDetails != null) {
+                    var detailsShed by remember { mutableIntStateOf(0) }
                     FilledTonalButton(
                         onClick = {
+                            detailsShed++
                             onDismiss()
                             onOpenDetails(matchedEntry)
                         },
-                        shapes = ButtonDefaults.shapes()
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = detailsShed, seedBias = 79)
                     ) {
                         Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -563,25 +585,31 @@ fun NowPlayingSheet(
                     }
                 }
                 if (np.hasNextEpisode) {
+                    var nextShed by remember { mutableIntStateOf(0) }
                     FilledTonalButton(
                         onClick = {
+                            nextShed++
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCommand(CompanionCommand.NextEpisode)
                         },
-                        shapes = ButtonDefaults.shapes()
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = nextShed, seedBias = 81)
                     ) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Next episode")
                     }
                 }
+                var stopShed by remember { mutableIntStateOf(0) }
                 OutlinedButton(
                     onClick = {
+                        stopShed++
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCommand(CompanionCommand.Stop)
                         onDismiss()
                     },
-                    shapes = ButtonDefaults.shapes()
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 3.8.dp, shedVersion = stopShed, seedBias = 83)
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -590,6 +618,7 @@ fun NowPlayingSheet(
             }
 
             Spacer(Modifier.height(4.dp))
+        }
         }
     }
 }

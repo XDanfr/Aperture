@@ -2,6 +2,7 @@ package me.xdan.aperture.mobile
 
 import android.os.Build
 import android.os.Bundle
+import me.xdan.aperture.ui.theme.seasonalSnowCap
 import android.window.SplashScreenView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -170,7 +171,35 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val pairedTv by viewModel.pairedTv.collectAsState()
+            val seasonalTouches by viewModel.seasonalTouches.collectAsState()
             CompanionTheme(paletteId) {
+                val context = LocalContext.current
+                val reducedMotion = remember(context) {
+                    Build.FINGERPRINT.equals("robolectric", ignoreCase = true) ||
+                        runCatching {
+                            android.provider.Settings.Global.getFloat(
+                                context.contentResolver,
+                                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                                1f
+                            ) == 0f
+                        }.getOrDefault(false)
+                }
+                val cs = MaterialTheme.colorScheme
+                val snowActive = seasonalTouches && !launching
+                val snowPalette = me.xdan.aperture.ui.theme.seasonalSnowPalette(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    primaryContainer = cs.primaryContainer,
+                    onSurface = cs.onSurface,
+                    background = cs.background,
+                    surfaceContainerLowest = cs.surfaceContainerLowest,
+                )
+                me.xdan.aperture.ui.theme.ProvideSeasonalSnow(
+                    enabled = snowActive,
+                    palette = snowPalette,
+                    reducedMotion = reducedMotion,
+                ) {
                 CompositionLocalProvider(
                     LocalDeviceNoun provides (pairedTv?.noun ?: TvRepository.UNKNOWN_NOUN)
                 ) {
@@ -179,8 +208,10 @@ class MainActivity : ComponentActivity() {
                         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                             if (!onboarded) OnboardingScreen(viewModel) else CompanionHome(viewModel)
                         }
+                        if (snowActive) {
+                            me.xdan.aperture.ui.theme.SeasonalSnowOverlay(flakeCount = 34)
+                        }
                         if (launching) {
-                            val context = LocalContext.current
                             val dark = isSystemInDarkTheme()
                             LaunchOverlay(
                                 splashPalette = remember {
@@ -196,6 +227,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -256,7 +288,13 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         tabId = NavTabIds.HOME
     }
 
+    val hasPopupOverlay = searchOpen || openEntry != null || nowPlayingExpanded || customizeLibraryOpen
+
     Box(Modifier.fillMaxSize()) {
+        val parentSnow = me.xdan.aperture.ui.theme.LocalSeasonalSnowState.current
+        CompositionLocalProvider(
+            me.xdan.aperture.ui.theme.LocalSeasonalSnowState provides if (hasPopupOverlay) me.xdan.aperture.ui.theme.SeasonalSnowState.Disabled else parentSnow
+        ) {
         Scaffold(
             topBar = { ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true }) },
             bottomBar = {
@@ -345,6 +383,13 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                 label = "tab",
                 modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
             ) { current ->
+                val tabParentSnow = me.xdan.aperture.ui.theme.LocalSeasonalSnowState.current
+                // Immediately detach outgoing tab snow surfaces on frame 0 of a tab transition
+                // so snow never lingers in place while the old tab slides/fades out.
+                CompositionLocalProvider(
+                    me.xdan.aperture.ui.theme.LocalSeasonalSnowState provides
+                        if (current.id == activeTab.id) tabParentSnow else me.xdan.aperture.ui.theme.SeasonalSnowState.Disabled
+                ) {
                 val lib = library
                 val onOpen: (LibraryEntry) -> Unit = { openEntry = it }
                 if (current.id == NavTabIds.HOME && connection != ConnectionState.NotPaired && lib != null) {
@@ -359,8 +404,7 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                         onOpenSearch = { searchOpen = true },
                         librarySource = tvState?.librarySource.orEmpty()
                     )
-                    return@AnimatedContent
-                }
+                } else {
                 Box(Modifier.padding(top = topInset)) {
                     when {
                         current.id == NavTabIds.SETTINGS -> SettingsScreen(
@@ -417,7 +461,10 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                         )
                     }
                 }
+                }
+                }
             }
+        }
         }
 
         // Global search overlay accessible from every screen, with predictive back.
@@ -517,7 +564,7 @@ private fun FloatingNavBar(
             snapPulse.snapTo(1f)
             snapPulse.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.50f, stiffness = 420f)
+                animationSpec = spring(dampingRatio = 0.70f, stiffness = 440f)
             )
         }
     }
@@ -561,7 +608,10 @@ private fun FloatingNavBar(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 6.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .seasonalSnowCap(cornerInset = 28.dp, maxHeight = 4.6.dp, shedVersion = selectedIndex, seedBias = 17, catchChance = 0.56f)
         ) {
             BoxWithConstraints(
                 Modifier
@@ -580,7 +630,7 @@ private fun FloatingNavBar(
                     .coerceIn(0f, maxOffPx)
                 val animatedOffsetPx by animateFloatAsState(
                     targetValue = targetOffsetPx,
-                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
                     label = "pillOffsetPx"
                 )
 

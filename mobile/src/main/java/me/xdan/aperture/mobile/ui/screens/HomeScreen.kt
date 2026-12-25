@@ -1,6 +1,9 @@
 package me.xdan.aperture.mobile.ui.screens
 
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.ui.theme.seasonalSnowCap
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -293,6 +296,7 @@ private fun HomeBar(topInset: Dp, solid: () -> Float, onOpenSearch: () -> Unit) 
     ) {
         Row(
             Modifier
+                .seasonalSnowCap(cornerInset = 18.dp, maxHeight = 4.4.dp, seedBias = 3, catchChance = 0.58f)
                 .clip(RoundedCornerShape(24.dp))
                 .background(chip)
                 .padding(start = 10.dp, top = 6.dp, end = 18.dp, bottom = 6.dp),
@@ -312,12 +316,15 @@ private fun HomeBar(topInset: Dp, solid: () -> Float, onOpenSearch: () -> Unit) 
                 maxLines = 1
             )
         }
+        var searchShed by remember { mutableIntStateOf(0) }
         Surface(
-            onClick = onOpenSearch,
+            onClick = { searchShed++; onOpenSearch() },
             shape = CircleShape,
             color = chip,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(44.dp)
+            modifier = Modifier
+                .size(44.dp)
+                .seasonalSnowCap(cornerInset = 10.dp, maxHeight = 4.dp, shedVersion = searchShed, seedBias = 5, catchChance = 0.58f)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search")
@@ -440,12 +447,16 @@ private fun SpotlightPage(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 val resume = pick.play.isInProgress
                 val haptics = LocalHapticFeedback.current
+                var playShed by remember { mutableIntStateOf(0) }
+                var detailsShed by remember { mutableIntStateOf(0) }
                 Button(
                     onClick = {
+                        playShed++
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onPlay(pick.play)
                     },
                     enabled = canPlay,
+                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 4.5.dp, shedVersion = playShed, seedBias = 7),
                     shapes = ButtonDefaults.shapes()
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
@@ -458,7 +469,11 @@ private fun SpotlightPage(
                         }
                     )
                 }
-                FilledTonalButton(onClick = { onOpen(pick.entry) }, shapes = ButtonDefaults.shapes()) {
+                FilledTonalButton(
+                    onClick = { detailsShed++; onOpen(pick.entry) },
+                    modifier = Modifier.seasonalSnowCap(cornerInset = 14.dp, maxHeight = 4.5.dp, shedVersion = detailsShed, seedBias = 11),
+                    shapes = ButtonDefaults.shapes()
+                ) {
                     Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Details")
