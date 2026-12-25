@@ -459,7 +459,10 @@ class CompanionHub(
         val showOverviews = jellyfinDao.itemsOfType(account.id, "SERIES").first().associate { it.itemId to it.overview }
         // Discover's shows are placeholders without episodes, so they go as single titles.
         val discoverShows = jellyfinDao.itemsOfType(account.id, "SERIES").first().filter { libraries[it.libraryId]?.isDiscover == true }
-        return (listOf("MOVIE", "EPISODE").flatMap { jellyfinDao.itemsOfType(account.id, it).first() } + discoverShows)
+        val nonDiscoverItems = listOf("MOVIE", "EPISODE").flatMap { jellyfinDao.itemsOfType(account.id, it).first() }
+            .filterNot { it.type == "EPISODE" && libraries[it.libraryId]?.isDiscover == true }
+        return (nonDiscoverItems + discoverShows)
+            .distinctBy { it.itemId }
             .filter { it.itemId !in alsoLocal }
             .map { entity ->
                 val id = me.xdan.aperture.ui.screen.player.PlayerViewModel.jellyfinDisplayId(entity.itemId)

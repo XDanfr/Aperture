@@ -54,4 +54,33 @@ class LibraryTest {
         assertEquals(listOf("Alien"), old.entriesIn(FALLBACK_MOVIES).map { it.title })
         assertFalse(old.hasDiscover)
     }
+
+    @Test
+    fun `Discover deduplicates same id, TV_SHOW plus EPISODE, and duplicate title plus year`() {
+        val lib = Library(
+            listOf(
+                // Same id duplicated
+                CompanionMedia(id = -10, type = CompanionMediaType.MOVIE, title = "Interstellar Two", year = 2027, collection = "library:discover", dateAdded = 10),
+                CompanionMedia(id = -10, type = CompanionMediaType.MOVIE, title = "Interstellar Two", year = 2027, collection = "library:discover", dateAdded = 11),
+                // TV_SHOW + EPISODE for same show
+                CompanionMedia(id = -20, type = CompanionMediaType.EPISODE, title = "Severance", year = 2025, collection = "library:discover", dateAdded = 50),
+                CompanionMedia(id = -21, type = CompanionMediaType.TV_SHOW, title = "Severance", year = 2025, collection = "library:discover", isFavorite = true, dateAdded = 40),
+                // Duplicate normalized title + year with different ids, prefer favorite
+                CompanionMedia(id = -30, type = CompanionMediaType.MOVIE, title = "  Arrival II ", year = 2026, collection = "library:discover", isFavorite = false, dateAdded = 100),
+                CompanionMedia(id = -31, type = CompanionMediaType.MOVIE, title = "arrival ii", year = 2026, collection = "library:discover", isFavorite = true, dateAdded = 90)
+            ),
+            collections
+        )
+
+        val discover = lib.discover.filterIsInstance<LibraryEntry.Movie>()
+        assertEquals(3, discover.size)
+        assertEquals(listOf(-31L, -21L, -10L), discover.map { it.media.id })
+
+        val viaCollection = lib.entriesIn("library:discover").filterIsInstance<LibraryEntry.Movie>()
+        assertEquals(listOf(-31L, -21L, -10L), viaCollection.map { it.media.id })
+
+        val viaSearch = lib.search("arrival").filterIsInstance<LibraryEntry.Movie>()
+        assertEquals(1, viaSearch.size)
+        assertEquals(-31L, viaSearch.first().media.id)
+    }
 }

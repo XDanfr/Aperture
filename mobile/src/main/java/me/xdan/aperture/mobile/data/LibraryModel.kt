@@ -89,16 +89,58 @@ data class Library(
 
     val hasDiscover: Boolean get() = discoverKeys.isNotEmpty()
 
-    /** Discover's titles, newest first. */
+    /** Discover's titles, deduplicated and newest first. */
     val discover: List<LibraryEntry> by lazy {
-        items.filter(::isDiscover).sortedByDescending { it.dateAdded }.map { LibraryEntry.Movie(it) }
+        dedupeDiscover(items.filter(::isDiscover)).map { LibraryEntry.Movie(it) }
     }
 
     /** A collection's titles: films as themselves, episodes grouped into their shows. */
-    fun entriesIn(key: String): List<LibraryEntry> =
-        items.filter { collectionOf(it) == key }.map(::entryFor).distinctBy { it.key }.sortedBy { it.title.lowercase() }
+    fun entriesIn(key: String): List<LibraryEntry> {
+        val raw = items.filter { collectionOf(it) == key }
+        if (key in discoverKeys) {
+            return dedupeDiscover(raw).map { LibraryEntry.Movie(it) }
+        }
+        return raw.map(::entryFor).distinctBy { it.key }.sortedBy { it.title.lowercase() }
+    }
 
     fun count(key: String): Int = entriesIn(key).size
+
+    private fun dedupeDiscover(raw: List<CompanionMedia>): List<CompanionMedia> {
+        val byId = raw.distinctBy { it.id }
+        // Group by normalized title and year, and also collapse any EPISODE sharing a title
+        // with a TV_SHOW (or another Discover entry) whose year may be null or mismatched.
+        val groups = linkedMapOf<Pair<String, Int?>, MutableList<CompanionMedia>>()
+        val titleKeys = mutableMapOf<String, Pair<String, Int?>>()
+        val sortedForGrouping = byId.sortedWith(
+            compareBy<CompanionMedia> { it.type == CompanionMediaType.EPISODE }
+                .thenByDescending { it.year != null }
+                .thenByDescending { it.dateAdded }
+        )
+        for (item in sortedForGrouping) {
+            val normTitle = item.title.trim().lowercase()
+            val exactKey = normTitle to item.year
+            val targetKey = when {
+                exactKey in groups -> exactKey
+                item.type == CompanionMediaType.EPISODE && normTitle in titleKeys -> titleKeys.getValue(normTitle)
+                else -> {
+                    val existingShowKey = groups.entries.firstOrNull { (k, list) ->
+                        k.first == normTitle && (k.second == null || item.year == null || list.any { it.type == CompanionMediaType.TV_SHOW && item.type == CompanionMediaType.EPISODE })
+                    }?.key
+                    existingShowKey ?: exactKey
+                }
+            }
+            groups.getOrPut(targetKey) { mutableListOf() }.add(item)
+            titleKeys.putIfAbsent(normTitle, targetKey)
+        }
+        return groups.values.map { group ->
+            group.sortedWith(
+                compareByDescending<CompanionMedia> { it.isFavorite }
+                    .thenBy { it.type == CompanionMediaType.EPISODE }
+                    .thenByDescending { it.posterPath != null }
+                    .thenByDescending { it.dateAdded }
+            ).first()
+        }.sortedByDescending { it.dateAdded }
+    }
 
     val movies: List<CompanionMedia> = watchable.filter { it.type != CompanionMediaType.EPISODE }
         .sortedBy { it.title.lowercase() }
@@ -136,9 +178,13 @@ data class Library(
     fun search(query: String): List<LibraryEntry> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
-        return items.filter {
+        val matches = items.filter {
             it.title.lowercase().contains(q) || it.episodeTitle?.lowercase()?.contains(q) == true
-        }.map(::entryFor).distinctBy { it.key }
+        }
+        val (discoverMatches, regularMatches) = matches.partition(::isDiscover)
+        val regularEntries = regularMatches.map(::entryFor)
+        val discoverEntries = dedupeDiscover(discoverMatches).map { LibraryEntry.Movie(it) }
+        return (regularEntries + discoverEntries).distinctBy { it.key }
     }
 }
 
