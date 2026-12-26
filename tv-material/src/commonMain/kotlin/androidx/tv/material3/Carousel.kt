@@ -18,9 +18,9 @@ package androidx.tv.material3
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -121,7 +121,11 @@ fun Carousel(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val carouselOuterBoxFocusRequester = remember { FocusRequester() }
     var isAutoScrollActive by remember { mutableStateOf(false) }
-    var isSlideTransitioning by remember { mutableStateOf(false) }
+    val transition = updateTransition(
+        targetState = carouselState.activeItemIndex,
+        label = "CarouselAnimation",
+    )
+    val isSlideTransitioning = transition.currentState != transition.targetState
     // Aperture port: upstream reads Android's AccessibilityManager here, see Platform.kt.
     val accessibilityManager = rememberAccessibilityManager()
 
@@ -159,8 +163,7 @@ fun Carousel(
                 }
                 .focusable()
     ) {
-        AnimatedContent(
-            targetState = carouselState.activeItemIndex,
+        transition.AnimatedContent(
             transitionSpec = {
                 if (carouselState.isMovingBackward) {
                     contentTransformEndToStart
@@ -168,15 +171,10 @@ fun Carousel(
                     contentTransformStartToEnd
                 }
             },
-            label = "CarouselAnimation",
         ) { activeItemIndex ->
             LaunchedEffect(Unit) {
-                isSlideTransitioning = true
                 if (accessibilityManager.isEnabled && focusState?.hasFocus == true) {
                     carouselOuterBoxFocusRequester.requestFocus()
-                }
-                this@AnimatedContent.onAnimationCompletion {
-                    isSlideTransitioning = false
                 }
             }
             // it is possible for the itemCount to have changed during the transition.
@@ -201,11 +199,6 @@ private fun shouldPerformAutoScroll(
 
     // Disable auto scroll when accessibility mode is enabled or the carousel is focused
     return !accessibilityManager.isEnabled && !(carouselIsFocused || carouselHasFocus)
-}
-
-private suspend fun AnimatedVisibilityScope.onAnimationCompletion(action: suspend () -> Unit) {
-    snapshotFlow { transition.currentState == transition.targetState }.first { it }
-    action.invoke()
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
