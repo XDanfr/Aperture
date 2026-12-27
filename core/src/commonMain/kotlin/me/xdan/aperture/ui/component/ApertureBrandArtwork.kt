@@ -26,6 +26,25 @@ data class ApertureBrandPose(
 )
 
 /**
+ * Reusable path pool for [ApertureBrandArtwork] so animating blades and intersections
+ * never allocate [Path] instances per frame
+ */
+private class BrandArtworkPathCache {
+    val settledBlades: Array<Path> = Array(6) { index ->
+        Path().also { fillBrandMorphPath(it, 0f, 1f, index * 60f) }
+    }
+    val settledOverlaps: Array<Path> = Array(6) { index ->
+        Path().apply { op(settledBlades[index], settledBlades[(index + 1) % 6], PathOperation.Intersect) }
+    }
+    val playPath: Path = brandPlayPath()
+
+    // scratch paths reused during animated assembly/seed morphs (zero per-frame Path allocation)
+    val seedPath: Path = Path()
+    val morphBlades: Array<Path> = Array(6) { Path() }
+    val morphOverlaps: Array<Path> = Array(6) { Path() }
+}
+
+/**
  * shared by launch, drawer and Ambient; the settled paths match artwork/aperture-logo.svg
  * actual path intersections keep overlap colours attached while the blades morph
  * reading animation state in the draw phase avoids recomposing the surrounding UI
@@ -36,35 +55,50 @@ fun ApertureBrandArtwork(
     palette: ApertureBrandPalette,
     pose: () -> ApertureBrandPose = { ApertureBrandPose() }
 ) {
-    val settledBlades = remember { brandBlades(1f, 0f) }
-    val settledOverlaps = remember { brandOverlaps(settledBlades) }
-    val playPath = remember { brandPlayPath() }
+    val cache = remember { BrandArtworkPathCache() }
     Canvas(modifier) {
         val state = pose()
         val unit = size.minDimension / 100f
-        val blades = if (state.assembly == 1f) settledBlades
-            else brandBlades(state.assembly, state.seedShape)
-        val overlaps = when {
-            state.overlapAlpha <= 0f -> emptyList()
-            state.assembly == 1f -> settledOverlaps
-            else -> brandOverlaps(blades)
-        }
         translate((size.width - 100f * unit) / 2f, (size.height - 100f * unit) / 2f) {
             scale(unit, unit, Offset.Zero) {
                 scale(state.scale, pivot = BrandCentre) {
                     rotate(state.rotation, BrandCentre) {
                         if (state.assembly == 0f) {
-                            drawPath(brandMorphPath(state.seedShape, 0f, 0f), palette.blade)
+                            fillBrandMorphPath(cache.seedPath, state.seedShape, 0f, 0f)
+                            drawPath(cache.seedPath, palette.blade)
                         } else {
-                            blades.forEach { drawPath(it, palette.blade) }
-                            overlaps.forEach {
-                                drawPath(it, palette.overlap, alpha = state.overlapAlpha.coerceIn(0f, 1f))
+                            val blades = if (state.assembly == 1f) {
+                                cache.settledBlades
+                            } else {
+                                for (i in 0 until 6) {
+                                    fillBrandMorphPath(cache.morphBlades[i], state.seedShape, state.assembly, i * 60f)
+                                }
+                                cache.morphBlades
+                            }
+                            for (i in 0 until 6) {
+                                drawPath(blades[i], palette.blade)
+                            }
+                            val clampedOverlapAlpha = state.overlapAlpha.coerceIn(0f, 1f)
+                            if (clampedOverlapAlpha > 0f) {
+                                val overlaps = if (state.assembly == 1f) {
+                                    cache.settledOverlaps
+                                } else {
+                                    for (i in 0 until 6) {
+                                        val overlap = cache.morphOverlaps[i]
+                                        overlap.rewind()
+                                        overlap.op(blades[i], blades[(i + 1) % 6], PathOperation.Intersect)
+                                    }
+                                    cache.morphOverlaps
+                                }
+                                for (i in 0 until 6) {
+                                    drawPath(overlaps[i], palette.overlap, alpha = clampedOverlapAlpha)
+                                }
                             }
                         }
                     }
                     if (state.playAlpha > 0f && state.playScale > 0f) {
                         scale(state.playScale, pivot = BrandCentre) {
-                            drawPath(playPath, palette.play, alpha = state.playAlpha.coerceIn(0f, 1f))
+                            drawPath(cache.playPath, palette.play, alpha = state.playAlpha.coerceIn(0f, 1f))
                         }
                     }
                 }
@@ -174,36 +208,44 @@ private fun seedPoint(circle: Offset, square: Offset, cookie: Offset, phase: Flo
     if (phase <= 1f) interpolate(circle, square, phase.coerceIn(0f, 1f))
     else interpolate(square, cookie, (phase - 1f).coerceIn(0f, 1f))
 
-private fun rotated(point: Offset, degrees: Float): Offset {
-    val radians = degrees * PI / 180.0
+private fun rotated(point: Offset, cosR: Float, sinR: Float): Offset {
     val x = point.x - 50f
     val y = point.y - 50f
     return Offset(
-        50f + x * cos(radians).toFloat() - y * sin(radians).toFloat(),
-        50f + x * sin(radians).toFloat() + y * cos(radians).toFloat()
+        50f + x * cosR - y * sinR,
+        50f + x * sinR + y * cosR
     )
 }
 
 @Suppress("DEPRECATION")
-private fun brandMorphPath(seedShape: Float, assembly: Float, rotation: Float) = Path().apply {
+private fun fillBrandMorphPath(target: Path, seedShape: Float, assembly: Float, rotation: Float) {
+    target.rewind()
+    val radians = rotation * PI / 180.0
+    val cosR = cos(radians).toFloat()
+    val sinR = sin(radians).toFloat()
     fun point(circle: Offset, square: Offset, cookie: Offset, blade: Offset): Offset = rotated(
-        interpolate(seedPoint(circle, square, cookie, seedShape), blade, assembly), rotation
+        interpolate(seedPoint(circle, square, cookie, seedShape), blade, assembly),
+        cosR,
+        sinR
     )
     val start = point(CircleMorphStart, SquareMorphStart, CookieStart, BladeMorphStart)
-    moveTo(start.x, start.y)
-    repeat(CookieSegments.size) { index ->
-        val control = point(CircleSegments[index].first, SquareSegments[index].first, CookieSegments[index].first, BladeMorphSegments[index].first)
-        val end = point(CircleSegments[index].second, SquareSegments[index].second, CookieSegments[index].second, BladeMorphSegments[index].second)
-        quadraticBezierTo(control.x, control.y, end.x, end.y)
+    target.moveTo(start.x, start.y)
+    for (index in 0 until CookieSegments.size) {
+        val control = point(
+            CircleSegments[index].first,
+            SquareSegments[index].first,
+            CookieSegments[index].first,
+            BladeMorphSegments[index].first
+        )
+        val end = point(
+            CircleSegments[index].second,
+            SquareSegments[index].second,
+            CookieSegments[index].second,
+            BladeMorphSegments[index].second
+        )
+        target.quadraticBezierTo(control.x, control.y, end.x, end.y)
     }
-    close()
-}
-
-private fun brandBlades(assembly: Float, seedShape: Float) =
-    List(6) { brandMorphPath(seedShape, assembly, it * 60f) }
-
-private fun brandOverlaps(blades: List<Path>) = List(6) { index ->
-    Path().apply { op(blades[index], blades[(index + 1) % 6], PathOperation.Intersect) }
+    target.close()
 }
 
 @Suppress("DEPRECATION")

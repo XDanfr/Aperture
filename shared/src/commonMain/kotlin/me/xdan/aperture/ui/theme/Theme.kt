@@ -1,19 +1,22 @@
 package me.xdan.aperture.ui.theme
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import me.xdan.aperture.companion.protocol.PhoneColors
+import androidx.compose.ui.graphics.toArgb
 import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
+import me.xdan.aperture.companion.protocol.PhoneColors
+import me.xdan.aperture.ui.platform.rememberReducedMotion
 import me.xdan.aperture.ui.theme.tokens.*
+
+private val PurpleSurfaceRamp = tonalSurfaceRampFor(Primary, monochrome = false)
 
 private val DarkColorScheme = darkColorScheme(
     primary = Primary,
@@ -33,45 +36,94 @@ private val DarkColorScheme = darkColorScheme(
     onError = OnError,
     errorContainer = ErrorContainer,
     onErrorContainer = OnErrorContainer,
-    background = Background,
-    onBackground = OnBackground,
-    surface = Surface,
-    onSurface = OnSurface,
-    surfaceVariant = SurfaceVariant,
-    onSurfaceVariant = OnSurfaceVariant,
+    background = PurpleSurfaceRamp.background,
+    onBackground = PurpleSurfaceRamp.onBackground,
+    surface = PurpleSurfaceRamp.surface,
+    onSurface = PurpleSurfaceRamp.onSurface,
+    surfaceVariant = PurpleSurfaceRamp.surfaceVariant,
+    onSurfaceVariant = PurpleSurfaceRamp.onSurfaceVariant,
+    border = PurpleSurfaceRamp.border,
+    borderVariant = PurpleSurfaceRamp.borderVariant
 )
+
+/** resolved Material scheme + 7-step opaque tonal surface ramp for a theme configuration */
+internal data class ResolvedApertureTheme(
+    val scheme: ColorScheme,
+    val ramp: ApertureSurfaceRamp
+)
+
+/** builds both the TV Material scheme and the full 7-step opaque tonal surface ramp outside composition. */
+internal fun resolveApertureTheme(
+    themeId: String,
+    dynamicAccent: Color? = null,
+    phoneColors: PhoneColors? = null
+): ResolvedApertureTheme {
+    val option = ApertureThemeOptions.firstOrNull { it.id == themeId } ?: ApertureThemeOptions.first()
+    val seed: Color
+    val scheme: ColorScheme
+    if (themeId == PhoneThemeId && phoneColors != null) {
+        seed = Color(phoneColors.primary)
+        scheme = apertureDarkColorScheme(
+            PhoneThemeId,
+            seed,
+            Color(phoneColors.inversePrimary),
+            Color(phoneColors.secondary),
+            Color(phoneColors.tertiary)
+        )
+    } else if (themeId == "dynamic") {
+        seed = dynamicAccent ?: option.primary
+        scheme = dynamicArtworkColorScheme(seed)
+    } else {
+        seed = option.primary
+        scheme = apertureDarkColorScheme(
+            themeId,
+            option.primary,
+            inversePrimaryForAccent(option.primary),
+            option.secondary,
+            option.tertiary
+        )
+    }
+    val ramp = tonalSurfaceRampFor(seed = seed, monochrome = themeId == "classic")
+    return ResolvedApertureTheme(scheme = scheme, ramp = ramp)
+}
 
 @Composable
 fun ApertureTheme(
     themeId: String = "purple",
     dynamicAccent: Color? = null,
     phoneColors: PhoneColors? = null,
+    motionFeel: MotionFeel = MotionFeel.EXPRESSIVE,
+    reducedMotion: Boolean = rememberReducedMotion(),
     content: @Composable () -> Unit
 ) {
-    val target = remember(themeId, dynamicAccent, phoneColors) {
-        val option = ApertureThemeOptions.firstOrNull { it.id == themeId } ?: ApertureThemeOptions.first()
-        if (themeId == PhoneThemeId && phoneColors != null) {
-            // a paired phone's Material You accents (its dark-theme roles)
-            apertureDarkColorScheme(
-                PhoneThemeId,
-                Color(phoneColors.primary),
-                Color(phoneColors.inversePrimary),
-                Color(phoneColors.secondary),
-                Color(phoneColors.tertiary)
-            )
-        } else if (themeId == "dynamic") {
-            dynamicArtworkColorScheme(dynamicAccent ?: option.primary)
-        } else {
-            apertureDarkColorScheme(themeId, option.primary, inversePrimaryForAccent(option.primary), option.secondary, option.tertiary)
-        }
+    val resolved = remember(themeId, dynamicAccent, phoneColors) {
+        resolveApertureTheme(themeId, dynamicAccent, phoneColors)
     }
-    AnimatedApertureTheme(target, themeId == "classic", content)
+    AnimatedApertureTheme(
+        target = resolved.scheme,
+        targetRamp = resolved.ramp,
+        isMaterialTv = themeId == "classic",
+        motionFeel = motionFeel,
+        reducedMotion = reducedMotion,
+        content = content
+    )
 }
 
 @Composable
-private fun AnimatedApertureTheme(target: ColorScheme, isMaterialTv: Boolean, content: @Composable () -> Unit) {
-    val motion = remember { ApertureMotion() }
-    val spec = remember(motion) { motion.brandFastEffects<Color>() }
+private fun AnimatedApertureTheme(
+    target: ColorScheme,
+    targetRamp: ApertureSurfaceRamp,
+    isMaterialTv: Boolean,
+    motionFeel: MotionFeel,
+    reducedMotion: Boolean,
+    content: @Composable () -> Unit
+) {
+    val motion = remember(motionFeel, reducedMotion) {
+        ApertureMotion(feel = motionFeel, reducedMotion = reducedMotion)
+    }
+    // M3E effects spring: dampingRatio = 1f, stiffness = 1600f (or snap under reduced motion)
+    val spec = remember(motion) { motion.colorEffects<Color>() }
+
     val primary by animateColorAsState(target.primary, spec, label = "themePrimary")
     val inversePrimary by animateColorAsState(target.inversePrimary, spec, label = "themeInversePrimary")
     val onPrimary by animateColorAsState(target.onPrimary, spec, label = "themeOnPrimary")
@@ -85,19 +137,72 @@ private fun AnimatedApertureTheme(target: ColorScheme, isMaterialTv: Boolean, co
     val onTertiary by animateColorAsState(target.onTertiary, spec, label = "themeOnTertiary")
     val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec, label = "themeTertiaryContainer")
     val onTertiaryContainer by animateColorAsState(target.onTertiaryContainer, spec, label = "themeOnTertiaryContainer")
+
+    // animate all surface, background, container, and border roles smoothly as well
+    val background by animateColorAsState(target.background, spec, label = "themeBackground")
+    val onBackground by animateColorAsState(target.onBackground, spec, label = "themeOnBackground")
+    val surface by animateColorAsState(target.surface, spec, label = "themeSurface")
+    val onSurface by animateColorAsState(target.onSurface, spec, label = "themeOnSurface")
+    val surfaceVariant by animateColorAsState(target.surfaceVariant, spec, label = "themeSurfaceVariant")
+    val onSurfaceVariant by animateColorAsState(target.onSurfaceVariant, spec, label = "themeOnSurfaceVariant")
+    val border by animateColorAsState(target.border, spec, label = "themeBorder")
+    val borderVariant by animateColorAsState(target.borderVariant, spec, label = "themeBorderVariant")
+
+    val surfaceDim by animateColorAsState(targetRamp.surfaceDim, spec, label = "themeSurfaceDim")
+    val surfaceBright by animateColorAsState(targetRamp.surfaceBright, spec, label = "themeSurfaceBright")
+    val surfaceContainerLowest by animateColorAsState(targetRamp.surfaceContainerLowest, spec, label = "themeSurfaceContainerLowest")
+    val surfaceContainerLow by animateColorAsState(targetRamp.surfaceContainerLow, spec, label = "themeSurfaceContainerLow")
+    val surfaceContainer by animateColorAsState(targetRamp.surfaceContainer, spec, label = "themeSurfaceContainer")
+    val surfaceContainerHigh by animateColorAsState(targetRamp.surfaceContainerHigh, spec, label = "themeSurfaceContainerHigh")
+    val surfaceContainerHighest by animateColorAsState(targetRamp.surfaceContainerHighest, spec, label = "themeSurfaceContainerHighest")
+
     val scheme = target.copy(
-        primary = primary, inversePrimary = inversePrimary, onPrimary = onPrimary,
-        primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary, onSecondary = onSecondary,
-        secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary, onTertiary = onTertiary,
-        tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer
+        primary = primary,
+        inversePrimary = inversePrimary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        onSecondary = onSecondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiary = tertiary,
+        onTertiary = onTertiary,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceTint = primary,
+        border = border,
+        borderVariant = borderVariant
     )
+    val animatedRamp = ApertureSurfaceRamp(
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceDim = surfaceDim,
+        surfaceBright = surfaceBright,
+        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceContainerLow = surfaceContainerLow,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHighest,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+        border = border,
+        borderVariant = borderVariant
+    )
+
     // Keep the static CompositionLocal's value stable throughout the fade. Only consumers
     // reading changed colour state need recomposition; spacing, motion and shape readers skip it
     val tokens = remember {
         ApertureTokens(
-            colorScheme = scheme.toApertureColorScheme(isMaterialTv),
+            colorScheme = scheme.toApertureColorScheme(animatedRamp),
             typography = ApertureTypography(Typography),
             shapes = ApertureShapes(),
             motion = motion,
@@ -108,7 +213,8 @@ private fun AnimatedApertureTheme(target: ColorScheme, isMaterialTv: Boolean, co
         )
     }
     SideEffect {
-        tokens.colorScheme.updateFromMaterial(scheme, isMaterialTv)
+        tokens.colorScheme.updateFromMaterial(scheme, animatedRamp)
+        tokens.motion = motion
         tokens.brandAccent = if (isMaterialTv) Primary else primary
         tokens.isMaterialTv = isMaterialTv
     }
@@ -118,7 +224,7 @@ private fun AnimatedApertureTheme(target: ColorScheme, isMaterialTv: Boolean, co
 }
 
 /**
- * accessor for Aperture expressive tokens :p
+ * accessor for Aperture expressive tokens
  */
 object ApertureTheme {
     val colorScheme: ApertureColorScheme
@@ -163,51 +269,24 @@ object ApertureTheme {
 }
 
 /**
- * real 5-step M3 tonal dark surface hierarchy subtly tinted toward the active primary accent
- * (or neutral monochrome for Material TV / "classic")
+ * maps TV Material 3 color scheme + opaque tonal surface ramp to Aperture's expressive semantic roles.
  */
-private data class TonalSurfaces(
-    val dim: Color,
-    val containerLowest: Color,
-    val containerLow: Color,
-    val container: Color,
-    val containerHigh: Color,
-    val containerHighest: Color,
-    val bright: Color,
-)
-
-private fun computeTonalSurfaces(surface: Color, primary: Color, isMaterialTv: Boolean): TonalSurfaces {
-    val neutral = if (isMaterialTv) Color(0xFF918E96) else primary
-    return TonalSurfaces(
-        dim = Color(0xFF0C0B0F),
-        containerLowest = Color(0xFF0B0A0D),
-        containerLow = lerp(Color(0xFF17151A), neutral, if (isMaterialTv) 0.015f else 0.025f),
-        container = lerp(Color(0xFF1D1B21), neutral, if (isMaterialTv) 0.02f else 0.035f),
-        containerHigh = lerp(Color(0xFF26232B), neutral, if (isMaterialTv) 0.025f else 0.05f),
-        containerHighest = lerp(Color(0xFF312E37), neutral, if (isMaterialTv) 0.03f else 0.065f),
-        bright = lerp(Color(0xFF3A3740), neutral, if (isMaterialTv) 0.03f else 0.05f),
-    )
-}
-
-/**
- * maps standard TV Material 3 color scheme to Aperture's expressive semantic roles
- */
-private fun ColorScheme.toApertureColorScheme(isMaterialTv: Boolean): ApertureColorScheme {
-    val tonal = computeTonalSurfaces(surface, primary, isMaterialTv)
+internal fun ColorScheme.toApertureColorScheme(ramp: ApertureSurfaceRamp): ApertureColorScheme {
     return ApertureColorScheme(
-        surfaceBright = tonal.bright,
-        surfaceDim = tonal.dim,
-        surfaceContainer = tonal.container,
-        surfaceContainerLow = tonal.containerLow,
-        surfaceContainerHigh = tonal.containerHigh,
-        surfaceContainerHighest = tonal.containerHighest,
+        surfaceBright = ramp.surfaceBright,
+        surfaceDim = ramp.surfaceDim,
+        surfaceContainerLowest = ramp.surfaceContainerLowest,
+        surfaceContainer = ramp.surfaceContainer,
+        surfaceContainerLow = ramp.surfaceContainerLow,
+        surfaceContainerHigh = ramp.surfaceContainerHigh,
+        surfaceContainerHighest = ramp.surfaceContainerHighest,
 
-        // semantic roles
-        mediaCardBackground = tonal.containerHigh,
+        // semantic roles backed by rich, distinct opaque tonal containers
+        mediaCardBackground = ramp.surfaceContainer,
         focusedMediaCardBackground = primaryContainer,
-        heroBackground = surface,
-        playbackOverlay = background.copy(alpha = 0.8f),
-        metadataBackground = tonal.containerLow.copy(alpha = 0.72f),
+        heroBackground = ramp.surfaceContainerLow,
+        playbackOverlay = ramp.surfaceContainerLowest.copy(alpha = 0.88f),
+        metadataBackground = ramp.surfaceContainerHigh.copy(alpha = 0.78f),
         shelfBackground = Color.Transparent,
 
         // core brand
@@ -227,7 +306,10 @@ private fun ColorScheme.toApertureColorScheme(isMaterialTv: Boolean): ApertureCo
     )
 }
 
-/** builds the TV Material roles without a composition, including each accent's inverse role */
+/**
+ * builds the TV Material roles without a composition, including each accent's opaque
+ * HCT container roles and seed-tinted opaque tonal surfaces
+ */
 internal fun apertureDarkColorScheme(
     themeId: String,
     primary: Color,
@@ -235,46 +317,86 @@ internal fun apertureDarkColorScheme(
     secondary: Color,
     tertiary: Color
 ): ColorScheme {
-    return if (themeId == "purple") {
-        DarkColorScheme
-    } else {
-        darkColorScheme(
-            primary = primary,
+    if (themeId == "purple") return DarkColorScheme
+
+    val ramp = tonalSurfaceRampFor(seed = primary, monochrome = themeId == "classic")
+    if (themeId == "classic") {
+        return darkColorScheme(
+            primary = Color.White,
             inversePrimary = inversePrimary,
-            onPrimary = if (themeId == "classic") Color(0xFF1A191C) else Color(0xFF151218),
-            primaryContainer = if (themeId == "classic") Color(0xFFE7E2E8) else primary.copy(alpha = 0.30f),
-            onPrimaryContainer = if (themeId == "classic") Color(0xFF454047) else primary,
+            onPrimary = Color(0xFF1A191C),
+            primaryContainer = Color(0xFFE7E2E8),
+            onPrimaryContainer = Color(0xFF3E3A40),
             secondary = secondary,
-            onSecondary = Color(0xFF151218),
-            secondaryContainer = if (themeId == "classic") Color(0xFFDCD7DE) else secondary.copy(alpha = 0.20f),
-            onSecondaryContainer = if (themeId == "classic") Color(0xFF464047) else secondary,
+            onSecondary = Color(0xFF1A191C),
+            secondaryContainer = Color(0xFF3A373E),
+            onSecondaryContainer = Color(0xFFEAE5EC),
             tertiary = tertiary,
-            onTertiary = Color(0xFF20151A),
-            tertiaryContainer = if (themeId == "classic") Color(0xFFD8D2D9) else tertiary.copy(alpha = 0.20f),
-            onTertiaryContainer = if (themeId == "classic") Color(0xFF443D45) else tertiary,
-            background = Color(0xFF111014),
-            onBackground = Color(0xFFF1ECF2),
-            surface = Color(0xFF111014),
-            onSurface = Color(0xFFF1ECF2),
-            surfaceVariant = Color(0xFF252229),
-            onSurfaceVariant = Color(0xFFE6E0E8)
+            onTertiary = Color(0xFF1F1A20),
+            tertiaryContainer = Color(0xFF423D46),
+            onTertiaryContainer = Color(0xFFEDE6F0),
+            error = Error,
+            onError = OnError,
+            errorContainer = ErrorContainer,
+            onErrorContainer = OnErrorContainer,
+            background = ramp.background,
+            onBackground = ramp.onBackground,
+            surface = ramp.surface,
+            onSurface = ramp.onSurface,
+            surfaceVariant = ramp.surfaceVariant,
+            onSurfaceVariant = ramp.onSurfaceVariant,
+            border = ramp.border,
+            borderVariant = ramp.borderVariant
         )
     }
+
+    // opaque HCT-derived tonal container and on-accent roles for every coloured preset
+    val pRoles = materialColorRoles(primary.copy(alpha = 1f).toArgb(), isLightTheme = false)
+    val sRoles = materialColorRoles(secondary.copy(alpha = 1f).toArgb(), isLightTheme = false)
+    val tRoles = materialColorRoles(tertiary.copy(alpha = 1f).toArgb(), isLightTheme = false)
+
+    return darkColorScheme(
+        primary = primary,
+        inversePrimary = inversePrimary,
+        onPrimary = Color(pRoles.onAccent),
+        primaryContainer = Color(pRoles.accentContainer),
+        onPrimaryContainer = Color(pRoles.onAccentContainer),
+        secondary = secondary,
+        onSecondary = Color(sRoles.onAccent),
+        secondaryContainer = Color(sRoles.accentContainer),
+        onSecondaryContainer = Color(sRoles.onAccentContainer),
+        tertiary = tertiary,
+        onTertiary = Color(tRoles.onAccent),
+        tertiaryContainer = Color(tRoles.accentContainer),
+        onTertiaryContainer = Color(tRoles.onAccentContainer),
+        error = Error,
+        onError = OnError,
+        errorContainer = ErrorContainer,
+        onErrorContainer = OnErrorContainer,
+        background = ramp.background,
+        onBackground = ramp.onBackground,
+        surface = ramp.surface,
+        onSurface = ramp.onSurface,
+        surfaceVariant = ramp.surfaceVariant,
+        onSurfaceVariant = ramp.onSurfaceVariant,
+        border = ramp.border,
+        borderVariant = ramp.borderVariant
+    )
 }
 
-private fun ApertureColorScheme.updateFromMaterial(scheme: ColorScheme, isMaterialTv: Boolean) {
-    val tonal = computeTonalSurfaces(scheme.surface, scheme.primary, isMaterialTv)
-    surfaceBright = tonal.bright
-    surfaceDim = tonal.dim
-    surfaceContainer = tonal.container
-    surfaceContainerLow = tonal.containerLow
-    surfaceContainerHigh = tonal.containerHigh
-    surfaceContainerHighest = tonal.containerHighest
-    mediaCardBackground = tonal.containerHigh
+private fun ApertureColorScheme.updateFromMaterial(scheme: ColorScheme, ramp: ApertureSurfaceRamp) {
+    surfaceBright = ramp.surfaceBright
+    surfaceDim = ramp.surfaceDim
+    surfaceContainerLowest = ramp.surfaceContainerLowest
+    surfaceContainer = ramp.surfaceContainer
+    surfaceContainerLow = ramp.surfaceContainerLow
+    surfaceContainerHigh = ramp.surfaceContainerHigh
+    surfaceContainerHighest = ramp.surfaceContainerHighest
+    mediaCardBackground = ramp.surfaceContainer
     focusedMediaCardBackground = scheme.primaryContainer
-    heroBackground = scheme.surface
-    playbackOverlay = scheme.background.copy(alpha = 0.8f)
-    metadataBackground = tonal.containerLow.copy(alpha = 0.72f)
+    heroBackground = ramp.surfaceContainerLow
+    playbackOverlay = ramp.surfaceContainerLowest.copy(alpha = 0.88f)
+    metadataBackground = ramp.surfaceContainerHigh.copy(alpha = 0.78f)
     shelfBackground = Color.Transparent
     primary = scheme.primary
     onPrimary = scheme.onPrimary

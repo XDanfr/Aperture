@@ -31,6 +31,10 @@ expect fun KeepScreenOn(enabled: Boolean)
 @Composable
 expect fun rememberScreenWidthDp(): Int
 
+/** true when the OS requests reduced motion (e.g. Android's ANIMATOR_DURATION_SCALE == 0f). */
+@Composable
+expect fun rememberReducedMotion(): Boolean
+
 /** Full-window dialog that draws behind system bars on Android */
 expect fun edgeToEdgeDialogProperties(): androidx.compose.ui.window.DialogProperties
 

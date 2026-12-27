@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -46,6 +47,59 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+
+/**
+ * calendar schedule for Seasonal Touches across TV, Desktop, and Mobile
+ *
+ * - Defaults ON during December (`month1Based == 12`) and OFF from January 1 through November.
+ * - A manual toggle in Settings applies for the active period (`"${year}-dec"` or `"${year}-off"`)
+ *   and automatically resets at the next boundary (Jan 1 auto-disable, Dec 1 auto-re-enable)
+ * - Legacy stored values without a recorded period fall back to the seasonal default so users
+ *   upgrading or entering January automatically transition off
+ */
+object SeasonalSchedule {
+    fun currentYearMonth(): Pair<Int, Int> {
+        val today = LocalDate.now()
+        return today.year to today.monthValue
+    }
+
+    fun isSeasonalSeason(year: Int, month1Based: Int): Boolean = month1Based == 12
+
+    fun isSeasonalSeason(): Boolean {
+        val (year, month) = currentYearMonth()
+        return isSeasonalSeason(year, month)
+    }
+
+    fun seasonPeriod(year: Int, month1Based: Int): String =
+        if (isSeasonalSeason(year, month1Based)) "$year-dec" else "$year-off"
+
+    fun currentPeriod(): String {
+        val (year, month) = currentYearMonth()
+        return seasonPeriod(year, month)
+    }
+
+    fun resolveSeasonalTouches(
+        storedEnabled: Boolean?,
+        storedPeriod: String?,
+        year: Int,
+        month1Based: Int,
+    ): Boolean {
+        val current = seasonPeriod(year, month1Based)
+        return if (storedPeriod == current && storedEnabled != null) {
+            storedEnabled
+        } else {
+            isSeasonalSeason(year, month1Based)
+        }
+    }
+
+    fun resolveSeasonalTouches(
+        storedEnabled: Boolean?,
+        storedPeriod: String?,
+    ): Boolean {
+        val (year, month) = currentYearMonth()
+        return resolveSeasonalTouches(storedEnabled, storedPeriod, year, month)
+    }
+}
 
 /**
  * pure Material 3 color-role palette for Seasonal Touches snowfall and dynamic snow buildup

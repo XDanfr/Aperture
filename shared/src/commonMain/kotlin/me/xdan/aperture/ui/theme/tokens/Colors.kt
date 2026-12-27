@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 class ApertureColorScheme(
     surfaceBright: Color,
     surfaceDim: Color,
+    surfaceContainerLowest: Color,
     surfaceContainer: Color,
     surfaceContainerLow: Color,
     surfaceContainerHigh: Color,
@@ -45,6 +46,8 @@ class ApertureColorScheme(
     var surfaceBright by mutableStateOf(surfaceBright, structuralEqualityPolicy())
         internal set
     var surfaceDim by mutableStateOf(surfaceDim, structuralEqualityPolicy())
+        internal set
+    var surfaceContainerLowest by mutableStateOf(surfaceContainerLowest, structuralEqualityPolicy())
         internal set
     var surfaceContainer by mutableStateOf(surfaceContainer, structuralEqualityPolicy())
         internal set
@@ -99,6 +102,7 @@ class ApertureColorScheme(
     fun updateFrom(other: ApertureColorScheme) {
         surfaceBright = other.surfaceBright
         surfaceDim = other.surfaceDim
+        surfaceContainerLowest = other.surfaceContainerLowest
         surfaceContainer = other.surfaceContainer
         surfaceContainerLow = other.surfaceContainerLow
         surfaceContainerHigh = other.surfaceContainerHigh
@@ -130,6 +134,7 @@ class ApertureColorScheme(
     fun copy(
         surfaceBright: Color = this.surfaceBright,
         surfaceDim: Color = this.surfaceDim,
+        surfaceContainerLowest: Color = this.surfaceContainerLowest,
         surfaceContainer: Color = this.surfaceContainer,
         surfaceContainerLow: Color = this.surfaceContainerLow,
         surfaceContainerHigh: Color = this.surfaceContainerHigh,
@@ -156,6 +161,7 @@ class ApertureColorScheme(
     ): ApertureColorScheme = ApertureColorScheme(
         surfaceBright = surfaceBright,
         surfaceDim = surfaceDim,
+        surfaceContainerLowest = surfaceContainerLowest,
         surfaceContainer = surfaceContainer,
         surfaceContainerLow = surfaceContainerLow,
         surfaceContainerHigh = surfaceContainerHigh,

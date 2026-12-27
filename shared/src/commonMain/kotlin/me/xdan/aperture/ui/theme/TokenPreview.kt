@@ -67,7 +67,7 @@ fun ExpressiveShowcasePreview() {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
             ) {
-                items(5) { index ->
+                items(5, key = { it }) { index ->
                     Column(verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
                         Box(
                             modifier = Modifier

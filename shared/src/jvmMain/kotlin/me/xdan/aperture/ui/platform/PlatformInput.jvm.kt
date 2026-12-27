@@ -97,6 +97,9 @@ actual fun rememberScreenWidthDp(): Int {
     return with(density) { width.toDp().value.toInt() }
 }
 
+@Composable
+actual fun rememberReducedMotion(): Boolean = false
+
 actual fun edgeToEdgeDialogProperties() = androidx.compose.ui.window.DialogProperties(
     usePlatformDefaultWidth = false,
     dismissOnClickOutside = false

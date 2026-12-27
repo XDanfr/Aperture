@@ -34,6 +34,20 @@ actual fun KeepScreenOn(enabled: Boolean) {
 @Composable
 actual fun rememberScreenWidthDp(): Int = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
 
+@Composable
+actual fun rememberReducedMotion(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return androidx.compose.runtime.remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+}
+
 actual fun edgeToEdgeDialogProperties() = androidx.compose.ui.window.DialogProperties(
     usePlatformDefaultWidth = false,
     dismissOnClickOutside = false,
