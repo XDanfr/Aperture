@@ -94,7 +94,7 @@ class JellyfinHomeViewModel(
 ) : ViewModel() {
     /** the same setting as the local Home: a rounded card, or edge to edge */
     val roundedSpotlight: StateFlow<Boolean> = preferences.roundedSpotlight
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val expressiveFlourishes: StateFlow<Boolean> = preferences.expressiveFlourishes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 

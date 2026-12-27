@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
 import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureTheme
 
@@ -48,9 +49,87 @@ private fun rememberSkeletonAlpha(): Float {
 }
 
 /**
+ * Shared Spotlight hero loading skeleton with a centered M3 Expressive [ContainedLoadingIndicator].
+ * Used by both [HomeDiscoverySkeleton] and [FeaturedSpotlightCarousel] so launch transitions
+ * never swap between divergent hero layouts or jump the indicator position
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SpotlightHeroSkeleton(
+    isCard: Boolean,
+    modifier: Modifier = Modifier,
+    fillContainer: Boolean = false,
+    showIndicator: Boolean = true,
+) {
+    val shimmerAlpha = rememberSkeletonAlpha()
+    val baseColor = if (isCard) {
+        ApertureTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+    val barColor = ApertureTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
+    val horizontalPad = if (usesMouse) 24.dp else 48.dp
+
+    val containerModifier = if (fillContainer) {
+        modifier
+            .fillMaxSize()
+            .background(baseColor)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .then(
+                if (isCard) {
+                    Modifier.padding(
+                        start = horizontalPad,
+                        end = horizontalPad,
+                        top = if (usesMouse) 10.dp else 20.dp,
+                    )
+                } else Modifier
+            )
+            .height(if (isCard) 340.dp else 400.dp)
+            .clip(RoundedCornerShape(if (isCard) (if (usesMouse) 24.dp else 16.dp) else 0.dp))
+            .background(baseColor)
+    }
+
+    Box(modifier = containerModifier) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = if (isCard) 32.dp else if (usesMouse) 36.dp else 48.dp,
+                    bottom = if (isCard) 28.dp else 32.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.width(140.dp).height(12.dp).clip(CircleShape).background(barColor))
+            Box(Modifier.width(280.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(barColor))
+            Box(Modifier.width(320.dp).height(14.dp).clip(CircleShape).background(barColor.copy(alpha = shimmerAlpha * 0.75f)))
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .width(148.dp)
+                    .height(44.dp)
+                    .clip(CircleShape)
+                    .background(ApertureTheme.colorScheme.primary.copy(alpha = shimmerAlpha + 0.08f))
+            )
+        }
+
+        if (showIndicator) {
+            ContainedLoadingIndicator(
+                containerColor = ApertureTheme.colorScheme.primaryContainer,
+                indicatorColor = ApertureTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(56.dp),
+            )
+        }
+    }
+}
+
+/**
  * unified Home / Discovery Hub loading skeleton: mirrors the Spotlight hero + shelf rows
- * with a single centered M3 Expressive [ContainedLoadingIndicator], eliminating the double
- * spinner -> skeleton jump on launch
+ * with a single centered M3 Expressive [ContainedLoadingIndicator] inside the hero box,
+ * eliminating the double spinner -> skeleton jump on launch
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -59,88 +138,43 @@ fun HomeDiscoverySkeleton(
     modifier: Modifier = Modifier,
 ) {
     val shimmerAlpha = rememberSkeletonAlpha()
-    val surfaceColor = ApertureTheme.colorScheme.surfaceContainerHigh
     val barColor = ApertureTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
     val horizontalPad = if (usesMouse) 24.dp else 48.dp
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        SpotlightHeroSkeleton(
+            isCard = isCard,
+            fillContainer = false,
+            showIndicator = true,
+        )
+
+        // placeholder shelf row
         Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            modifier = Modifier.padding(horizontal = horizontalPad),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // hero skeleton matching FeaturedSpotlightCarousel
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (isCard) {
-                            Modifier.padding(
-                                start = horizontalPad,
-                                end = horizontalPad,
-                                top = if (usesMouse) 10.dp else 20.dp,
-                            )
-                        } else Modifier
-                    )
-                    .height(if (isCard) 340.dp else 400.dp)
-                    .clip(RoundedCornerShape(if (isCard) (if (usesMouse) 24.dp else 16.dp) else 0.dp))
-                    .background(surfaceColor.copy(alpha = 0.62f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(
-                            start = if (isCard) 32.dp else if (usesMouse) 36.dp else 48.dp,
-                            bottom = if (isCard) 28.dp else 32.dp,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(Modifier.width(140.dp).height(12.dp).clip(CircleShape).background(barColor))
-                    Box(Modifier.width(280.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(barColor))
-                    Box(Modifier.width(320.dp).height(14.dp).clip(CircleShape).background(barColor.copy(alpha = shimmerAlpha * 0.75f)))
-                    Spacer(Modifier.height(4.dp))
+                Box(Modifier.size(28.dp).clip(CircleShape).background(barColor))
+                Box(Modifier.width(180.dp).height(20.dp).clip(CircleShape).background(barColor))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                repeat(if (usesMouse) 7 else 6) {
                     Box(
                         Modifier
-                            .width(148.dp)
-                            .height(44.dp)
-                            .clip(CircleShape)
-                            .background(ApertureTheme.colorScheme.primary.copy(alpha = shimmerAlpha + 0.08f))
+                            .width(150.dp)
+                            .height(225.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(barColor)
                     )
-                }
-            }
-
-            // placeholder shelf row
-            Column(
-                modifier = Modifier.padding(horizontal = horizontalPad),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(barColor))
-                    Box(Modifier.width(180.dp).height(20.dp).clip(CircleShape).background(barColor))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    repeat(if (usesMouse) 7 else 6) {
-                        Box(
-                            Modifier
-                                .width(150.dp)
-                                .height(225.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(barColor)
-                        )
-                    }
                 }
             }
         }
-
-        ContainedLoadingIndicator(
-            containerColor = ApertureTheme.colorScheme.primaryContainer,
-            indicatorColor = ApertureTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(56.dp),
-        )
     }
 }
 

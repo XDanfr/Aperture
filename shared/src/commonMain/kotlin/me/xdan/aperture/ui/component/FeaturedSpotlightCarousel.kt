@@ -1,13 +1,8 @@
 package me.xdan.aperture.ui.component
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,7 +10,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -139,7 +133,7 @@ fun FeaturedSpotlightCarousel(
     val buttonRequesters = remember(items.map { it.id }) { List(items.size) { FocusRequester() } }
     var focused by remember { mutableStateOf(false) }
     // debounce focus loss briefly so slide-swap focus handoffs inside Carousel
-    // never make the Card focus outline fade out and back in :)
+    // never make the Card focus outline fade out and back in
     var visualFocused by remember { mutableStateOf(false) }
     LaunchedEffect(focused) {
         if (focused) {
@@ -307,9 +301,9 @@ fun FeaturedSpotlightCarousel(
                     var logoResolved by remember(item.id, item.logo) {
                         mutableStateOf(item.logo.isNullOrBlank())
                     }
-                    var loadTimedOut by remember(item.id) { mutableStateOf(false) }
-                    LaunchedEffect(item.id) {
-                        delay(2_200)
+                    var loadTimedOut by remember(item.id, item.backdrop, item.logo) { mutableStateOf(false) }
+                    LaunchedEffect(item.id, item.backdrop, item.logo) {
+                        delay(8_000)
                         loadTimedOut = true
                     }
                     val slideReady = (backdropResolved && logoResolved) || loadTimedOut
@@ -574,11 +568,12 @@ fun FeaturedSpotlightCarousel(
                         }
                         }
 
-                        if (!slideReady) {
-                            SpotlightSkeletonLoadingOverlay(
+                        if (contentAlpha < 0.99f) {
+                            SpotlightHeroSkeleton(
                                 isCard = isCard,
-                                backgroundColor = pageBackground,
-                                primaryColor = primary,
+                                modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha },
+                                fillContainer = true,
+                                showIndicator = true,
                             )
                         }
                     }
@@ -729,87 +724,6 @@ private fun CardCarouselScrim() {
                         )
                     )
                 )
-        )
-    }
-}
-
-/**
- * subtle M3 Expressive skeleton + centered ContainedLoadingIndicator shown inside Spotlight
- * until the slide's backdrop and clearlogo resolve (or fail)
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SpotlightSkeletonLoadingOverlay(
-    isCard: Boolean,
-    backgroundColor: Color,
-    primaryColor: Color,
-) {
-    val pulse = rememberInfiniteTransition(label = "spotlightSkeletonPulse")
-    val shimmerAlpha by pulse.animateFloat(
-        initialValue = 0.10f,
-        targetValue = 0.22f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "spotlightSkeletonAlpha",
-    )
-    val baseColor = if (isCard) ApertureTheme.colorScheme.surfaceContainerLow else backgroundColor
-    val barColor = ApertureTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(baseColor)
-    ) {
-        // subtle skeleton placeholders matching the bottom-left content block
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(
-                    start = if (isCard) 32.dp else if (usesMouse) 36.dp else 48.dp,
-                    bottom = if (isCard) 28.dp else 32.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                Modifier
-                    .width(140.dp)
-                    .height(12.dp)
-                    .clip(CircleShape)
-                    .background(barColor)
-            )
-            Box(
-                Modifier
-                    .width(280.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(barColor)
-            )
-            Box(
-                Modifier
-                    .width(340.dp)
-                    .height(14.dp)
-                    .clip(CircleShape)
-                    .background(barColor.copy(alpha = shimmerAlpha * 0.75f))
-            )
-            Spacer(Modifier.height(4.dp))
-            Box(
-                Modifier
-                    .width(148.dp)
-                    .height(44.dp)
-                    .clip(CircleShape)
-                    .background(primaryColor.copy(alpha = shimmerAlpha + 0.08f))
-            )
-        }
-
-        // centered M3 Expressive ContainedLoadingIndicator
-        ContainedLoadingIndicator(
-            containerColor = ApertureTheme.colorScheme.primaryContainer,
-            indicatorColor = ApertureTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(56.dp),
         )
     }
 }

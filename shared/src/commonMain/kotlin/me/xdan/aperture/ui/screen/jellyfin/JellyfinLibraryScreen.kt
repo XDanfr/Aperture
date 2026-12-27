@@ -40,6 +40,8 @@ import me.xdan.aperture.ui.platform.usesMouse
 import androidx.compose.material3.LoadingIndicator
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
+import me.xdan.aperture.domain.repository.UserPreferencesRepository
+import org.koin.compose.koinInject
 
 /** A Jellyfin library as a poster grid with sort, filters and an A–Z rail */
 @Composable
@@ -55,13 +57,15 @@ fun JellyfinLibraryScreen(
     onOpenAz: ((String) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
+    val preferences = koinInject<UserPreferencesRepository>()
+    val roundedSpotlight by preferences.roundedSpotlight.collectAsState(initial = false)
     val isDiscoveryHub = subpageParentLabel == null &&
         (state.collectionType == "movies" || state.collectionType == "tvshows")
 
     if (isDiscoveryHub) {
         val rawItems = state.items
         if (rawItems == null) {
-            me.xdan.aperture.ui.component.HomeDiscoverySkeleton()
+            me.xdan.aperture.ui.component.HomeDiscoverySkeleton(isCard = roundedSpotlight)
             return
         }
         if (rawItems.isNotEmpty()) {
