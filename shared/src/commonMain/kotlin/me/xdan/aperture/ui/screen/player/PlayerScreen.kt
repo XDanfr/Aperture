@@ -114,8 +114,10 @@ fun PlayerScreen(
     val windowInfo = LocalWindowInfo.current
     val backDispatcher = rememberBackDispatcher()
     var isQuickMenuVisible by remember { mutableStateOf(false) }
+    var isManualZoomVisible by remember { mutableStateOf(false) }
+    var zoomSettingsBeforeManual by remember { mutableStateOf(VideoZoomSettings()) }
     var wasPlayingBeforeQuickMenu by remember { mutableStateOf(false) }
-    var videoResizeMode by remember { mutableStateOf(VideoResizeMode.FIT) }
+    var videoZoomSettings by remember { mutableStateOf(VideoZoomSettings()) }
     val playbackState by player.playbackState.collectAsState()
     val isPlaying by player.isPlaying.collectAsState()
     
@@ -260,10 +262,29 @@ fun PlayerScreen(
     }
 
     fun closeQuickMenu() {
+        if (isManualZoomVisible) {
+            videoZoomSettings = zoomSettingsBeforeManual
+            isManualZoomVisible = false
+        }
         isQuickMenuVisible = false
         viewModel.hideOsd()
         if (wasPlayingBeforeQuickMenu) player.play()
         wasPlayingBeforeQuickMenu = false
+    }
+
+    fun openManualZoom() {
+        zoomSettingsBeforeManual = videoZoomSettings
+        videoZoomSettings = videoZoomSettings.copy(mode = VideoZoomMode.MANUAL)
+        isManualZoomVisible = true
+    }
+
+    fun cancelManualZoom() {
+        videoZoomSettings = zoomSettingsBeforeManual
+        isManualZoomVisible = false
+    }
+
+    fun saveManualZoom() {
+        isManualZoomVisible = false
     }
 
     fun togglePlayback() {
@@ -289,6 +310,7 @@ fun PlayerScreen(
                 viewModel.dismissPlaybackFailure()
                 onBack()
             }
+            isManualZoomVisible -> cancelManualZoom()
             isQuickMenuVisible -> closeQuickMenu()
             nextEpisodeVisible -> nextEpisodeDismissed = true
             floatingSkipVisible -> skipDockedInOsd = true
@@ -322,7 +344,8 @@ fun PlayerScreen(
                 onDoubleClick = toggleFullscreen?.let { toggle -> { togglePlayback(); toggle() } }
             ) {
                 when {
-                    isQuickMenuVisible -> closeQuickMenu()
+                    isManualZoomVisible -> cancelManualZoom()
+            isQuickMenuVisible -> closeQuickMenu()
                     nextEpisodeVisible -> Unit
                     else -> togglePlayback()
                 }
@@ -430,7 +453,7 @@ fun PlayerScreen(
         PlayerVideoSurface(
             output = nativePlayer,
             useGLSurface = useGLSurface,
-            resizeMode = videoResizeMode.media3Mode,
+            zoomSettings = videoZoomSettings,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -511,10 +534,31 @@ fun PlayerScreen(
                 onSubtitleDelayDecrease = { viewModel.adjustSubtitleDelay(-PlayerViewModel.SYNC_STEP_MS) },
                 onSubtitleDelayIncrease = { viewModel.adjustSubtitleDelay(PlayerViewModel.SYNC_STEP_MS) },
                 onSubtitleDelayReset = viewModel::resetSubtitleDelay,
-                videoResizeMode = videoResizeMode.media3Mode,
-                onVideoResizeModeSelected = { mode -> videoResizeMode = VideoResizeMode.entries.first { it.media3Mode == mode } },
+                videoZoomSettings = videoZoomSettings,
+                onVideoZoomModeSelected = { mode -> videoZoomSettings = videoZoomSettings.copy(mode = mode) },
+                onOpenManualZoom = ::openManualZoom,
+                isManualZoomVisible = isManualZoomVisible,
                 onClose = ::closeQuickMenu,
                 onLeavePlayerToOpenSubtitles = onLeavePlayerToOpenSubtitles
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isManualZoomVisible,
+            enter = slideInVertically { it / 2 } + fadeIn(),
+            exit = slideOutVertically { it / 2 } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            ManualZoomPopup(
+                settings = videoZoomSettings.manual,
+                onSettingsChange = { manual ->
+                    videoZoomSettings = videoZoomSettings.copy(mode = VideoZoomMode.MANUAL, manual = manual)
+                },
+                onReset = {
+                    videoZoomSettings = videoZoomSettings.copy(mode = VideoZoomMode.MANUAL, manual = ManualZoomSettings())
+                },
+                onCancel = ::cancelManualZoom,
+                onSave = ::saveManualZoom
             )
         }
 
@@ -630,7 +674,7 @@ private fun PlaybackNotice(
 }
 
 @Composable
-private fun QuickMenu(player: PlayerEngine, focusRequester: FocusRequester, onlineSubtitleState: OnlineSubtitleState, openSubtitlesSession: OpenSubtitlesSessionState, videoResizeMode: VideoResizeMode, onVideoResizeModeSelected: (VideoResizeMode) -> Unit, subtitleDelayMs: Long, onSubtitleDelayDecrease: () -> Unit, onSubtitleDelayIncrease: () -> Unit, onSubtitleDelayReset: () -> Unit, onSearchOnline: () -> Unit, onDownloadOnline: (OnlineSubtitleOption) -> Unit) {
+private fun QuickMenu(player: PlayerEngine, focusRequester: FocusRequester, onlineSubtitleState: OnlineSubtitleState, openSubtitlesSession: OpenSubtitlesSessionState, videoZoomMode: VideoZoomMode, onVideoZoomModeSelected: (VideoZoomMode) -> Unit, subtitleDelayMs: Long, onSubtitleDelayDecrease: () -> Unit, onSubtitleDelayIncrease: () -> Unit, onSubtitleDelayReset: () -> Unit, onSearchOnline: () -> Unit, onDownloadOnline: (OnlineSubtitleOption) -> Unit) {
     val tracks by player.tracks.collectAsState()
     Surface(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.54f).padding(horizontal = 32.dp, vertical = 20.dp), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)), shape = RoundedCornerShape(32.dp)) {
         Row(modifier = Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -649,19 +693,13 @@ private fun QuickMenu(player: PlayerEngine, focusRequester: FocusRequester, onli
                 player.clearTrackOverrides(TrackTypes.TEXT)
             }, disableLabel = "Off")
             OnlineSubtitlesColumn(state = onlineSubtitleState, session = openSubtitlesSession, onSearch = onSearchOnline, onDownload = onDownloadOnline)
-            PlaybackOptionsColumn(selectedResizeMode = videoResizeMode, onResizeModeSelected = onVideoResizeModeSelected)
+            PlaybackOptionsColumn(selectedZoomMode = videoZoomMode, onZoomModeSelected = onVideoZoomModeSelected)
         }
     }
 }
 
-private enum class VideoResizeMode(val label: String, val description: String, val media3Mode: Int) {
-    FIT("Fit", "Show the complete picture", VideoResizeModes.FIT),
-    FILL("Stretch", "Fill the screen without preserving shape", VideoResizeModes.FILL),
-    ZOOM("Zoom", "Fill the screen and crop the edges", VideoResizeModes.ZOOM)
-}
-
 @Composable
-private fun RowScope.PlaybackOptionsColumn(selectedResizeMode: VideoResizeMode, onResizeModeSelected: (VideoResizeMode) -> Unit) {
+private fun RowScope.PlaybackOptionsColumn(selectedZoomMode: VideoZoomMode, onZoomModeSelected: (VideoZoomMode) -> Unit) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.AspectRatio, null, tint = MaterialTheme.colorScheme.primary)
@@ -670,11 +708,11 @@ private fun RowScope.PlaybackOptionsColumn(selectedResizeMode: VideoResizeMode, 
         }
         Spacer(Modifier.height(16.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(VideoResizeMode.entries) { resizeMode ->
-                Surface(onClick = { onResizeModeSelected(resizeMode) }, modifier = Modifier.fillMaxWidth(), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)), colors = ClickableSurfaceDefaults.colors(containerColor = if (resizeMode == selectedResizeMode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)) {
+            items(VideoZoomMode.entries) { zoomMode ->
+                Surface(onClick = { onZoomModeSelected(zoomMode) }, modifier = Modifier.fillMaxWidth(), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)), colors = ClickableSurfaceDefaults.colors(containerColor = if (zoomMode == selectedZoomMode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)) {
                     Column(modifier = Modifier.padding(8.dp)) {
-                        Text(resizeMode.label, style = MaterialTheme.typography.bodyMedium)
-                        Text(resizeMode.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        Text(zoomMode.label, style = MaterialTheme.typography.bodyMedium)
+                        Text(zoomMode.description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

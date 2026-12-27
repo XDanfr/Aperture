@@ -33,9 +33,14 @@ import org.jetbrains.skia.Rect
 actual class PlayerCues(val text: String)
 
 @Composable
-actual fun PlayerVideoSurface(output: Any?, useGLSurface: Boolean, resizeMode: Int, modifier: Modifier) {
+actual fun PlayerVideoSurface(
+    output: Any?,
+    useGLSurface: Boolean,
+    zoomSettings: VideoZoomSettings,
+    modifier: Modifier
+) {
     val video = output as? MpvVideoOutput
-    LaunchedEffect(video, resizeMode) { video?.setResizeMode(resizeMode) }
+    LaunchedEffect(video, zoomSettings) { video?.setZoomSettings(zoomSettings) }
     if (video == null) {
         Box(modifier)
         return

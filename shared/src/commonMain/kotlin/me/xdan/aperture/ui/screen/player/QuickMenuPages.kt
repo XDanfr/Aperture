@@ -66,16 +66,6 @@ import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
 import java.util.Locale
 
-private enum class QuickMenuVideoResizeMode(
-    val label: String,
-    val description: String,
-    val media3Mode: Int
-) {
-    FIT("Fit", "Show the complete picture", VideoResizeModes.FIT),
-    FILL("Stretch", "Fill the screen without preserving shape", VideoResizeModes.FILL),
-    ZOOM("Zoom", "Fill the screen and crop the edges", VideoResizeModes.ZOOM)
-}
-
 private enum class QuickMenuSubtitleSubPage {
     MAIN,
     SYNC,
@@ -105,8 +95,10 @@ fun QuickMenuPages(
     onSubtitleDelayDecrease: () -> Unit,
     onSubtitleDelayIncrease: () -> Unit,
     onSubtitleDelayReset: () -> Unit,
-    videoResizeMode: Int,
-    onVideoResizeModeSelected: (Int) -> Unit,
+    videoZoomSettings: VideoZoomSettings,
+    onVideoZoomModeSelected: (VideoZoomMode) -> Unit,
+    onOpenManualZoom: () -> Unit,
+    isManualZoomVisible: Boolean = false,
     onClose: () -> Unit,
     onLeavePlayerToOpenSubtitles: () -> Unit = {}
 ) {
@@ -115,48 +107,69 @@ fun QuickMenuPages(
     val openSubtitlesSession by playerViewModel.openSubtitlesSession.collectAsState()
     val subtitleAppearance by settingsViewModel.subtitleAppearance.collectAsState()
 
+    var desktopActiveTab by remember { mutableStateOf(DesktopQuickTab.SUBTITLES) }
+    var page by remember { mutableStateOf<QuickMenuPage>(QuickMenuPage.Categories) }
+    var selectedCategoryIndex by remember { mutableIntStateOf(0) }
+    var restoreManualFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isManualZoomVisible) {
+        if (isManualZoomVisible) {
+            restoreManualFocus = true
+        }
+    }
+
     if (usesMouse) {
-        DesktopQuickMenuSheet(
-            player = player,
-            subtitleDelayMs = subtitleDelayMs,
-            onSubtitleDelayDecrease = onSubtitleDelayDecrease,
-            onSubtitleDelayIncrease = onSubtitleDelayIncrease,
-            onSubtitleDelayReset = onSubtitleDelayReset,
-            videoResizeMode = videoResizeMode,
-            onVideoResizeModeSelected = onVideoResizeModeSelected,
-            onlineSubtitleState = onlineSubtitleState,
-            openSubtitlesSession = openSubtitlesSession,
-            subtitleAppearance = subtitleAppearance,
-            onSaveSubtitleAppearance = settingsViewModel::setSubtitleAppearance,
-            onSearchOnline = playerViewModel::searchOpenSubtitles,
-            onDownloadOnline = playerViewModel::downloadOpenSubtitle,
-            onLeavePlayerToOpenSubtitles = onLeavePlayerToOpenSubtitles,
-            onClose = onClose,
-        )
+        if (!isManualZoomVisible) {
+            DesktopQuickMenuSheet(
+                activeTab = desktopActiveTab,
+                onTabSelected = { desktopActiveTab = it },
+                player = player,
+                subtitleDelayMs = subtitleDelayMs,
+                onSubtitleDelayDecrease = onSubtitleDelayDecrease,
+                onSubtitleDelayIncrease = onSubtitleDelayIncrease,
+                onSubtitleDelayReset = onSubtitleDelayReset,
+                videoZoomSettings = videoZoomSettings,
+                onVideoZoomModeSelected = onVideoZoomModeSelected,
+                onOpenManualZoom = onOpenManualZoom,
+                onlineSubtitleState = onlineSubtitleState,
+                openSubtitlesSession = openSubtitlesSession,
+                subtitleAppearance = subtitleAppearance,
+                onSaveSubtitleAppearance = settingsViewModel::setSubtitleAppearance,
+                onSearchOnline = playerViewModel::searchOpenSubtitles,
+                onDownloadOnline = playerViewModel::downloadOpenSubtitle,
+                onLeavePlayerToOpenSubtitles = onLeavePlayerToOpenSubtitles,
+                onClose = onClose,
+            )
+        }
         return
     }
 
-    var page by remember { mutableStateOf<QuickMenuPage>(QuickMenuPage.Categories) }
-    var selectedCategoryIndex by remember { mutableIntStateOf(0) }
     val pageFocusRequester = remember { FocusRequester() }
+    val manualFocusRequester = remember { FocusRequester() }
     val categoryFocusRequesters = remember {
         listOf(focusRequester) + List(quickMenuCategories.size - 1) { FocusRequester() }
     }
 
-    BackHandler {
+    BackHandler(enabled = !isManualZoomVisible) {
         if (page == QuickMenuPage.Categories) onClose()
         else page = QuickMenuPage.Categories
     }
 
-    LaunchedEffect(page, selectedCategoryIndex) {
+    LaunchedEffect(page, selectedCategoryIndex, isManualZoomVisible) {
+        if (isManualZoomVisible) return@LaunchedEffect
         withFrameNanos { }
         withFrameNanos { }
         if (page == QuickMenuPage.Categories) {
             categoryFocusRequesters[selectedCategoryIndex].requestFocus()
+        } else if (page == QuickMenuPage.Video && restoreManualFocus) {
+            restoreManualFocus = false
+            manualFocusRequester.requestFocus()
         } else {
             pageFocusRequester.requestFocus()
         }
     }
+
+    if (isManualZoomVisible) return
 
     val sheetShape = RoundedCornerShape(32.dp)
     Surface(
@@ -221,7 +234,14 @@ fun QuickMenuPages(
                         onLeavePlayerToOpenSubtitles = onLeavePlayerToOpenSubtitles
                     )
                     QuickMenuPage.Playback -> QuickMenuPlaybackPage(player, pageFocusRequester, onClose)
-                    QuickMenuPage.Video -> QuickMenuVideoPage(videoResizeMode, pageFocusRequester, onVideoResizeModeSelected, onClose)
+                    QuickMenuPage.Video -> QuickMenuVideoPage(
+                        zoomSettings = videoZoomSettings,
+                        firstFocusRequester = pageFocusRequester,
+                        manualFocusRequester = manualFocusRequester,
+                        onSelected = onVideoZoomModeSelected,
+                        onOpenManualZoom = onOpenManualZoom,
+                        onClose = onClose
+                    )
                     QuickMenuPage.Other -> QuickMenuOtherPage(pageFocusRequester, onClose)
                 }
             }
@@ -237,13 +257,16 @@ fun QuickMenuPages(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalTvMaterial3Api::class)
 @Composable
 private fun DesktopQuickMenuSheet(
+    activeTab: DesktopQuickTab,
+    onTabSelected: (DesktopQuickTab) -> Unit,
     player: PlayerEngine,
     subtitleDelayMs: Long,
     onSubtitleDelayDecrease: () -> Unit,
     onSubtitleDelayIncrease: () -> Unit,
     onSubtitleDelayReset: () -> Unit,
-    videoResizeMode: Int,
-    onVideoResizeModeSelected: (Int) -> Unit,
+    videoZoomSettings: VideoZoomSettings,
+    onVideoZoomModeSelected: (VideoZoomMode) -> Unit,
+    onOpenManualZoom: () -> Unit,
     onlineSubtitleState: OnlineSubtitleState,
     openSubtitlesSession: OpenSubtitlesSessionState,
     subtitleAppearance: SubtitleAppearanceSettings,
@@ -253,7 +276,6 @@ private fun DesktopQuickMenuSheet(
     onLeavePlayerToOpenSubtitles: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var activeTab by remember { mutableStateOf(DesktopQuickTab.SUBTITLES) }
     var showCustomise by remember { mutableStateOf(false) }
     var showLeavePlayerPrompt by remember { mutableStateOf(false) }
     val tracks by player.tracks.collectAsState()
@@ -300,7 +322,7 @@ private fun DesktopQuickMenuSheet(
                     ExpressiveConnectedGroup(
                         options = DesktopQuickTab.entries,
                         selectedOption = activeTab,
-                        onSelect = { activeTab = it },
+                        onSelect = onTabSelected,
                         label = { it.label },
                         icon = { it.icon },
                         minHeight = 40.dp,
@@ -387,7 +409,7 @@ private fun DesktopQuickMenuSheet(
                                     }
                                 }
 
-                                // right: Sync, Style & OpenSubtitles
+                                // right: Sync, Style & OpenSubtitles :/
                                 Column(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -602,59 +624,87 @@ private fun DesktopQuickMenuSheet(
                         }
 
                         DesktopQuickTab.VIDEO -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                QuickMenuVideoResizeMode.entries.forEach { option ->
-                                    val selected = option.media3Mode == videoResizeMode
-                                    val tileShape = RoundedCornerShape(24.dp)
-                                    androidx.compose.material3.Surface(
-                                        onClick = { onVideoResizeModeSelected(option.media3Mode) },
-                                        shape = tileShape,
-                                        color = if (selected) ApertureTheme.colorScheme.primaryContainer else ApertureTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = if (selected) ApertureTheme.colorScheme.onPrimaryContainer else ApertureTheme.colorScheme.onSurface,
-                                        border = BorderStroke(
-                                            width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.25f),
-                                        ),
-                                        modifier = Modifier.weight(1f).height(148.dp).pointerHoverIcon(PointerIcon.Hand),
+                                val rows = listOf(
+                                    listOf(VideoZoomMode.ORIGINAL, VideoZoomMode.FIT, VideoZoomMode.FILL),
+                                    listOf(VideoZoomMode.MANUAL, VideoZoomMode.STRETCH),
+                                )
+                                rows.forEach { rowModes ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Column(
-                                            modifier = Modifier.fillMaxSize().padding(18.dp),
-                                            verticalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                ExpressiveShapeMedallion(
-                                                    shape = apertureExpressiveShape(option.label),
-                                                    containerColor = if (selected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.surfaceContainerHighest,
-                                                    contentColor = if (selected) ApertureTheme.colorScheme.onPrimary else ApertureTheme.colorScheme.onSurface,
-                                                    size = 38.dp,
-                                                ) {
-                                                    Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(19.dp))
+                                        rowModes.forEach { option ->
+                                            val selected = option == videoZoomSettings.mode
+                                            val tileShape = RoundedCornerShape(24.dp)
+                                            val description = if (option == VideoZoomMode.MANUAL) {
+                                                if (selected || !videoZoomSettings.manual.isDefault()) {
+                                                    "${videoZoomSettings.manual.summary()} · Click to adjust"
+                                                } else {
+                                                    option.description
                                                 }
-                                                if (selected) {
-                                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = ApertureTheme.colorScheme.primary)
-                                                }
+                                            } else option.description
+                                            val icon = when (option) {
+                                                VideoZoomMode.ORIGINAL -> Icons.Rounded.CenterFocusStrong
+                                                VideoZoomMode.FIT -> Icons.Rounded.FitScreen
+                                                VideoZoomMode.FILL -> Icons.Rounded.CropFree
+                                                VideoZoomMode.MANUAL -> Icons.Rounded.Tune
+                                                VideoZoomMode.STRETCH -> Icons.Rounded.AspectRatio
                                             }
-                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text(
-                                                    option.label,
-                                                    style = MaterialTheme.typography.titleMedium.copy(
-                                                        fontFamily = ApertureBrandFontFamily,
-                                                        fontWeight = FontWeight.Bold,
-                                                    ),
-                                                )
-                                                Text(
-                                                    option.description,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = if (selected) ApertureTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                                    else ApertureTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                            androidx.compose.material3.Surface(
+                                                onClick = {
+                                                    if (option == VideoZoomMode.MANUAL) onOpenManualZoom()
+                                                    else onVideoZoomModeSelected(option)
+                                                },
+                                                shape = tileShape,
+                                                color = if (selected) ApertureTheme.colorScheme.primaryContainer else ApertureTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = if (selected) ApertureTheme.colorScheme.onPrimaryContainer else ApertureTheme.colorScheme.onSurface,
+                                                border = BorderStroke(
+                                                    width = if (selected) 2.dp else 1.dp,
+                                                    color = if (selected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.25f),
+                                                ),
+                                                modifier = Modifier.weight(1f).fillMaxHeight().pointerHoverIcon(PointerIcon.Hand),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxSize().padding(18.dp),
+                                                    verticalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        ExpressiveShapeMedallion(
+                                                            shape = apertureExpressiveShape(option.label),
+                                                            containerColor = if (selected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.surfaceContainerHighest,
+                                                            contentColor = if (selected) ApertureTheme.colorScheme.onPrimary else ApertureTheme.colorScheme.onSurface,
+                                                            size = 38.dp,
+                                                        ) {
+                                                            Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
+                                                        }
+                                                        if (selected) {
+                                                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = ApertureTheme.colorScheme.primary)
+                                                        }
+                                                    }
+                                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Text(
+                                                            option.label,
+                                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                                fontFamily = ApertureBrandFontFamily,
+                                                                fontWeight = FontWeight.Bold,
+                                                            ),
+                                                        )
+                                                        Text(
+                                                            description,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = if (selected) ApertureTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                                            else ApertureTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1427,21 +1477,156 @@ private fun QuickMenuPlaybackPage(player: PlayerEngine, firstFocusRequester: Foc
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun QuickMenuVideoPage(selectedResizeMode: Int, firstFocusRequester: FocusRequester, onSelected: (Int) -> Unit, onClose: () -> Unit) {
-    val options = QuickMenuVideoResizeMode.entries
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+private fun QuickMenuVideoPage(
+    zoomSettings: VideoZoomSettings,
+    firstFocusRequester: FocusRequester,
+    manualFocusRequester: FocusRequester,
+    onSelected: (VideoZoomMode) -> Unit,
+    onOpenManualZoom: () -> Unit,
+    onClose: () -> Unit
+) {
+    val fitRequester = remember { FocusRequester() }
+    val fillRequester = remember { FocusRequester() }
+    val stretchRequester = remember { FocusRequester() }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.AspectRatio, contentDescription = null)
             Spacer(Modifier.width(10.dp))
             Text("Video", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = ApertureBrandFontFamily, fontWeight = FontWeight.Bold))
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            options.forEachIndexed { index, option ->
-                val selected = option.media3Mode == selectedResizeMode
-                Surface(onClick = { onSelected(option.media3Mode) }, modifier = Modifier.weight(1f).then(if (index == 0) Modifier.focusRequester(firstFocusRequester) else Modifier).closeQuickMenuOnUp(onClose), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(22.dp)), colors = ClickableSurfaceDefaults.colors(containerColor = if (selected) ApertureTheme.colorScheme.primaryContainer else ApertureTheme.colorScheme.surfaceContainerHigh, contentColor = if (selected) ApertureTheme.colorScheme.onPrimaryContainer else ApertureTheme.colorScheme.onSurface, focusedContainerColor = ApertureTheme.colorScheme.primary, focusedContentColor = ApertureTheme.colorScheme.onPrimary, pressedContainerColor = ApertureTheme.colorScheme.primary, pressedContentColor = ApertureTheme.colorScheme.onPrimary)) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(option.label, style = MaterialTheme.typography.titleMedium.copy(fontFamily = ApertureBrandFontFamily, fontWeight = FontWeight.Bold)); Text(option.description) }
-                }
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickMenuVideoOptionCard(
+                option = VideoZoomMode.ORIGINAL,
+                description = VideoZoomMode.ORIGINAL.description,
+                selected = zoomSettings.mode == VideoZoomMode.ORIGINAL,
+                onClick = { onSelected(VideoZoomMode.ORIGINAL) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(firstFocusRequester)
+                    .closeQuickMenuOnUp(onClose)
+                    .focusProperties {
+                        left = firstFocusRequester
+                        right = fitRequester
+                        down = manualFocusRequester
+                    }
+            )
+            QuickMenuVideoOptionCard(
+                option = VideoZoomMode.FIT,
+                description = VideoZoomMode.FIT.description,
+                selected = zoomSettings.mode == VideoZoomMode.FIT,
+                onClick = { onSelected(VideoZoomMode.FIT) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(fitRequester)
+                    .closeQuickMenuOnUp(onClose)
+                    .focusProperties {
+                        left = firstFocusRequester
+                        right = fillRequester
+                        down = manualFocusRequester
+                    }
+            )
+            QuickMenuVideoOptionCard(
+                option = VideoZoomMode.FILL,
+                description = VideoZoomMode.FILL.description,
+                selected = zoomSettings.mode == VideoZoomMode.FILL,
+                onClick = { onSelected(VideoZoomMode.FILL) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(fillRequester)
+                    .closeQuickMenuOnUp(onClose)
+                    .focusProperties {
+                        left = fitRequester
+                        right = fillRequester
+                        down = stretchRequester
+                    }
+            )
+        }
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val manualDescription = if (zoomSettings.mode == VideoZoomMode.MANUAL || !zoomSettings.manual.isDefault()) {
+                zoomSettings.manual.summary()
+            } else {
+                VideoZoomMode.MANUAL.description
             }
+            QuickMenuVideoOptionCard(
+                option = VideoZoomMode.MANUAL,
+                description = manualDescription,
+                selected = zoomSettings.mode == VideoZoomMode.MANUAL,
+                onClick = onOpenManualZoom,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(manualFocusRequester)
+                    .focusProperties {
+                        up = firstFocusRequester
+                        left = manualFocusRequester
+                        right = stretchRequester
+                        down = manualFocusRequester
+                    }
+            )
+            QuickMenuVideoOptionCard(
+                option = VideoZoomMode.STRETCH,
+                description = VideoZoomMode.STRETCH.description,
+                selected = zoomSettings.mode == VideoZoomMode.STRETCH,
+                onClick = { onSelected(VideoZoomMode.STRETCH) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(stretchRequester)
+                    .focusProperties {
+                        up = fillRequester
+                        left = manualFocusRequester
+                        right = stretchRequester
+                        down = stretchRequester
+                    }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun QuickMenuVideoOptionCard(
+    option: VideoZoomMode,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(22.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) ApertureTheme.colorScheme.primaryContainer else ApertureTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (selected) ApertureTheme.colorScheme.onPrimaryContainer else ApertureTheme.colorScheme.onSurface,
+            focusedContainerColor = ApertureTheme.colorScheme.primary,
+            focusedContentColor = ApertureTheme.colorScheme.onPrimary,
+            pressedContainerColor = ApertureTheme.colorScheme.primary,
+            pressedContentColor = ApertureTheme.colorScheme.onPrimary
+        )
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                option.label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = ApertureBrandFontFamily,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

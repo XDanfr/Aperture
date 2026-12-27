@@ -3,12 +3,12 @@ package me.xdan.aperture.ui.screen.player
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/** Draws the engine's video. [resizeMode] is one of [VideoResizeModes]. */
+/** Draws the engine's video with the selected [zoomSettings] */
 @Composable
 expect fun PlayerVideoSurface(
     output: Any?,
     useGLSurface: Boolean,
-    resizeMode: Int,
+    zoomSettings: VideoZoomSettings,
     modifier: Modifier = Modifier
 )
 

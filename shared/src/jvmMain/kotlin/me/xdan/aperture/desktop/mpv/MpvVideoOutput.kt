@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.xdan.aperture.platform.Log
-import me.xdan.aperture.ui.screen.player.VideoResizeModes
+import me.xdan.aperture.ui.screen.player.VideoZoomMode
+import me.xdan.aperture.ui.screen.player.VideoZoomSettings
+import me.xdan.aperture.ui.screen.player.computeVideoTargetRect
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.ColorAlphaType
@@ -43,8 +45,11 @@ internal class MpvVideoOutput(private val lib: LibMpv, private val mpv: Pointer)
     @Volatile private var running = true
     @Volatile private var targetWidth = 0
     @Volatile private var targetHeight = 0
-    /** Crop to fill, done here rather than with mpv's panscan (see [setResizeMode]) */
-    @Volatile private var zoom = false
+    /** Active zoom/scaling mode, handled here rather than with mpv's panscan (see [setZoomSettings]) */
+    @Volatile private var zoomSettings = VideoZoomSettings()
+    @Volatile private var videoDisplayWidth = 0f
+    @Volatile private var videoDisplayHeight = 0f
+    @Volatile private var lastKeepAspect: Boolean? = null
 
     private var front: Bitmap? = null
     private var back: Bitmap? = null
@@ -138,33 +143,71 @@ internal class MpvVideoOutput(private val lib: LibMpv, private val mpv: Pointer)
     }
 
     /**
-     * the bitmap size to render at. When zooming, mpv stretches the frame (keepaspect=no) into a
-     * bitmap with the video's own shape that covers the view, and [draw] crops off the overflow
+     * The bitmap size to render at. For [VideoZoomMode.FILL], mpv renders into a bitmap with the
+     * video's own shape that covers the view and [draw] crops the overflow. For
+     * [VideoZoomMode.ORIGINAL] and [VideoZoomMode.MANUAL], mpv renders into the video's own shape
+     * with no baked-in letterbox bars and [draw] positions, scales, and clips it onto the canvas
      */
     private fun renderSize(): Pair<Int, Int>? {
         val viewW = targetWidth
         val viewH = targetHeight
         if (viewW <= 0 || viewH <= 0) return null
-        if (!zoom) return viewW to viewH
-        val aspect = videoAspect() ?: return viewW to viewH
-        var w = viewW.toFloat()
-        var h = w / aspect
-        if (h < viewH) {
-            h = viewH.toFloat()
-            w = h * aspect
+        refreshVideoDisplaySize()
+        val mode = zoomSettings.mode
+        val aspect = videoAspect()
+        val useUnstretchedVideoShape = (mode == VideoZoomMode.FILL || mode == VideoZoomMode.ORIGINAL || mode == VideoZoomMode.MANUAL) && aspect != null
+        val keepAspect = when {
+            mode == VideoZoomMode.STRETCH -> false
+            useUnstretchedVideoShape -> false
+            else -> true
+        }
+        if (keepAspect != lastKeepAspect) {
+            lastKeepAspect = keepAspect
+            lib.mpv_set_property_string(mpv, "keepaspect", if (keepAspect) "yes" else "no")
+        }
+        if (aspect == null || !useUnstretchedVideoShape) return viewW to viewH
+        val w: Float
+        val h: Float
+        if (mode == VideoZoomMode.FILL) {
+            if (viewW.toFloat() / viewH > aspect) {
+                w = viewW.toFloat()
+                h = w / aspect
+            } else {
+                h = viewH.toFloat()
+                w = h * aspect
+            }
+        } else {
+            if (aspect >= viewW.toFloat() / viewH) {
+                w = viewW.toFloat()
+                h = w / aspect
+            } else {
+                h = viewH.toFloat()
+                w = h * aspect
+            }
         }
         val scale = min(1f, min(MAX_RENDER_WIDTH / w, MAX_RENDER_HEIGHT / h))
         return (w * scale).roundToInt().coerceAtLeast(1) to (h * scale).roundToInt().coerceAtLeast(1)
     }
 
-    private fun videoAspect(): Float? {
-        val ptr = lib.mpv_get_property_string(mpv, "video-params/aspect") ?: return null
+    private fun refreshVideoDisplaySize() {
+        val dw = floatProperty("video-params/dw") ?: floatProperty("video-params/w")
+        val dh = floatProperty("video-params/dh") ?: floatProperty("video-params/h")
+        if (dw != null && dh != null && dw > 0f && dh > 0f) {
+            videoDisplayWidth = dw
+            videoDisplayHeight = dh
+        }
+    }
+
+    private fun floatProperty(name: String): Float? {
+        val ptr = lib.mpv_get_property_string(mpv, name) ?: return null
         return try {
             ptr.getString(0).toFloatOrNull()?.takeIf { it > 0f && it.isFinite() }
         } finally {
             lib.mpv_free(ptr)
         }
     }
+
+    private fun videoAspect(): Float? = floatProperty("video-params/aspect")
 
     private fun newBitmap(width: Int, height: Int): Bitmap {
         // rows aligned to 64 bytes let mpv use its fast SIMD paths
@@ -176,44 +219,74 @@ internal class MpvVideoOutput(private val lib: LibMpv, private val mpv: Pointer)
 
     /** Draws the latest frame into [dst] on [canvas]. Called on the UI thread. */
     fun draw(canvas: Canvas, dst: Rect) {
+        val settings = zoomSettings
         swapLock.withLock {
             val frame = front ?: return
             val fw = frame.width.toFloat()
             val fh = frame.height.toFloat()
             var src = Rect.makeWH(fw, fh)
-            if (zoom && dst.width > 0f && dst.height > 0f) {
-                val dstAspect = dst.width / dst.height
-                src = if (fw / fh > dstAspect) {
-                    val cw = fh * dstAspect
-                    Rect.makeXYWH((fw - cw) / 2f, 0f, cw, fh)
-                } else {
-                    val ch = fw / dstAspect
-                    Rect.makeXYWH(0f, (fh - ch) / 2f, fw, ch)
+            var targetDst = dst
+            var clipToViewport = false
+            when (settings.mode) {
+                VideoZoomMode.FILL -> if (dst.width > 0f && dst.height > 0f) {
+                    val dstAspect = dst.width / dst.height
+                    src = if (fw / fh > dstAspect) {
+                        val cw = fh * dstAspect
+                        Rect.makeXYWH((fw - cw) / 2f, 0f, cw, fh)
+                    } else {
+                        val ch = fw / dstAspect
+                        Rect.makeXYWH(0f, (fh - ch) / 2f, fw, ch)
+                    }
                 }
+                VideoZoomMode.ORIGINAL, VideoZoomMode.MANUAL -> {
+                    val rect = computeVideoTargetRect(
+                        settings = settings,
+                        viewportWidth = dst.width,
+                        viewportHeight = dst.height,
+                        videoDisplayWidth = videoDisplayWidth,
+                        videoDisplayHeight = videoDisplayHeight
+                    )
+                    if (rect != null) {
+                        targetDst = Rect.makeXYWH(rect.left, rect.top, rect.width, rect.height)
+                        clipToViewport = true
+                    }
+                }
+                VideoZoomMode.FIT, VideoZoomMode.STRETCH -> Unit
             }
-            Image.makeFromBitmap(frame).use { image ->
-                canvas.drawImageRect(
-                    image,
-                    src,
-                    dst,
-                    FilterMipmap(FilterMode.LINEAR, MipmapMode.NONE),
-                    paint,
-                    true
-                )
+            if (clipToViewport) {
+                canvas.save()
+                canvas.clipRect(dst)
+            }
+            try {
+                Image.makeFromBitmap(frame).use { image ->
+                    canvas.drawImageRect(
+                        image,
+                        src,
+                        targetDst,
+                        FilterMipmap(FilterMode.LINEAR, MipmapMode.NONE),
+                        paint,
+                        true
+                    )
+                }
+            } finally {
+                if (clipToViewport) {
+                    canvas.restore()
+                }
             }
         }
     }
 
     /**
-     * Fit, stretch or crop to fill; [mode] is one of [VideoResizeModes]
+     * original, fit, crop-to-fill, manual zoom, or stretch
      *
      * zoom never uses mpv's panscan: the software renderer crops the source frame at whatever
      * offset panscan gives, and an odd offset on a 4:2:0 frame trips an assertion in
      * mp_image_crop that aborts the whole app
      */
-    fun setResizeMode(mode: Int) {
-        zoom = mode == VideoResizeModes.ZOOM
-        lib.mpv_set_property_string(mpv, "keepaspect", if (mode == VideoResizeModes.FILL || zoom) "no" else "yes")
+    fun setZoomSettings(settings: VideoZoomSettings) {
+        if (zoomSettings == settings) return
+        zoomSettings = settings
+        lastKeepAspect = null
         lib.mpv_set_property_string(mpv, "panscan", "0")
         requestRender()
     }
