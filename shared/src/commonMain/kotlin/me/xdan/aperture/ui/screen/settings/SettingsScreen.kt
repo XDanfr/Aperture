@@ -1,34 +1,37 @@
 package me.xdan.aperture.ui.screen.settings
 
-import androidx.tv.material3.textInputFocusTracking
 import me.xdan.aperture.platform.AppBuild
 import me.xdan.aperture.ui.theme.seasonalSnowCap
 import androidx.compose.runtime.mutableIntStateOf
-import org.koin.compose.viewmodel.koinViewModel
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -39,32 +42,33 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.People
-import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.SortByAlpha
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewModule
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,57 +76,60 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import me.xdan.aperture.resources.Res
-import me.xdan.aperture.resources.tmdb_logo
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import me.xdan.aperture.ui.platform.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
-import me.xdan.aperture.data.update.UpdateCheckState
 import me.xdan.aperture.data.subtitles.OpenSubtitlesSessionState
-import androidx.compose.material3.LinearWavyProgressIndicator
-import me.xdan.aperture.ui.component.expressive.ExpressiveSlider
-import me.xdan.aperture.ui.component.expressive.ExpressiveToggle
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import me.xdan.aperture.data.update.UpdateCheckState
+import me.xdan.aperture.domain.model.AmbientBrandPlacement
+import me.xdan.aperture.domain.model.AmbientModeType
+import me.xdan.aperture.resources.Res
+import me.xdan.aperture.resources.tmdb_logo
+import me.xdan.aperture.ui.component.SponsorVerificationDialog
+import me.xdan.aperture.ui.component.ThemePickerDialog
 import me.xdan.aperture.ui.component.expressive.ExpressiveShapeMedallion
+import me.xdan.aperture.ui.component.expressive.ExpressiveToggle
 import me.xdan.aperture.ui.component.expressive.MorphOriginTracker
 import me.xdan.aperture.ui.component.expressive.apertureExpressiveShape
 import me.xdan.aperture.ui.platform.PlatformVerticalScrollbar
 import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
-import me.xdan.aperture.ui.theme.ApertureThemeOptions
-import me.xdan.aperture.ui.component.ThemePickerDialog
-import me.xdan.aperture.domain.repository.MediaFolder
-import me.xdan.aperture.domain.model.AmbientBrandPlacement
-import me.xdan.aperture.domain.model.AmbientModeType
-import me.xdan.aperture.ui.component.SponsorVerificationDialog
-import kotlin.math.roundToInt
+import me.xdan.aperture.ui.theme.tokens.ApertureCornerRadius
+import me.xdan.aperture.ui.theme.tokens.MotionFeel
+import me.xdan.aperture.ui.theme.tokens.nestedRadius
+import me.xdan.aperture.ui.theme.tokens.segmentedItemShape
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -139,6 +146,7 @@ fun SettingsScreen(
     val spotlightSettings by viewModel.spotlightSettings.collectAsState()
     val selectedThemeId by viewModel.themeId.collectAsState()
     val seasonalTouches by viewModel.seasonalTouches.collectAsState()
+    val motionFeelId by viewModel.motionFeel.collectAsState()
     val expressiveFlourishes by viewModel.expressiveFlourishes.collectAsState()
     val includeDiscoverInAllAz by viewModel.includeDiscoverInAllAz.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
@@ -204,6 +212,14 @@ fun SettingsScreen(
     var selectedSection by remember { mutableStateOf(initialSection) }
     val sectionRequesters = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     val rightPaneFirstItemRequester = remember { FocusRequester() }
+    var focusEntryRequestId by remember { mutableIntStateOf(0) }
+
+    fun enterSectionPane(section: SettingsSection) {
+        selectedSection = section
+        if (!usesMouse) {
+            focusEntryRequestId++
+        }
+    }
 
     LaunchedEffect(restoreFocusKey) {
         if (restoreFocusKey != null) {
@@ -289,6 +305,28 @@ fun SettingsScreen(
                 onClick = { showThemes = true },
             )
         )
+        run {
+            val currentMotionFeel = MotionFeel.fromId(motionFeelId)
+            val isExpressive = currentMotionFeel == MotionFeel.EXPRESSIVE
+            add(
+                SettingRowSpec(
+                    section = SettingsSection.APPEARANCE,
+                    focusKey = SETTINGS_MOTION_FEEL_FOCUS_KEY,
+                    title = "Motion feel",
+                    subtitle = "${currentMotionFeel.label} · ${currentMotionFeel.description}",
+                    badge = currentMotionFeel.label,
+                    icon = Icons.Rounded.Animation,
+                    onClick = {
+                        viewModel.setMotionFeel(
+                            if (isExpressive) MotionFeel.CALM.id else MotionFeel.EXPRESSIVE.id
+                        )
+                    },
+                    trailingContent = {
+                        ExpressiveToggle(checked = isExpressive, onCheckedChange = null, isFocused = false)
+                    },
+                )
+            )
+        }
         add(
             SettingRowSpec(
                 section = SettingsSection.APPEARANCE,
@@ -707,6 +745,28 @@ fun SettingsScreen(
         }
     }
 
+    // deterministically enter the detail pane whenever the user moves right or selects a category,
+    // even if they are re-entering the same category after scrolling down (where index 0 was disposed).
+    LaunchedEffect(focusEntryRequestId) {
+        if (focusEntryRequestId == 0) return@LaunchedEffect
+        val firstEnabledIdx = visibleRows.indexOfFirst { it.enabled }.coerceAtLeast(0)
+        val firstEnabledKey = visibleRows.getOrNull(firstEnabledIdx)?.let { "${it.section.name}:${it.focusKey}" }
+        val isFirstVisible = firstEnabledKey != null &&
+            listState.layoutInfo.visibleItemsInfo.any { it.key == firstEnabledKey }
+        if (isFirstVisible && runCatching { rightPaneFirstItemRequester.requestFocus() }.isSuccess) {
+            return@LaunchedEffect
+        }
+        listState.scrollToItem(0)
+        withFrameNanos { }
+        repeat(8) {
+            if (runCatching { rightPaneFirstItemRequester.requestFocus() }.isSuccess) {
+                return@LaunchedEffect
+            }
+            delay(16)
+            withFrameNanos { }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Row(
             modifier = Modifier
@@ -751,18 +811,17 @@ fun SettingsScreen(
                         itemCount = countIncludingSponsor,
                         selected = isSelected,
                         drawerFocusRequester = drawerFocusRequester,
-                        rightFocusRequester = rightPaneFirstItemRequester,
                         focusRequester = sectionRequester,
                         entryFocusRequester = attachEntry,
                         onFocused = {
                             if (!usesMouse) selectedSection = section
                             onContentFocused(sectionRequester)
                         },
+                        onEnterSection = {
+                            enterSectionPane(section)
+                        },
                         onClick = {
-                            selectedSection = section
-                            if (!usesMouse) {
-                                runCatching { rightPaneFirstItemRequester.requestFocus() }
-                            }
+                            enterSectionPane(section)
                         },
                     )
                 }
@@ -795,7 +854,7 @@ fun SettingsScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp, end = if (usesMouse) 12.dp else 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         item(key = "header_$paneKey") {
                             if (paneSection != null) {
@@ -831,11 +890,12 @@ fun SettingsScreen(
                         val firstEnabledIdx = paneRows.indexOfFirst { it.enabled }.coerceAtLeast(0)
                         itemsIndexed(paneRows, key = { _, row -> "${row.section.name}:${row.focusKey}" }) { idx, row ->
                             val isActivePane = paneKey == targetState
-                            val rowFocusRequester = when {
-                                isActivePane && restoreFocusKey == row.focusKey -> contentEntryFocusRequester
-                                isActivePane && idx == firstEnabledIdx -> rightPaneFirstItemRequester
-                                else -> null
-                            }
+                            val restoreRequester = if (isActivePane && restoreFocusKey == row.focusKey) {
+                                contentEntryFocusRequester
+                            } else null
+                            val entryRequester = if (isActivePane && idx == firstEnabledIdx) {
+                                rightPaneFirstItemRequester
+                            } else null
                             val subtitleText = if (paneIsSearch) {
                                 "${row.section.title} · ${row.subtitle}"
                             } else {
@@ -845,10 +905,13 @@ fun SettingsScreen(
                                 title = row.title,
                                 subtitle = subtitleText,
                                 icon = row.icon,
+                                segmentIndex = idx,
+                                segmentCount = paneRows.size,
                                 enabled = row.enabled,
                                 badge = row.badge,
                                 drawerFocusRequester = if (!usesMouse) activeCategoryRequester else null,
-                                focusRequester = rowFocusRequester,
+                                focusRequester = restoreRequester,
+                                entryFocusRequester = entryRequester,
                                 onFocused = { requester ->
                                     onFocusKeyChanged(row.focusKey)
                                     onContentFocused(requester)
@@ -1089,6 +1152,7 @@ private const val SETTINGS_COMPANION_FOCUS_KEY = "companion"
 private const val SETTINGS_PROFILES_FOCUS_KEY = "profiles"
 private const val SETTINGS_JELLYFIN_FOCUS_KEY = "jellyfin"
 private const val SETTINGS_THEME_FOCUS_KEY = "theme"
+private const val SETTINGS_MOTION_FEEL_FOCUS_KEY = "motion_feel"
 private const val SETTINGS_SEASONAL_TOUCHES_FOCUS_KEY = "seasonal_touches"
 private const val SETTINGS_EXPRESSIVE_FLOURISHES_FOCUS_KEY = "expressive_flourishes"
 private const val SETTINGS_SIDEBAR_FOCUS_KEY = "sidebar"
@@ -1109,601 +1173,6 @@ private const val SETTINGS_LICENCES_FOCUS_KEY = "licences"
 private const val SETTINGS_TMDB_FOCUS_KEY = "tmdb"
 private const val SETTINGS_CLEAR_CACHE_FOCUS_KEY = "clear_cache"
 private const val SETTINGS_DONATE_FOCUS_KEY = "donate"
-
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun MediaFoldersDialog(
-    folders: List<MediaFolder>,
-    message: String?,
-    pickerAvailable: Boolean,
-    onAdd: () -> Unit,
-    onRemove: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val addFocusRequester = remember { FocusRequester() }
-    val doneFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(pickerAvailable) {
-        delay(80)
-        runCatching {
-            if (pickerAvailable) addFocusRequester.requestFocus() else doneFocusRequester.requestFocus()
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier.width(760.dp),
-                shape = ApertureTheme.shapes.dialog,
-                colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(ApertureTheme.spacing.huge)) {
-                    Text("Media folders", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(ApertureTheme.spacing.small))
-                    Text(
-                        "Choose folders on USB drives or other storage. Aperture keeps read access after a restart.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                    )
-                    if (!pickerAvailable) {
-                        Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                        Text(
-                            "This device does not include Android's system folder picker. Aperture will still scan any USB media that Android adds to its media library.",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    if (message != null) {
-                        Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                        Text(message, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.height(ApertureTheme.spacing.large))
-
-                    if (folders.isEmpty()) {
-                        Text(
-                            "No extra folders selected. Internal media scanning still works as before.",
-                            modifier = Modifier.padding(vertical = ApertureTheme.spacing.large),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 330.dp),
-                            verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)
-                        ) {
-                            items(folders, key = { it.uri }) { folder ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = SurfaceDefaults.colors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.width(500.dp)) {
-                                            Text(folder.name, style = MaterialTheme.typography.titleMedium)
-                                            Text(
-                                                if (folder.isAvailable) "Available" else "Drive unavailable",
-                                                color = if (folder.isAvailable) {
-                                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.error
-                                                }
-                                            )
-                                        }
-                                        OutlinedButton(onClick = { onRemove(folder.uri) }) {
-                                            Text("Remove")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(ApertureTheme.spacing.large))
-                    Row(
-                        modifier = Modifier.align(Alignment.End),
-                        horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
-                    ) {
-                        Button(
-                            onClick = onAdd,
-                            enabled = pickerAvailable,
-                            modifier = Modifier.focusRequester(addFocusRequester)
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                            Spacer(Modifier.width(ApertureTheme.spacing.small))
-                            Text("Add folder")
-                        }
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.focusRequester(doneFocusRequester)
-                        ) { Text("Done") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EnginePickerDialog(
-    selectedEngine: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val firstRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(80); runCatching { firstRequester.requestFocus() } }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = ApertureTheme.shapes.dialog) {
-            Column(Modifier.width(560.dp).padding(ApertureTheme.spacing.large), verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)) {
-                Text("Playback Engine", style = MaterialTheme.typography.headlineSmall)
-                Text("Choose how videos are decoded. 'Auto' will use hardware when possible.")
-                listOf(
-                    "auto" to ("Auto (Recommended)" to "Automatically switch to software if hardware fails."),
-                    "exoplayer" to ("Stable (ExoPlayer)" to "Force the standard Media3 player engine."),
-                    "compatibility" to ("Compatibility (Experimental)" to "Force software-based decoding for problematic files.")
-                ).forEachIndexed { index, (mode, copy) ->
-                    Surface(
-                        onClick = { onSelect(mode) },
-                        modifier = Modifier.fillMaxWidth().then(
-                            if (index == 0) Modifier.focusRequester(firstRequester) else Modifier
-                        ),
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (mode == selectedEngine) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    ) {
-                        Column(Modifier.padding(18.dp)) {
-                            Text(copy.first, style = MaterialTheme.typography.titleMedium)
-                            Text(copy.second, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
-            }
-        }
-    }
-}
-@Composable
-private fun ShowLayoutDialog(
-    selectedMode: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val firstRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(80); runCatching { firstRequester.requestFocus() } }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = ApertureTheme.shapes.dialog) {
-            Column(Modifier.width(560.dp).padding(ApertureTheme.spacing.large), verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)) {
-                Text("TV show layout", style = MaterialTheme.typography.headlineSmall)
-                Text("You can switch layouts without rescanning your library.")
-                listOf(
-                    "grouped" to ("Grouped shows" to "One poster per show; choose a season and episode in its popup."),
-                    "episodes" to ("Episode rows" to "The current layout, with every season and episode shown on the page.")
-                ).forEachIndexed { index, (mode, copy) ->
-                    Surface(
-                        onClick = { onSelect(mode) },
-                        modifier = Modifier.fillMaxWidth().then(
-                            if (index == 0) Modifier.focusRequester(firstRequester) else Modifier
-                        ),
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (mode == selectedMode) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                    ) {
-                        Column(Modifier.padding(18.dp)) {
-                            Text(copy.first, style = MaterialTheme.typography.titleMedium)
-                            Text(copy.second, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubtitleAppearanceDialog(
-    initial: SubtitleAppearanceSettings,
-    onSave: (SubtitleAppearanceSettings) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var settings by remember(initial) { mutableStateOf(initial) }
-    val firstRequester = remember { FocusRequester() }
-    val colours = listOf("white", "yellow", "cyan")
-    val previewTextColour = subtitlePreviewColour(settings.colour)
-    LaunchedEffect(Unit) { delay(80); runCatching { firstRequester.requestFocus() } }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.width(840.dp).heightIn(max = 820.dp),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(Modifier.padding(ApertureTheme.spacing.large), verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)) {
-                Text("Subtitle Appearance", style = MaterialTheme.typography.headlineSmall)
-                PreferenceSlider(
-                    title = "Text size",
-                    value = settings.textScale,
-                    onValueChange = { settings = settings.copy(textScale = it) },
-                    valueRange = 0.7f..1.6f,
-                    valueText = "${(settings.textScale * 100).toInt()}%",
-                    focusRequester = firstRequester
-                )
-                PreferenceSlider(
-                    title = "Background opacity",
-                    value = settings.backgroundOpacity,
-                    onValueChange = { settings = settings.copy(backgroundOpacity = it) },
-                    valueRange = 0f..0.9f,
-                    valueText = "${(settings.backgroundOpacity * 100).toInt()}%"
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Text colour", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        colours.forEach { colourName ->
-                            val selected = settings.colour == colourName
-                            Surface(
-                                onClick = { settings = settings.copy(colour = colourName) },
-                                modifier = Modifier.size(56.dp),
-                                shape = ClickableSurfaceDefaults.shape(CircleShape),
-                                colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    }
-                                ),
-                                scale = ClickableSurfaceDefaults.scale(
-                                    focusedScale = 1.1f,
-                                    pressedScale = 0.94f
-                                ),
-                                border = ClickableSurfaceDefaults.border(
-                                    focusedBorder = Border(
-                                        border = androidx.compose.foundation.BorderStroke(
-                                            2.dp,
-                                            MaterialTheme.colorScheme.primary
-                                        ),
-                                        shape = CircleShape
-                                    )
-                                )
-                            ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Box(
-                                        Modifier
-                                            .size(32.dp)
-                                            .background(subtitlePreviewColour(colourName), CircleShape)
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
-                                                CircleShape
-                                            )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Surface(
-                    modifier = Modifier.fillMaxWidth().height(80.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = SurfaceDefaults.colors(containerColor = Color(0xFF17171B))
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize().padding(ApertureTheme.spacing.small),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "This is a subtitle.",
-                            modifier = Modifier
-                                .background(
-                                    Color(0xFF0C0C0E).copy(
-                                        alpha = settings.backgroundOpacity.coerceIn(0f, 0.9f)
-                                    ),
-                                    RoundedCornerShape(6.dp)
-                                )
-                                .padding(horizontal = 14.dp, vertical = 7.dp),
-                            color = previewTextColour,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = (36f * settings.textScale).sp,
-                                lineHeight = (44f * settings.textScale).sp
-                            ),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.align(Alignment.End).padding(top = ApertureTheme.spacing.small),
-                    horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
-                ) {
-                    OutlinedButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(onClick = { onSave(settings) }) { Text("Save") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreferenceSlider(
-    title: String,
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    valueRange: ClosedFloatingPointRange<Float>,
-    valueText: String,
-    focusRequester: FocusRequester? = null
-) {
-    var isFocused by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            ExpressiveSlider(
-                value = value,
-                onValueChange = onValueChange,
-                valueRange = valueRange,
-                isFocused = isFocused,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { isFocused = it.isFocused }
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            )
-            Text(
-                valueText,
-                modifier = Modifier.width(64.dp),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-private fun subtitlePreviewColour(colour: String): Color = when (colour) {
-    "yellow" -> Color.Yellow
-    "cyan" -> Color.Cyan
-    else -> Color.White
-}
-
-@Composable
-private fun HiddenMediaDialog(
-    media: List<me.xdan.aperture.data.local.entity.MediaEntity>,
-    onUnhide: (Long) -> Unit,
-    onDismiss: () -> Unit,
-    title: String = "Hidden Media",
-    explanation: String = "Hidden titles stay out of Home, Search, Movies, Shows and My List.",
-    emptyText: String = "Nothing is hidden.",
-    actionLabel: String = "Unhide"
-) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.width(660.dp).height(560.dp),
-            shape = ApertureTheme.shapes.dialog
-        ) {
-            Column(Modifier.padding(ApertureTheme.spacing.huge)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall)
-                Text(explanation)
-                Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                if (media.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(emptyText)
-                    }
-                } else {
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
-                        items(media, key = { it.id }) { item ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = ApertureTheme.spacing.small),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                Button(onClick = { onUnhide(item.id) }) { Text(actionLabel) }
-                            }
-                        }
-                    }
-                }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OpenSubtitlesAccountDialog(
-    state: OpenSubtitlesSessionState,
-    onLogin: (String, String) -> Unit,
-    onLogout: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    val usernameFocusRequester = remember { FocusRequester() }
-    val closeFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(state) {
-        delay(80)
-        runCatching {
-            if (state is OpenSubtitlesSessionState.SignedIn) {
-                closeFocusRequester.requestFocus()
-            } else {
-                usernameFocusRequester.requestFocus()
-            }
-        }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = ApertureTheme.shapes.dialog) {
-            Column(Modifier.width(560.dp).padding(ApertureTheme.spacing.huge)) {
-                Text("OpenSubtitles.com", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(ApertureTheme.spacing.small))
-                Text(
-                    "Sign in with your OpenSubtitles.com account to search and download subtitles. Aperture stores the 24-hour session token, never your password.",
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                )
-                Spacer(Modifier.height(ApertureTheme.spacing.large))
-
-                when (state) {
-                    is OpenSubtitlesSessionState.SignedIn -> {
-                        Text("Signed in as ${state.username}")
-                    }
-                    else -> {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = username,
-                            onValueChange = { username = it },
-                            label = { androidx.compose.material3.Text("Username") },
-                            singleLine = true,
-                            enabled = state != OpenSubtitlesSessionState.SigningIn,
-                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f),
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(usernameFocusRequester)
-                                .textInputFocusTracking()
-                        )
-                        Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                        androidx.compose.material3.OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { androidx.compose.material3.Text("Password") },
-                            singleLine = true,
-                            enabled = state != OpenSubtitlesSessionState.SigningIn,
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth().textInputFocusTracking(),
-                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f),
-                                cursorColor = MaterialTheme.colorScheme.primary,
-                                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                        )
-                        if (state is OpenSubtitlesSessionState.Error) {
-                            Spacer(Modifier.height(ApertureTheme.spacing.small))
-                            Text(state.message, color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(ApertureTheme.spacing.large))
-                Row(
-                    Modifier.align(Alignment.End),
-                    horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.focusRequester(closeFocusRequester)
-                    ) { Text("Close") }
-                    if (state is OpenSubtitlesSessionState.SignedIn) {
-                        Button(onClick = onLogout) { Text("Sign out") }
-                    } else {
-                        Button(
-                            onClick = { onLogin(username, password) },
-                            enabled = state != OpenSubtitlesSessionState.SigningIn
-                        ) {
-                            Text(if (state == OpenSubtitlesSessionState.SigningIn) "Signing in…" else "Sign in")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun UpdateDialog(
-    state: UpdateCheckState,
-    onInstall: (UpdateCheckState.Available) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val closeFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        delay(80)
-        runCatching { closeFocusRequester.requestFocus() }
-    }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = ApertureTheme.shapes.dialog) {
-            Column(Modifier.width(500.dp).padding(ApertureTheme.spacing.large)) {
-                Text("Aperture updates", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                Text(
-                    when (state) {
-                        UpdateCheckState.Idle, UpdateCheckState.Checking -> "Checking the latest GitHub release…"
-                        is UpdateCheckState.Current -> "You're up to date on ${state.version}."
-                        is UpdateCheckState.Available -> if (state.apkUrl != null) {
-                            "${state.version} is available and can be installed directly."
-                        } else {
-                            "${state.version} is available, but this release has no APK asset."
-                        }
-                        is UpdateCheckState.PermissionRequired -> "Allow Aperture to install unknown apps, return here, then continue."
-                        is UpdateCheckState.Downloading -> "Downloading ${state.update.version}… ${(state.progress * 100).toInt()}%"
-                        is UpdateCheckState.Installing -> "Opening Android's installer for ${state.version}…"
-                        is UpdateCheckState.Error -> state.message
-                    }
-                )
-                if (state is UpdateCheckState.Checking || state == UpdateCheckState.Idle) {
-                    Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                    LinearWavyProgressIndicator(
-                        color = ApertureTheme.colorScheme.primary,
-                        trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (state is UpdateCheckState.Downloading) {
-                    Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                    LinearWavyProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
-                        color = ApertureTheme.colorScheme.primary,
-                        trackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Spacer(Modifier.height(ApertureTheme.spacing.large))
-                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
-                    androidx.tv.material3.OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.focusRequester(closeFocusRequester)
-                    ) { Text("Close") }
-                    if (state is UpdateCheckState.Available) {
-                        Button(onClick = { onInstall(state) }) {
-                            Text(if (state.apkUrl != null) "Download & install" else "Open release")
-                        }
-                    }
-                    if (state is UpdateCheckState.PermissionRequired) {
-                        Button(onClick = { onInstall(state.update) }) { Text("Continue") }
-                    }
-                }
-            }
-        }
-    }
-}
 
 private enum class SettingsSection(
     val title: String,
@@ -1761,6 +1230,7 @@ private fun settingsSectionForFocusKey(key: String?): SettingsSection = when (ke
     SETTINGS_OPEN_SUBTITLES_FOCUS_KEY -> SettingsSection.ACCOUNTS
 
     SETTINGS_THEME_FOCUS_KEY,
+    SETTINGS_MOTION_FEEL_FOCUS_KEY,
     SETTINGS_SPOTLIGHT_STYLE_FOCUS_KEY,
     SETTINGS_SEASONAL_TOUCHES_FOCUS_KEY,
     SETTINGS_EXPRESSIVE_FLOURISHES_FOCUS_KEY,
@@ -1803,89 +1273,159 @@ private fun SettingsSectionTile(
     itemCount: Int,
     selected: Boolean,
     drawerFocusRequester: FocusRequester?,
-    rightFocusRequester: FocusRequester,
     focusRequester: FocusRequester,
     entryFocusRequester: FocusRequester?,
     onFocused: () -> Unit,
+    onEnterSection: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val tileShape = RoundedCornerShape(if (selected) 24.dp else 18.dp)
-    val containerColor = when {
-        selected -> ApertureTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
-        else -> Color.Transparent
-    }
-    val contentColor = when {
-        selected -> ApertureTheme.colorScheme.primary
-        else -> ApertureTheme.colorScheme.onSurface
-    }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val active = focused || hovered
+
+    val focusProgress by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "sectionFocusProgress",
+    )
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "sectionPressProgress",
+    )
+    val corner by animateDpAsState(
+        targetValue = if (selected || active) 22.dp else 16.dp,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "sectionCorner",
+    )
+    val tileShape = RoundedCornerShape(corner)
+    val selectedFill = lerp(ApertureTheme.colorScheme.surfaceContainerLow, ApertureTheme.colorScheme.primary, 0.24f)
+    val baseFill by animateColorAsState(
+        targetValue = if (selected) selectedFill else Color.Transparent,
+        animationSpec = ApertureTheme.motion.brandFastEffects(),
+        label = "sectionBaseFill",
+    )
+    val highlightFill = lerp(
+        ApertureTheme.colorScheme.surfaceContainerHigh,
+        ApertureTheme.colorScheme.primary,
+        if (usesMouse) 0.22f else 0.34f,
+    )
+    val cardScale = 1f + (if (usesMouse) 0.005f else 0.014f) * focusProgress - 0.02f * pressProgress
+    val pillProgress = if (selected && !active) 0.65f else focusProgress
+
     Surface(
         onClick = onClick,
+        interactionSource = interaction,
         shape = ClickableSurfaceDefaults.shape(tileShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = containerColor,
-            contentColor = contentColor,
-            focusedContainerColor = ApertureTheme.colorScheme.primaryContainer,
-            focusedContentColor = ApertureTheme.colorScheme.onPrimaryContainer,
-            pressedContainerColor = ApertureTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-            pressedContentColor = ApertureTheme.colorScheme.onPrimaryContainer,
+            containerColor = baseFill,
+            contentColor = if (selected) ApertureTheme.colorScheme.onSurface else ApertureTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+            focusedContainerColor = baseFill,
+            focusedContentColor = ApertureTheme.colorScheme.onSurface,
+            pressedContainerColor = baseFill,
+            pressedContentColor = ApertureTheme.colorScheme.onSurface,
         ),
-        scale = ClickableSurfaceDefaults.scale(
-            focusedScale = if (usesMouse) 1.01f else 1.02f,
-            pressedScale = 0.985f,
-        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 1.0f),
         border = ClickableSurfaceDefaults.border(
-            border = if (selected) {
-                Border(
-                    border = BorderStroke(1.5.dp, ApertureTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                    shape = tileShape,
-                )
-            } else Border.None,
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, ApertureTheme.colorScheme.primary),
-                shape = tileShape,
-            ),
+            border = Border.None,
+            focusedBorder = Border.None,
+            pressedBorder = Border.None,
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                Modifier.focusProperties {
-                    if (!usesMouse && drawerFocusRequester != null) left = drawerFocusRequester
-                    if (!usesMouse) right = rightFocusRequester
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .then(if (usesMouse) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+            .onPreviewKeyEvent { keyEvent ->
+                if (!usesMouse && keyEvent.key == Key.DirectionRight) {
+                    if (keyEvent.type == KeyEventType.KeyDown) {
+                        onEnterSection()
+                    }
+                    true
+                } else {
+                    false
                 }
+            }
+            .then(
+                if (!usesMouse && drawerFocusRequester != null) {
+                    Modifier.focusProperties { left = drawerFocusRequester }
+                } else Modifier
             )
             .focusRequester(focusRequester)
             .then(if (entryFocusRequester != null) Modifier.focusRequester(entryFocusRequester) else Modifier)
             .onFocusChanged { if (it.isFocused) onFocused() },
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(tileShape),
         ) {
-            ExpressiveShapeMedallion(
-                shape = apertureExpressiveShape(section.title),
-                containerColor = if (selected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (selected) ApertureTheme.colorScheme.onPrimary else ApertureTheme.colorScheme.primary,
-                size = 36.dp,
-            ) {
-                Icon(section.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            if (focusProgress > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = focusProgress.coerceIn(0f, 1f)
+                            scaleX = 0.94f + 0.06f * focusProgress
+                            translationX = -(1f - focusProgress) * 24f
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .background(highlightFill)
+                )
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = section.title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = ApertureBrandFontFamily,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    ),
-                    color = if (selected) ApertureTheme.colorScheme.onSurface else ApertureTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                    maxLines = 1,
+            if (pillProgress > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 5.dp)
+                        .width(3.5.dp)
+                        .height(26.dp)
+                        .graphicsLayer {
+                            alpha = pillProgress.coerceIn(0f, 1f)
+                            scaleY = pillProgress.coerceIn(0f, 1f)
+                        }
+                        .clip(CircleShape)
+                        .background(ApertureTheme.colorScheme.primary)
                 )
-                Text(
-                    text = "$itemCount ${if (itemCount == 1) "option" else "options"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    maxLines = 1,
-                )
+            }
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .graphicsLayer {
+                        translationX = focusProgress * 4f
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ExpressiveShapeMedallion(
+                    shape = apertureExpressiveShape(section.title),
+                    containerColor = if (selected || active) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = if (selected || active) ApertureTheme.colorScheme.onPrimary else ApertureTheme.colorScheme.primary,
+                    size = 36.dp,
+                ) {
+                    Icon(section.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = section.title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = if (selected || active) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                        color = ApertureTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "$itemCount ${if (itemCount == 1) "option" else "options"}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (selected || active) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -1916,13 +1456,13 @@ private fun SettingsCategoryHeader(
             if (count != null) {
                 Box(
                     modifier = Modifier
-                        .background(ApertureTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                        .background(ApertureTheme.colorScheme.primaryContainer, CircleShape)
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "$count",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = ApertureTheme.colorScheme.primary,
+                        style = ApertureTheme.typography.numericLabel.copy(fontWeight = FontWeight.SemiBold),
+                        color = ApertureTheme.colorScheme.onPrimaryContainer,
                     )
                 }
             }
@@ -1942,16 +1482,69 @@ private fun SettingsItem(
     subtitle: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    segmentIndex: Int = 0,
+    segmentCount: Int = 1,
     enabled: Boolean = true,
     badge: String? = null,
     drawerFocusRequester: FocusRequester? = null,
     focusRequester: FocusRequester? = null,
+    entryFocusRequester: FocusRequester? = null,
     onFocused: (FocusRequester) -> Unit = {},
     trailingContent: @Composable (() -> Unit)? = null
 ) {
     val internalFocusRequester = remember { FocusRequester() }
     val externalFocusRequester = focusRequester?.takeUnless { it == FocusRequester.Default }
-    val tileShape = RoundedCornerShape(22.dp)
+    val paneEntryFocusRequester = entryFocusRequester?.takeUnless { it == FocusRequester.Default }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val active = focused || hovered
+
+    val focusProgress by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "settingFocusProgress",
+    )
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = "settingPressProgress",
+    )
+
+    val outerCorner = 24.dp
+    val innerCorner = 6.dp
+    val focusedInnerCorner = 16.dp
+    val isFirst = segmentIndex == 0
+    val isLast = segmentIndex == segmentCount - 1
+    val topTarget = if (isFirst) outerCorner else if (active) focusedInnerCorner else innerCorner
+    val bottomTarget = if (isLast) outerCorner else if (active) focusedInnerCorner else innerCorner
+    val topCorner by animateDpAsState(topTarget, ApertureTheme.motion.brandFastSpatial(), label = "settingTopCorner")
+    val bottomCorner by animateDpAsState(bottomTarget, ApertureTheme.motion.brandFastSpatial(), label = "settingBottomCorner")
+    val tileShape = RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+    val snowInset = if (isFirst || segmentCount == 1) {
+        nestedRadius(outerCorner, 2.dp)
+    } else {
+        innerCorner
+    }
+
+    val baseFill = ApertureTheme.colorScheme.surfaceContainerHigh
+    val highlightFill = lerp(
+        ApertureTheme.colorScheme.surfaceContainerHigh,
+        ApertureTheme.colorScheme.primary,
+        if (usesMouse) 0.22f else 0.34f,
+    )
+    val pressedFill = lerp(
+        ApertureTheme.colorScheme.surfaceContainerHigh,
+        ApertureTheme.colorScheme.primary,
+        0.44f,
+    )
+    val cardScale = 1f + (if (usesMouse) 0.005f else 0.014f) * focusProgress - 0.022f * pressProgress
 
     var snowShed by remember { mutableIntStateOf(0) }
     val itemCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -1962,10 +1555,16 @@ private fun SettingsItem(
             onClick()
         },
         enabled = enabled,
+        interactionSource = interaction,
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .then(if (usesMouse && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .onGloballyPositioned { coords -> itemCoords[0] = if (coords.isAttached) coords else null }
-            .seasonalSnowCap(cornerInset = 20.dp, maxHeight = 5.2.dp, shedVersion = snowShed, seedBias = title.hashCode(), catchChance = 0.50f)
+            .seasonalSnowCap(cornerInset = snowInset, maxHeight = 5.2.dp, shedVersion = snowShed, seedBias = title.hashCode(), catchChance = 0.50f)
             .then(
                 if (drawerFocusRequester != null) {
                     Modifier.focusProperties { left = drawerFocusRequester }
@@ -1977,252 +1576,126 @@ private fun SettingsItem(
             .then(
                 if (externalFocusRequester != null) Modifier.focusRequester(externalFocusRequester) else Modifier
             )
+            .then(
+                if (paneEntryFocusRequester != null) Modifier.focusRequester(paneEntryFocusRequester) else Modifier
+            )
             .onFocusChanged {
                 if (it.isFocused) onFocused(internalFocusRequester)
             },
         shape = ClickableSurfaceDefaults.shape(tileShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = ApertureTheme.colorScheme.surfaceContainerLow,
+            containerColor = baseFill,
             contentColor = ApertureTheme.colorScheme.onSurface,
-            focusedContainerColor = ApertureTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = baseFill,
             focusedContentColor = ApertureTheme.colorScheme.onSurface,
-            pressedContainerColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+            pressedContainerColor = baseFill,
             pressedContentColor = ApertureTheme.colorScheme.onSurface,
         ),
-        scale = ClickableSurfaceDefaults.scale(
-            focusedScale = if (usesMouse) 1.005f else 1.015f,
-            pressedScale = 0.99f
-        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f, pressedScale = 1.0f),
         border = ClickableSurfaceDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.24f)),
-                shape = tileShape,
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(
-                    2.dp,
-                    ApertureTheme.colorScheme.primary
-                ),
-                shape = tileShape
-            )
-        )
+            border = Border.None,
+            focusedBorder = Border.None,
+            pressedBorder = Border.None,
+        ),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(tileShape),
         ) {
-            ExpressiveShapeMedallion(
-                shape = apertureExpressiveShape(title),
-                containerColor = ApertureTheme.colorScheme.primaryContainer,
-                contentColor = ApertureTheme.colorScheme.onPrimaryContainer,
-                size = 42.dp,
-            ) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = ApertureBrandFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ApertureTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.alpha(if (enabled) 0.85f else 0.48f)
-                )
-            }
-            if (badge != null) {
-                Spacer(Modifier.width(10.dp))
+            if (focusProgress > 0.005f) {
                 Box(
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = focusProgress.coerceIn(0f, 1f)
+                            scaleX = 0.94f + 0.06f * focusProgress
+                            translationX = -(1f - focusProgress) * 28f
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .background(highlightFill)
+                )
+            }
+            if (pressProgress > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = pressProgress.coerceIn(0f, 1f) * 0.6f }
+                        .background(pressedFill)
+                )
+            }
+            if (focusProgress > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 6.dp)
+                        .width(4.dp)
+                        .height(34.dp)
+                        .graphicsLayer {
+                            alpha = focusProgress.coerceIn(0f, 1f)
+                            scaleY = focusProgress.coerceIn(0f, 1f)
+                        }
+                        .clip(CircleShape)
+                        .background(ApertureTheme.colorScheme.primary)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+                    .graphicsLayer {
+                        translationX = focusProgress * 6f
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressiveShapeMedallion(
+                    shape = apertureExpressiveShape(title),
+                    containerColor = if (active) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.primaryContainer,
+                    contentColor = if (active) ApertureTheme.colorScheme.onPrimary else ApertureTheme.colorScheme.onPrimaryContainer,
+                    size = 42.dp,
                 ) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = ApertureBrandFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ApertureTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.alpha(if (enabled) 0.85f else 0.48f)
                     )
                 }
-            }
-            Spacer(Modifier.width(12.dp))
-            if (trailingContent != null) {
-                trailingContent()
-            } else if (enabled) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun LicencesDialog(onDismiss: () -> Unit) {
-    val closeFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        delay(80)
-        closeFocusRequester.requestFocus()
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier.width(560.dp),
-                shape = ApertureTheme.shapes.dialog,
-                colors = SurfaceDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Column(modifier = Modifier.padding(ApertureTheme.spacing.huge)) {
-                    Text("Open Source Licences", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                    Text("• Nova Video Player (Archos)")
-                    Text("• laposa/media-player")
-                    Text("• AndroidX Media3")
-                    Text("• NextLib Media3 FFmpeg extensions (GPLv3)")
-                    Text("• FFmpeg")
-                    Text("• Jetpack Compose")
-                    Text("• Coil")
-                    Text("• Retrofit, OkHttp and Moshi")
-                    Text("• Outfit typeface (SIL Open Font License 1.1)")
-                    Spacer(Modifier.height(ApertureTheme.spacing.large))
-                    Button(
-                        onClick = onDismiss,
+                if (badge != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.End)
-                            .focusRequester(closeFocusRequester)
+                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text("Close")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun SpotlightDaysDialog(
-    initialDays: Int,
-    onSave: (Int) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var days by remember(initialDays) { mutableStateOf(initialDays.coerceIn(1, 365)) }
-    val decreaseFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        delay(80)
-        decreaseFocusRequester.requestFocus()
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier.width(520.dp),
-                shape = ApertureTheme.shapes.dialog,
-                colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(ApertureTheme.spacing.huge),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Finished Spotlight exclusion", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(ApertureTheme.spacing.small))
-                    Text(
-                        "Choose how long completed titles stay out of Spotlight.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                    )
-                    Spacer(Modifier.height(ApertureTheme.spacing.large))
-                    
-                    var isSliderFocused by remember { mutableStateOf(false) }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExpressiveSlider(
-                            value = days.toFloat(),
-                            onValueChange = { days = it.roundToInt() },
-                            valueRange = 1f..365f,
-                            isFocused = isSliderFocused,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { isSliderFocused = it.isFocused }
-                                .focusRequester(decreaseFocusRequester)
-                        )
                         Text(
-                            text = "$days days",
-                            style = MaterialTheme.typography.displaySmall,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
-                    
-                    Spacer(Modifier.height(ApertureTheme.spacing.large))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small),
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        androidx.tv.material3.OutlinedButton(onClick = onDismiss) { Text("Cancel") }
-                        Button(onClick = { onSave(days) }) { Text("Save") }
-                    }
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun PrivacyDialog(onDismiss: () -> Unit) {
-    var page by remember { mutableIntStateOf(0) }
-    val first = remember { FocusRequester() }
-    val pages = remember { listOf(
-        "Your library" to "Aperture reads videos you permit it to access and folders you select. Library entries, favourites, hidden items, settings and watch progress stay in app storage. Your video files are not uploaded by Aperture. Removing a folder revokes its library access; Android Settings lets you revoke video permission or clear app data.",
-        "Online metadata" to "Library preparation sends titles derived from filenames and available year or episode information to The Movie Database (TMDB) to find descriptions and artwork. Artwork requests also reach TMDB. These services receive network information such as your IP address. Do not grant media access if you do not want this automatic metadata lookup.",
-        "Subtitles and accounts" to "OpenSubtitles is optional. Signing in sends your username and password to OpenSubtitles over HTTPS. Aperture stores a session token, username and expiry, not your password, and excludes that session from Android backup. Subtitle searches and downloads contact OpenSubtitles. Sign out in Subtitle Settings to remove the local session. Aperture does not create an Aperture account.",
-        "Backups and removal" to "Android may back up library data and preferences under your device backup settings. Clear app storage or uninstall Aperture to remove local data; manage cloud backups separately in Android or your Google Account. External services control their own retention and account deletion. Aperture has no advertising or analytics SDK configured." +
-            if (me.xdan.aperture.platform.AppBuild.SIDELOAD_UPDATES_ENABLED) " This sideload build contacts GitHub to check releases. Optional sponsorship verification contacts GitHub; APK updates are downloaded only when requested." else " Updates for this build are managed by Google Play. GitHub sponsorship and APK updates are disabled.",
-        "Contact" to "Developer: XDanfr. Updated 23 October 2026. For privacy questions, use github.com/XDanfr/Aperture/issues. Do not post passwords, tokens or private filenames publicly. Third-party services handle their own retention and account requests. Aperture does not sell user data."
-    ) }
-    LaunchedEffect(page) { first.requestFocus() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.width(620.dp), shape = ApertureTheme.shapes.dialog,
-            colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(ApertureTheme.spacing.huge)) {
-                Text("Privacy · ${page + 1}/${pages.size}", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(16.dp))
-                Text(pages[page].first, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
-                Text(pages[page].second, style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Button(onClick = onDismiss, modifier = Modifier.focusRequester(first)) { Text("Close") }
-                    if (page > 0) Button(onClick = { page-- }) { Text("Previous") }
-                    if (page < pages.lastIndex) Button(onClick = { page++ }) { Text("Next") }
+                Spacer(Modifier.width(12.dp))
+                if (trailingContent != null) {
+                    trailingContent()
+                } else if (enabled) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = if (active) 0.95f else 0.65f),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }

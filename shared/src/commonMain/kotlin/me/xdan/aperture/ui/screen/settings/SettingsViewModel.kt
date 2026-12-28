@@ -59,7 +59,12 @@ class SettingsViewModel constructor(
     val seasonalTouches = userPreferencesRepository.seasonalTouches.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        true
+        me.xdan.aperture.ui.theme.SeasonalSchedule.isSeasonalSeason()
+    )
+    val motionFeel = userPreferencesRepository.motionFeel.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        me.xdan.aperture.ui.theme.tokens.MotionFeel.EXPRESSIVE.id
     )
     val expressiveFlourishes = userPreferencesRepository.expressiveFlourishes.stateIn(
         viewModelScope,
@@ -246,6 +251,10 @@ class SettingsViewModel constructor(
 
     fun setSeasonalTouches(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setSeasonalTouches(enabled) }
+    }
+
+    fun setMotionFeel(feel: String) {
+        viewModelScope.launch { userPreferencesRepository.setMotionFeel(feel) }
     }
 
     fun setShowPresentationMode(mode: String) {

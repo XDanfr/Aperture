@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.xdan.aperture.ui.platform.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
@@ -43,10 +41,11 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import me.xdan.aperture.ui.component.expressive.ExpressiveSlider
+import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 @Composable
-fun QuickMenuSubtitleAppearanceDialog(
+fun SubtitleAppearanceDialog(
     initial: SubtitleAppearanceSettings,
     onSave: (SubtitleAppearanceSettings) -> Unit,
     onDismiss: () -> Unit
@@ -54,7 +53,7 @@ fun QuickMenuSubtitleAppearanceDialog(
     var settings by remember(initial) { mutableStateOf(initial) }
     val firstRequester = remember { FocusRequester() }
     val colours = listOf("white", "yellow", "cyan")
-    val previewTextColour = quickMenuSubtitlePreviewColour(settings.colour)
+    val previewTextColour = subtitlePreviewColour(settings.colour)
 
     LaunchedEffect(Unit) {
         delay(80)
@@ -62,13 +61,16 @@ fun QuickMenuSubtitleAppearanceDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.width(840.dp).heightIn(max = 820.dp), shape = RoundedCornerShape(24.dp)) {
+        Surface(
+            modifier = Modifier.width(840.dp).heightIn(max = 820.dp),
+            shape = ApertureTheme.shapes.dialog
+        ) {
             Column(
                 Modifier.padding(ApertureTheme.spacing.large),
                 verticalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
             ) {
                 Text("Subtitle Appearance", style = MaterialTheme.typography.headlineSmall)
-                QuickMenuSubtitleAppearanceSlider(
+                SubtitleAppearanceSlider(
                     title = "Text size",
                     value = settings.textScale,
                     onValueChange = { settings = settings.copy(textScale = it) },
@@ -76,7 +78,7 @@ fun QuickMenuSubtitleAppearanceDialog(
                     valueText = "${(settings.textScale * 100).toInt()}%",
                     focusRequester = firstRequester
                 )
-                QuickMenuSubtitleAppearanceSlider(
+                SubtitleAppearanceSlider(
                     title = "Background opacity",
                     value = settings.backgroundOpacity,
                     onValueChange = { settings = settings.copy(backgroundOpacity = it) },
@@ -107,7 +109,7 @@ fun QuickMenuSubtitleAppearanceDialog(
                                     Box(
                                         Modifier
                                             .size(32.dp)
-                                            .background(quickMenuSubtitlePreviewColour(colourName), CircleShape)
+                                            .background(subtitlePreviewColour(colourName), CircleShape)
                                             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f), CircleShape)
                                     )
                                 }
@@ -148,7 +150,7 @@ fun QuickMenuSubtitleAppearanceDialog(
 }
 
 @Composable
-private fun QuickMenuSubtitleAppearanceSlider(
+private fun SubtitleAppearanceSlider(
     title: String,
     value: Float,
     onValueChange: (Float) -> Unit,
@@ -168,12 +170,17 @@ private fun QuickMenuSubtitleAppearanceSlider(
                 modifier = Modifier.weight(1f).onFocusChanged { isFocused = it.isFocused }
                     .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             )
-            Text(valueText, modifier = Modifier.width(64.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(
+                valueText,
+                modifier = Modifier.width(64.dp),
+                style = ApertureTheme.typography.numericLabel,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
 
-private fun quickMenuSubtitlePreviewColour(colour: String): Color = when (colour) {
+private fun subtitlePreviewColour(colour: String): Color = when (colour) {
     "yellow" -> Color.Yellow
     "cyan" -> Color.Cyan
     else -> Color.White
