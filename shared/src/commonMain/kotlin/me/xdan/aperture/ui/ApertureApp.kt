@@ -118,6 +118,7 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
     val mainViewModel: me.xdan.aperture.ui.MainViewModel = koinViewModel()
     val themeId by mainViewModel.themeId.collectAsState()
     val seasonalTouches by mainViewModel.seasonalTouches.collectAsState()
+    val motionFeelId by mainViewModel.motionFeel.collectAsState()
     val dynamicAccentArgb by mainViewModel.dynamicAccentArgb.collectAsState()
     val updateState by mainViewModel.updateState.collectAsState()
     val onboardingCompleted by mainViewModel.isOnboardingCompleted.collectAsState()
@@ -227,7 +228,8 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
     ApertureTheme(
         themeId = themeId,
         dynamicAccent = dynamicAccentArgb?.let { androidx.compose.ui.graphics.Color(it) },
-        phoneColors = themePhone?.colors
+        phoneColors = themePhone?.colors,
+        motionFeel = me.xdan.aperture.ui.theme.tokens.MotionFeel.fromId(motionFeelId)
     ) {
         val brandMotion = ApertureTheme.motion
         val backstack = me.xdan.aperture.ui.navigation.rememberDestinationBackStack()

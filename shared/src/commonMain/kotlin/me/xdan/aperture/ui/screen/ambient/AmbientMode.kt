@@ -67,6 +67,7 @@ import me.xdan.aperture.ui.component.ApertureBrandPalette
 import me.xdan.aperture.ui.component.artworkApertureBrandPalette
 import me.xdan.aperture.ui.component.currentApertureBrandPalette
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
+import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.seasonalSnowCap
 import me.xdan.aperture.util.BackdropImageUsage
 import me.xdan.aperture.util.backdropImageSpec
@@ -563,7 +564,7 @@ private fun AmbientClock(
     ) {
         Text(
             text = time,
-            style = MaterialTheme.typography.headlineMedium,
+            style = ApertureTheme.typography.clockDisplay,
             color = Color.White.copy(alpha = 0.90f)
         )
     }

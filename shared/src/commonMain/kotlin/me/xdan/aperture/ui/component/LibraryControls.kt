@@ -38,6 +38,7 @@ import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
+import me.xdan.aperture.ui.theme.tokens.connectedSegmentCorners
 
 /** which sorts and filters a library can offer; local files have no ratings or genres, for example. */
 data class LibraryOptions(
@@ -145,10 +146,19 @@ fun LibraryControlsRow(
                     )
                 }
             }
-            FilterToggle("Unwatched", query.unwatchedOnly) { onUpdate { it.copy(unwatchedOnly = !it.unwatchedOnly) } }
-            FilterToggle("Favourites", query.favouritesOnly) { onUpdate { it.copy(favouritesOnly = !it.favouritesOnly) } }
-            if (options.offerUhd) {
-                FilterToggle("4K", query.uhdOnly) { onUpdate { it.copy(uhdOnly = !it.uhdOnly) } }
+            val toggleCount = if (options.offerUhd) 3 else 2
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                FilterToggle("Unwatched", query.unwatchedOnly, index = 0, count = toggleCount) {
+                    onUpdate { it.copy(unwatchedOnly = !it.unwatchedOnly) }
+                }
+                FilterToggle("Favourites", query.favouritesOnly, index = 1, count = toggleCount) {
+                    onUpdate { it.copy(favouritesOnly = !it.favouritesOnly) }
+                }
+                if (options.offerUhd) {
+                    FilterToggle("4K", query.uhdOnly, index = 2, count = toggleCount) {
+                        onUpdate { it.copy(uhdOnly = !it.uhdOnly) }
+                    }
+                }
             }
             if (options.genres.isNotEmpty() || query.genre != null) {
                 PickerButton(Icons.Rounded.FilterList, query.genre ?: "Genre", query.genre != null) { showGenres = true }
@@ -259,10 +269,25 @@ private fun DesktopExpressivePillChip(
  * a filled one would drop it into the grid
  */
 @Composable
-private fun FilterToggle(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun FilterToggle(
+    label: String,
+    selected: Boolean,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit
+) {
+    val restingShape = connectedSegmentCorners(index = index, count = count, selected = selected)
     FilterChip(
         selected = selected,
         onClick = onClick,
+        shape = FilterChipDefaults.shape(
+            shape = restingShape,
+            focusedShape = CircleShape,
+            pressedShape = CircleShape,
+            selectedShape = CircleShape,
+            focusedSelectedShape = CircleShape,
+            pressedSelectedShape = CircleShape
+        ),
         leadingIcon = if (selected) {
             { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
         } else null

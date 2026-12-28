@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import me.xdan.aperture.data.local.entity.ProfileEntity.Companion.DEFAULT_ID as DEFAULT_PROFILE_ID
 import me.xdan.aperture.ui.theme.DefaultThemeId
+import me.xdan.aperture.ui.theme.SeasonalSchedule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import me.xdan.aperture.domain.repository.UserPreferencesRepository
@@ -19,7 +20,8 @@ import me.xdan.aperture.domain.model.AmbientModeType
 
 /** Backed by the `user_prefs` Preferences DataStore each platform creates */
 class UserPreferencesRepositoryImpl(
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<Preferences>,
+    private val currentYearMonth: () -> Pair<Int, Int> = SeasonalSchedule::currentYearMonth
 ) : UserPreferencesRepository {
 
     private val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -27,6 +29,8 @@ class UserPreferencesRepositoryImpl(
     private val FINISHED_SPOTLIGHT_EXCLUSION_DAYS = ProfileKey("finished_spotlight_exclusion_days", ::intPreferencesKey)
     private val ROUNDED_SPOTLIGHT = ProfileKey("rounded_spotlight", ::booleanPreferencesKey)
     private val SEASONAL_TOUCHES = ProfileKey("seasonal_touches", ::booleanPreferencesKey)
+    private val SEASONAL_TOUCHES_PERIOD = ProfileKey("seasonal_touches_period", ::stringPreferencesKey)
+    private val MOTION_FEEL = ProfileKey("motion_feel", ::stringPreferencesKey)
     private val EXPRESSIVE_FLOURISHES = ProfileKey("expressive_flourishes", ::booleanPreferencesKey)
     private val INCLUDE_DISCOVER_IN_ALL_AZ = ProfileKey("include_discover_in_all_az", ::booleanPreferencesKey)
     private val THEME_ID = ProfileKey("theme_id", ::stringPreferencesKey)
@@ -61,7 +65,8 @@ class UserPreferencesRepositoryImpl(
     private fun <T> Preferences.profileKey(key: ProfileKey<T>): Preferences.Key<T> = key.of(activeProfile())
 
     private val profileKeys = listOf(
-        HIDE_FINISHED_FROM_SPOTLIGHT, FINISHED_SPOTLIGHT_EXCLUSION_DAYS, ROUNDED_SPOTLIGHT, SEASONAL_TOUCHES, EXPRESSIVE_FLOURISHES, INCLUDE_DISCOVER_IN_ALL_AZ, THEME_ID,
+        HIDE_FINISHED_FROM_SPOTLIGHT, FINISHED_SPOTLIGHT_EXCLUSION_DAYS, ROUNDED_SPOTLIGHT,
+        SEASONAL_TOUCHES, SEASONAL_TOUCHES_PERIOD, MOTION_FEEL, EXPRESSIVE_FLOURISHES, INCLUDE_DISCOVER_IN_ALL_AZ, THEME_ID,
         SHOW_PRESENTATION_MODE, SUBTITLE_TEXT_SCALE, SUBTITLE_COLOUR, SUBTITLE_BACKGROUND_OPACITY,
         CLASSIC_PLAYER_CONTROLS, AUTO_SKIP_SEGMENTS
     )
@@ -97,7 +102,18 @@ class UserPreferencesRepositoryImpl(
         .map { preferences -> preferences[preferences.profileKey(HIDE_FINISHED_FROM_SPOTLIGHT)] ?: true }
 
     override val seasonalTouches: Flow<Boolean> = dataStore.data
-        .map { preferences -> preferences[preferences.profileKey(SEASONAL_TOUCHES)] ?: true }
+        .map { preferences ->
+            val (year, month) = currentYearMonth()
+            SeasonalSchedule.resolveSeasonalTouches(
+                storedEnabled = preferences[preferences.profileKey(SEASONAL_TOUCHES)],
+                storedPeriod = preferences[preferences.profileKey(SEASONAL_TOUCHES_PERIOD)],
+                year = year,
+                month1Based = month,
+            )
+        }
+
+    override val motionFeel: Flow<String> = dataStore.data
+        .map { preferences -> preferences[preferences.profileKey(MOTION_FEEL)] ?: me.xdan.aperture.ui.theme.tokens.MotionFeel.EXPRESSIVE.id }
 
     override val expressiveFlourishes: Flow<Boolean> = dataStore.data
         .map { preferences -> preferences[preferences.profileKey(EXPRESSIVE_FLOURISHES)] ?: false }
@@ -254,7 +270,18 @@ class UserPreferencesRepositoryImpl(
     }
 
     override suspend fun setSeasonalTouches(enabled: Boolean) {
-        dataStore.edit { preferences -> preferences[preferences.profileKey(SEASONAL_TOUCHES)] = enabled }
+        val (year, month) = currentYearMonth()
+        dataStore.edit { preferences ->
+            preferences[preferences.profileKey(SEASONAL_TOUCHES)] = enabled
+            preferences[preferences.profileKey(SEASONAL_TOUCHES_PERIOD)] =
+                SeasonalSchedule.seasonPeriod(year, month)
+        }
+    }
+
+    override suspend fun setMotionFeel(feel: String) {
+        dataStore.edit { preferences ->
+            preferences[preferences.profileKey(MOTION_FEEL)] = me.xdan.aperture.ui.theme.tokens.MotionFeel.fromId(feel).id
+        }
     }
 
     override suspend fun setExpressiveFlourishes(enabled: Boolean) {

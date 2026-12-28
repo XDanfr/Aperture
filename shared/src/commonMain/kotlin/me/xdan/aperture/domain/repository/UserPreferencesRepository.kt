@@ -21,6 +21,7 @@ interface UserPreferencesRepository {
     val finishedSpotlightExclusionDays: Flow<Int>
     val roundedSpotlight: Flow<Boolean>
     val seasonalTouches: Flow<Boolean>
+    val motionFeel: Flow<String>
     /** optional decorative Material 3 Expressive flourishes (e.g. spotlight watermark shape). */
     val expressiveFlourishes: Flow<Boolean>
     /** whether Jellyfin Discover libraries are included in Library › All Titles (A–Z) */
@@ -49,6 +50,7 @@ interface UserPreferencesRepository {
     suspend fun setFinishedSpotlightExclusionDays(days: Int)
     suspend fun setRoundedSpotlight(enabled: Boolean)
     suspend fun setSeasonalTouches(enabled: Boolean)
+    suspend fun setMotionFeel(feel: String)
     suspend fun setExpressiveFlourishes(enabled: Boolean)
     suspend fun setIncludeDiscoverInAllAz(enabled: Boolean)
     suspend fun setThemeId(themeId: String)

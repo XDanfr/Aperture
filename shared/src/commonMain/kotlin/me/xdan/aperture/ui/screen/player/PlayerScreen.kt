@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -708,7 +709,7 @@ private fun RowScope.PlaybackOptionsColumn(selectedZoomMode: VideoZoomMode, onZo
         }
         Spacer(Modifier.height(16.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(VideoZoomMode.entries) { zoomMode ->
+            items(VideoZoomMode.entries, key = { it.name }) { zoomMode ->
                 Surface(onClick = { onZoomModeSelected(zoomMode) }, modifier = Modifier.fillMaxWidth(), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)), colors = ClickableSurfaceDefaults.colors(containerColor = if (zoomMode == selectedZoomMode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)) {
                     Column(modifier = Modifier.padding(8.dp)) {
                         Text(zoomMode.label, style = MaterialTheme.typography.bodyMedium)
@@ -737,7 +738,9 @@ private fun RowScope.QuickMenuColumn(title: String, icon: ImageVector, items: Li
             if (onDisable != null && disableLabel != null) item {
                 Surface(onClick = onDisable, modifier = Modifier.fillMaxWidth(), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp))) { Text(disableLabel, modifier = Modifier.padding(8.dp)) }
             }
-            items(items) { item ->
+            itemsIndexed(items, key = { index, item ->
+                if (item is TrackItem) "${item.track.groupId}-${item.index}" else "$index-$item"
+            }) { _, item ->
                 val label = if (item is TrackItem) item.name else item.toString()
                 val isSelected = if (item is TrackItem) item.isSelected else false
                 Surface(onClick = { if (item is TrackItem) onItemSelected(item.track) }, modifier = Modifier.fillMaxWidth(), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)), colors = ClickableSurfaceDefaults.colors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)) {

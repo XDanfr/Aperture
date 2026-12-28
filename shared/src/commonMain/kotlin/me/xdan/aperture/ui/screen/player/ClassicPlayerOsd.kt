@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import me.xdan.aperture.ui.platform.LocalIsFullscreen
 import me.xdan.aperture.ui.platform.LocalToggleFullscreen
+import me.xdan.aperture.ui.theme.ApertureTheme
 import androidx.compose.material3.LoadingIndicator
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -307,8 +308,8 @@ fun ClassicPlayerOsd(
                         .padding(top = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(classicFormatTime(currentPosition), color = Color.White)
-                    Text(classicFormatTime(duration), color = Color.White)
+                    Text(classicFormatTime(currentPosition), style = ApertureTheme.typography.timerMedium, color = Color.White)
+                    Text(classicFormatTime(duration), style = ApertureTheme.typography.timerMedium, color = Color.White)
                 }
 
                 Spacer(Modifier.height(24.dp))
@@ -689,7 +690,7 @@ private fun ClassicPlayerSeekProgress(
                         ChapterPreviewLabel(chapters = chapters, positionMs = previewTime, chapterMode = chapterMode)
                         Text(
                             text = classicFormatTime(previewTime),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = ApertureTheme.typography.timerLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         }

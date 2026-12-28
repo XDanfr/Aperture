@@ -59,7 +59,7 @@ import me.xdan.aperture.ui.component.expressive.bentoGroupShape
 import me.xdan.aperture.ui.platform.BackHandler
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.platform.usesMouse
-import me.xdan.aperture.ui.screen.settings.QuickMenuSubtitleAppearanceDialog
+import me.xdan.aperture.ui.screen.settings.SubtitleAppearanceDialog
 import me.xdan.aperture.ui.screen.settings.SettingsViewModel
 import me.xdan.aperture.ui.screen.settings.SubtitleAppearanceSettings
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
@@ -409,7 +409,7 @@ private fun DesktopQuickMenuSheet(
                                     }
                                 }
 
-                                // right: Sync, Style & OpenSubtitles :/
+                                // right: Sync, Style & OpenSubtitles
                                 Column(
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -447,7 +447,7 @@ private fun DesktopQuickMenuSheet(
                                                 )
                                                 Text(
                                                     formatQuickMenuDelay(subtitleDelayMs),
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    style = ApertureTheme.typography.numericLabel.copy(fontWeight = FontWeight.Bold),
                                                     color = ApertureTheme.colorScheme.primary,
                                                 )
                                             }
@@ -615,7 +615,7 @@ private fun DesktopQuickMenuSheet(
                                         )
                                         Text(
                                             text = "${((if (isMuted) 0f else volume) * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            style = ApertureTheme.typography.numericLabel.copy(fontWeight = FontWeight.Bold),
                                             color = ApertureTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -718,7 +718,7 @@ private fun DesktopQuickMenuSheet(
     }
 
     if (showCustomise) {
-        QuickMenuSubtitleAppearanceDialog(
+        SubtitleAppearanceDialog(
             initial = subtitleAppearance,
             onSave = { onSaveSubtitleAppearance(it); showCustomise = false },
             onDismiss = { showCustomise = false }
@@ -1051,7 +1051,7 @@ private fun QuickMenuSubtitlesPage(
     }
 
     if (showCustomise) {
-        QuickMenuSubtitleAppearanceDialog(
+        SubtitleAppearanceDialog(
             initial = subtitleAppearance,
             onSave = { onSaveSubtitleAppearance(it); showCustomise = false },
             onDismiss = { showCustomise = false }

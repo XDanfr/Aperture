@@ -45,7 +45,13 @@ class MainViewModel constructor(
     val seasonalTouches = userPreferencesRepository.seasonalTouches.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        true
+        me.xdan.aperture.ui.theme.SeasonalSchedule.isSeasonalSeason()
+    )
+
+    val motionFeel = userPreferencesRepository.motionFeel.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        me.xdan.aperture.ui.theme.tokens.MotionFeel.EXPRESSIVE.id
     )
 
     private val _dynamicAccentArgb = MutableStateFlow<Int?>(null)
