@@ -158,6 +158,7 @@ fun FeaturedSpotlightCarousel(
     )
 
     var activeSlideReady by remember { mutableStateOf(false) }
+    var hasShownAnySlide by remember { mutableStateOf(false) }
 
     val spotlightFillProgress = rememberSpotlightAutoAdvanceProgress(
         itemCount = items.size,
@@ -317,6 +318,11 @@ fun FeaturedSpotlightCarousel(
                         animationSpec = tween(260),
                         label = "spotlightSlideAlpha",
                     )
+                    LaunchedEffect(slideReady, contentAlpha) {
+                        if (slideReady && contentAlpha >= 0.99f) {
+                            hasShownAnySlide = true
+                        }
+                    }
 
                     Box(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
@@ -573,7 +579,7 @@ fun FeaturedSpotlightCarousel(
                                 isCard = isCard,
                                 modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha },
                                 fillContainer = true,
-                                showIndicator = true,
+                                showIndicator = !hasShownAnySlide,
                             )
                         }
                     }

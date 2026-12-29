@@ -78,9 +78,17 @@ data class Library(
     }
 
     private val discoverKeys = collections.filter { it.kind == CollectionKind.DISCOVER }.map { it.key }.toSet()
+    private val movieKeys = collections.filter { it.kind == CollectionKind.MOVIES }.map { it.key }.toSet()
+    private val collectionNameByKey = collections.associate { it.key to it.name }
 
     fun collectionOf(media: CompanionMedia): String =
         media.collection ?: if (media.type == CompanionMediaType.EPISODE) FALLBACK_SHOWS else FALLBACK_MOVIES
+
+    fun collectionName(media: CompanionMedia): String? = collectionNameByKey[collectionOf(media)]
+
+    /** true only for non-episode items belonging to a Movies collection (excludes home media, etc.) */
+    fun isMovie(media: CompanionMedia): Boolean =
+        media.type != CompanionMediaType.EPISODE && collectionOf(media) in movieKeys
 
     /** A requestable title: the phone offers Download rather than Play */
     fun isDiscover(media: CompanionMedia): Boolean = collectionOf(media) in discoverKeys
@@ -143,7 +151,7 @@ data class Library(
         }.sortedByDescending { it.dateAdded }
     }
 
-    val movies: List<CompanionMedia> = watchable.filter { it.type != CompanionMediaType.EPISODE }
+    val movies: List<CompanionMedia> = watchable.filter(::isMovie)
         .sortedBy { it.title.lowercase() }
 
     val shows: List<ShowGroup> = watchable.filter { it.type == CompanionMediaType.EPISODE }
@@ -161,7 +169,7 @@ data class Library(
         if (media.type == CompanionMediaType.EPISODE) showByTitle[media.title]?.let(LibraryEntry::Show) ?: LibraryEntry.Movie(media)
         else LibraryEntry.Movie(media)
 
-    /** in-progress titles, one card per show, most recent first :/ */
+    /** in-progress titles, one card per show, most recent first */
     val continueWatching: List<CompanionMedia> = watchable.filter { it.isInProgress }
         .sortedByDescending { it.lastWatchedAt ?: 0 }
         .distinctBy { if (it.type == CompanionMediaType.EPISODE) "show:${it.title}" else "media:${it.id}" }

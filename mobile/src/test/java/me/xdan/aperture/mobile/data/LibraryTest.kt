@@ -48,6 +48,14 @@ class LibraryTest {
     }
 
     @Test
+    fun `Movies only includes items from Movies collections and excludes home media`() {
+        assertEquals(listOf("Heat"), library.movies.map { it.title })
+        assertTrue(library.isMovie(media(-1, "Heat", "library:films")))
+        assertFalse(library.isMovie(media(-2, "Birthday 2019", "library:home")))
+        assertEquals("Home videos", library.collectionName(media(-2, "Birthday 2019", "library:home")))
+    }
+
+    @Test
     fun `an older TV without collections gets Movies and TV shows`() {
         val old = Library(listOf(CompanionMedia(id = 1, type = CompanionMediaType.MOVIE, title = "Alien")))
         assertEquals(listOf(FALLBACK_MOVIES, FALLBACK_SHOWS), old.collections.map { it.key })

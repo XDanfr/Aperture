@@ -1,6 +1,7 @@
 package me.xdan.aperture.mobile.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -15,10 +16,12 @@ import me.xdan.aperture.companion.protocol.PairRequest
 import me.xdan.aperture.companion.protocol.PairResponse
 import me.xdan.aperture.companion.protocol.TvInfo
 import me.xdan.aperture.companion.protocol.TvState
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -69,7 +72,7 @@ class TvClient(private val http: OkHttpClient) {
             .header("Authorization", "Bearer ${tv.token}")
             .header("Accept", "text/event-stream")
             .build()
-        streamingHttp.newCall(request).execute().use { response ->
+        executeCancellable(streamingHttp.newCall(request)) { response ->
             if (!response.isSuccessful) throw TvApiException(response.code, null)
             val source = response.body!!.source()
             var event: String? = null
@@ -109,7 +112,7 @@ class TvClient(private val http: OkHttpClient) {
             token?.let { header("Authorization", "Bearer $it") }
             profileId?.let { header(CompanionProtocol.HEADER_PROFILE_ID, it.toString()) }
         }.build()
-        http.newCall(request).execute().use { response ->
+        executeCancellable(http.newCall(request)) { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw TvApiException(response.code, errorCode(body))
             json.decodeFromString(serializer, body)
@@ -130,10 +133,25 @@ class TvClient(private val http: OkHttpClient) {
                 profileId?.let { header(CompanionProtocol.HEADER_PROFILE_ID, it.toString()) }
             }
             .build()
-        http.newCall(request).execute().use { response ->
+        executeCancellable(http.newCall(request)) { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw TvApiException(response.code, errorCode(text))
             text
+        }
+    }
+
+    private suspend inline fun <T> executeCancellable(call: Call, block: (Response) -> T): T {
+        val context = currentCoroutineContext()
+        val handle = context[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        return try {
+            call.execute().use(block)
+        } catch (e: IOException) {
+            context.ensureActive()
+            throw e
+        } finally {
+            handle?.dispose()
         }
     }
 

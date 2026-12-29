@@ -106,23 +106,35 @@ class CompanionSettings(context: Context) {
         return target
     }
 
-    fun updateAddress(host: String, port: Int) {
-        val tv = _pairedTv.value ?: return
-        if (tv.host == host && tv.port == port) return
-        savePairedTv(tv.copy(host = host, port = port))
+    fun updateAddress(stableKey: String, host: String, port: Int) {
+        updateDevice(stableKey) { tv ->
+            if (tv.host == host && tv.port == port) tv else tv.copy(host = host, port = port)
+        }
     }
 
-    fun updateDeviceKind(kind: String, os: String) {
-        val tv = _pairedTv.value ?: return
-        val newOs = os.ifBlank { tv.deviceOs }
-        if (tv.deviceKind == kind && tv.deviceOs == newOs) return
-        savePairedTv(tv.copy(deviceKind = kind, deviceOs = newOs))
+    fun updateDeviceKind(stableKey: String, kind: String, os: String) {
+        updateDevice(stableKey) { tv ->
+            val newOs = os.ifBlank { tv.deviceOs }
+            if (tv.deviceKind == kind && tv.deviceOs == newOs) tv else tv.copy(deviceKind = kind, deviceOs = newOs)
+        }
     }
 
-    fun updateJellyfinServer(serverId: String?, serverName: String?) {
-        val tv = _pairedTv.value ?: return
-        if (tv.jellyfinServerId == serverId && tv.jellyfinServerName == serverName) return
-        savePairedTv(tv.copy(jellyfinServerId = serverId, jellyfinServerName = serverName))
+    fun updateJellyfinServer(stableKey: String, serverId: String?, serverName: String?) {
+        updateDevice(stableKey) { tv ->
+            if (tv.jellyfinServerId == serverId && tv.jellyfinServerName == serverName) tv
+            else tv.copy(jellyfinServerId = serverId, jellyfinServerName = serverName)
+        }
+    }
+
+    private fun updateDevice(stableKey: String, transform: (PairedTv) -> PairedTv) {
+        val devices = _pairedDevices.value
+        val index = devices.indexOfFirst { it.stableKey == stableKey }
+        if (index < 0) return
+        val current = devices[index]
+        val updated = transform(current)
+        if (updated == current) return
+        val nextDevices = devices.toMutableList().apply { set(index, updated) }
+        persistDevices(nextDevices, activeKey = _pairedTv.value?.stableKey)
     }
 
     fun removeDevice(stableKey: String): PairedTv? {

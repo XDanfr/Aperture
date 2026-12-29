@@ -4,6 +4,7 @@ import me.xdan.aperture.companion.protocol.DeviceKind
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,8 +71,12 @@ class TvRepository(
     val library: StateFlow<me.xdan.aperture.companion.protocol.LibrarySnapshot?> = _library.asStateFlow()
 
     private var connectJob: Job? = null
+    private var connectionGeneration = 0L
     private var libraryRevision: Long? = null
     private var foregroundCount = 0
+
+    private fun isCurrentConnection(generation: Long, tv: PairedTv): Boolean =
+        generation == connectionGeneration && settings.pairedTv.value?.stableKey == tv.stableKey
 
     // region connection
 
@@ -79,7 +84,7 @@ class TvRepository(
     fun onForeground() {
         foregroundCount++
         if (connectJob?.isActive != true) {
-            connectJob = scope.launch { connectLoop() }
+            reconnectNow()
         } else if (_connection.value == ConnectionState.Connected) {
             // a wallpaper change recreates the activity; keep the TV's copy of our colours fresh
             val tv = settings.pairedTv.value
@@ -91,19 +96,23 @@ class TvRepository(
     fun onBackground() {
         foregroundCount = (foregroundCount - 1).coerceAtLeast(0)
         if (foregroundCount == 0) {
+            connectionGeneration++
             connectJob?.cancel()
             connectJob = null
         }
     }
 
     fun reconnectNow() {
+        connectionGeneration++
+        val generation = connectionGeneration
         connectJob?.cancel()
-        connectJob = scope.launch { connectLoop() }
+        connectJob = scope.launch { connectLoop(generation) }
     }
 
-    private suspend fun connectLoop() {
+    private suspend fun connectLoop(generation: Long) {
         var attempt = 0
         while (true) {
+            if (generation != connectionGeneration) return
             val tv = settings.pairedTv.value
             if (tv == null) {
                 _connection.value = ConnectionState.NotPaired
@@ -111,25 +120,30 @@ class TvRepository(
             }
             if (_connection.value !is ConnectionState.Connected) _connection.value = ConnectionState.Connecting
             try {
-                refreshLibrary(tv, force = _library.value == null)
-                var reported = false
-                client.streamState(tv) { state ->
-                    attempt = 0
-                    _connection.value = ConnectionState.Connected
-                    if (!reported) {
-                        reported = true
-                        // lets the TV offer (and keep current) a theme matching this phone
-                        phoneColors()?.let { colors -> scope.launch { runCatching { client.reportColors(tv, colors) } } }
-                    }
-                    applyState(state)
-                    if (state.libraryRevision != libraryRevision) {
-                        scope.launch { runCatching { refreshLibrary(tv, force = true) } }
+                coroutineScope {
+                    refreshLibrary(tv, force = _library.value == null, generation = generation)
+                    var reported = false
+                    client.streamState(tv) { state ->
+                        if (!isCurrentConnection(generation, tv)) return@streamState
+                        attempt = 0
+                        _connection.value = ConnectionState.Connected
+                        if (!reported) {
+                            reported = true
+                            // lets the TV offer (and keep current) a theme matching this phone
+                            phoneColors()?.let { colors -> launch { runCatching { client.reportColors(tv, colors) } } }
+                        }
+                        applyState(tv, state, generation)
+                        if (state.libraryRevision != libraryRevision) {
+                            launch { runCatching { refreshLibrary(tv, force = true, generation = generation) } }
+                        }
                     }
                 }
             } catch (e: TvApiException) {
                 if (e.status == 401) {
-                    _connection.value = ConnectionState.Revoked
-                    _nowPlaying.value = null
+                    if (isCurrentConnection(generation, tv)) {
+                        _connection.value = ConnectionState.Revoked
+                        _nowPlaying.value = null
+                    }
                     return
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -137,46 +151,59 @@ class TvRepository(
             } catch (_: Exception) {
                 // fall through to rediscovery and backoff
             }
+            if (!isCurrentConnection(generation, tv)) return
             _nowPlaying.value = null
             // DHCP may have moved the TV; find it again by its stable id
-            if (attempt % 2 == 1) rediscover(tv)
+            if (attempt % 2 == 1) rediscover(tv, generation)
+            if (!isCurrentConnection(generation, tv)) return
             val wait = BACKOFF_SECONDS[attempt.coerceAtMost(BACKOFF_SECONDS.lastIndex)]
             attempt++
             for (remaining in wait downTo 1) {
+                if (!isCurrentConnection(generation, tv)) return
                 _connection.value = ConnectionState.Offline(remaining)
                 delay(1_000)
             }
         }
     }
 
-    private suspend fun rediscover(tv: PairedTv) {
-        if (tv.tvId.isBlank()) return
+    private suspend fun rediscover(tv: PairedTv, generation: Long) {
+        if (tv.tvId.isBlank() || !isCurrentConnection(generation, tv)) return
         val match = withTimeoutOrNull(4_000) {
             discovery.discover().firstOrNull { list -> list.any { it.tvId == tv.tvId } }
                 ?.firstOrNull { it.tvId == tv.tvId }
         } ?: return
-        settings.updateAddress(match.host, match.port)
+        if (!isCurrentConnection(generation, tv)) return
+        settings.updateAddress(tv.stableKey, match.host, match.port)
     }
 
-    private fun applyState(state: TvState) {
+    private fun applyState(tv: PairedTv, state: TvState, generation: Long) {
+        if (!isCurrentConnection(generation, tv)) return
         _tvState.value = state
-        settings.updateDeviceKind(state.deviceKind, state.deviceOs)
-        settings.updateJellyfinServer(state.jellyfinServerId, state.jellyfinServerName)
+        settings.updateDeviceKind(tv.stableKey, state.deviceKind, state.deviceOs)
+        settings.updateJellyfinServer(tv.stableKey, state.jellyfinServerId, state.jellyfinServerName)
         settings.setLastTvTheme(syncedThemeId(state, settings.deviceId))
         _nowPlaying.value = state.nowPlaying?.let { LiveNowPlaying(it, SystemClock.elapsedRealtime()) }
     }
 
-    private suspend fun refreshLibrary(tv: PairedTv, force: Boolean) {
+    private suspend fun refreshLibrary(tv: PairedTv, force: Boolean, generation: Long = connectionGeneration) {
+        if (!isCurrentConnection(generation, tv)) return
         if (!force && _library.value != null) return
         val snapshot = client.library(tv, settings.selectedProfileId.value)
+        if (!isCurrentConnection(generation, tv)) return
         libraryRevision = snapshot.revision
         _library.value = snapshot
     }
 
     /** switches which paired TV/computer the companion is connected to */
     fun switchDevice(stableKey: String) {
-        if (settings.pairedTv.value?.stableKey == stableKey) return
-        val next = settings.selectDevice(stableKey) ?: return
+        if (settings.pairedTv.value?.stableKey == stableKey) {
+            if (_connection.value !is ConnectionState.Connected && _connection.value !is ConnectionState.Connecting) {
+                reconnectNow()
+            }
+            return
+        }
+        settings.selectDevice(stableKey) ?: return
+        connectionGeneration++
         connectJob?.cancel()
         _tvState.value = null
         _nowPlaying.value = null

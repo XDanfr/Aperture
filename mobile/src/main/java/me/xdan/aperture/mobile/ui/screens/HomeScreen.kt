@@ -131,7 +131,11 @@ private fun spotlightPicks(library: Library): List<SpotlightPick> =
                     posterPath = media.posterPath,
                     backdropPath = media.backdropPath,
                     logoPath = media.logoPath,
-                    meta = listOfNotNull(media.year?.toString(), media.durationMs?.let(::formatRuntime), "Movie"),
+                    meta = listOfNotNull(
+                        media.year?.toString(),
+                        media.durationMs?.let(::formatRuntime),
+                        if (library.isMovie(media)) "Movie" else library.collectionName(media)
+                    ),
                     overview = media.overview,
                     addedAt = media.dateAdded,
                     fromJellyfin = media.source == me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN
