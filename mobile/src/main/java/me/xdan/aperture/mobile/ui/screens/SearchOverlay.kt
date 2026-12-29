@@ -57,8 +57,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -74,6 +72,7 @@ import me.xdan.aperture.mobile.ui.components.PosterCard
 import me.xdan.aperture.mobile.ui.components.PosterGridMinSize
 import me.xdan.aperture.mobile.ui.components.SectionTitle
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 
 enum class SearchFilter(val label: String) {
     ALL("All"),
@@ -95,7 +94,7 @@ fun SearchOverlay(
     val query = state.text.toString()
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     val focusRequester = remember { FocusRequester() }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
 
     val backProgress = remember { Animatable(0f) }
     var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
@@ -200,7 +199,7 @@ fun SearchOverlay(
                             exit = fadeOut(CompanionMotion.brandFastEffects())
                         ) {
                             IconButton(onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.press()
                                 state.clearText()
                             }) {
                                 Icon(Icons.Rounded.Close, contentDescription = "Clear search")

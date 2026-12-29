@@ -63,9 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -88,6 +86,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 import me.xdan.aperture.mobile.ui.theme.brandPalette
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 import me.xdan.aperture.ui.component.ApertureBrandArtwork
 import me.xdan.aperture.ui.component.ApertureBrandPose
 import me.xdan.aperture.ui.component.animateBrandTurn
@@ -554,13 +553,13 @@ private fun SpotlightPage(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 val resume = pick.play.isInProgress
-                val haptics = LocalHapticFeedback.current
+                val haptics = rememberCompanionHaptics()
                 var playShed by remember { mutableIntStateOf(0) }
                 var detailsShed by remember { mutableIntStateOf(0) }
                 Button(
                     onClick = {
                         playShed++
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onPlay(pick.play)
                     },
                     enabled = canPlay,

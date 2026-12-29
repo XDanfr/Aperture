@@ -142,9 +142,10 @@ private fun lerpColor(a: Color, b: Color, t: Float) = Color(
     alpha = 1f
 )
 
-/** phone type scale: M3 defaults set in Aperture's Outfit, like the TV */
+/** phone type scale: M3 defaults set in Aperture's Outfit, like the TV, with tabular numerals on labels. */
 private val CompanionTypography: Typography = Typography().let { base ->
     fun TextStyle.outfit() = copy(fontFamily = ApertureBrandFontFamily)
+    fun TextStyle.outfitTabular() = copy(fontFamily = ApertureBrandFontFamily, fontFeatureSettings = "tnum")
     base.copy(
         displayLarge = base.displayLarge.outfit(), displayMedium = base.displayMedium.outfit(),
         displaySmall = base.displaySmall.outfit(), headlineLarge = base.headlineLarge.outfit(),
@@ -152,8 +153,8 @@ private val CompanionTypography: Typography = Typography().let { base ->
         titleLarge = base.titleLarge.outfit(), titleMedium = base.titleMedium.outfit(),
         titleSmall = base.titleSmall.outfit(), bodyLarge = base.bodyLarge.outfit(),
         bodyMedium = base.bodyMedium.outfit(), bodySmall = base.bodySmall.outfit(),
-        labelLarge = base.labelLarge.outfit(), labelMedium = base.labelMedium.outfit(),
-        labelSmall = base.labelSmall.outfit()
+        labelLarge = base.labelLarge.outfitTabular(), labelMedium = base.labelMedium.outfitTabular(),
+        labelSmall = base.labelSmall.outfitTabular()
     )
 }
 

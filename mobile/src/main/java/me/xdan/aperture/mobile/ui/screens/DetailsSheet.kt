@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
 import me.xdan.aperture.mobile.ui.components.bentoGroupShape
@@ -68,8 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +83,9 @@ import me.xdan.aperture.mobile.ui.components.Artwork
 import me.xdan.aperture.mobile.ui.components.CompanionShapes
 import me.xdan.aperture.mobile.ui.components.DotSeparatedRow
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
+import me.xdan.aperture.ui.theme.tokens.ApertureCornerRadius
+import me.xdan.aperture.ui.theme.tokens.connectedSegmentCorners
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,56 +170,110 @@ private fun PlayActions(
     onFavourite: (Boolean) -> Unit,
     playLabel: String = if (media.isInProgress) "Resume" else "Play on ${LocalDeviceNoun.current}"
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // M3 Expressive medium button: the primary action on this sheet
-        var playShed by remember { mutableIntStateOf(0) }
-        Button(
-            onClick = {
-                playShed++
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onPlay(media, false)
-            },
-            enabled = canControlTv,
-            modifier = Modifier
-                .weight(1f)
-                .height(ButtonDefaults.MediumContainerHeight)
-                .seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.8.dp, shedVersion = playShed, seedBias = 21),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
-        ) {
-            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                playLabel,
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
         if (media.isInProgress) {
-            var replayShed by remember { mutableIntStateOf(0) }
-            OutlinedButton(
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                var playShed by remember { mutableIntStateOf(0) }
+                Button(
+                    onClick = {
+                        playShed++
+                        haptics.press()
+                        onPlay(media, false)
+                    },
+                    enabled = canControlTv,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(ButtonDefaults.MediumContainerHeight)
+                        .seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.8.dp, shedVersion = playShed, seedBias = 21),
+                    shapes = ButtonDefaults.shapes(
+                        shape = connectedSegmentCorners(
+                            index = 0,
+                            count = 2,
+                            outer = ApertureCornerRadius.segmentedOuter,
+                            inner = ApertureCornerRadius.connectedInner
+                        ),
+                        pressedShape = CircleShape
+                    ),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        playLabel,
+                        style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                var replayShed by remember { mutableIntStateOf(0) }
+                Button(
+                    onClick = {
+                        replayShed++
+                        haptics.press()
+                        onPlay(media, true)
+                    },
+                    enabled = canControlTv,
+                    modifier = Modifier
+                        .size(ButtonDefaults.MediumContainerHeight)
+                        .seasonalSnowCap(cornerInset = 10.dp, maxHeight = 4.2.dp, shedVersion = replayShed, seedBias = 25),
+                    shapes = ButtonDefaults.shapes(
+                        shape = connectedSegmentCorners(
+                            index = 1,
+                            count = 2,
+                            outer = ApertureCornerRadius.segmentedOuter,
+                            inner = ApertureCornerRadius.connectedInner
+                        ),
+                        pressedShape = CircleShape
+                    ),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Replay,
+                        contentDescription = "Restart",
+                        modifier = Modifier.size(ButtonDefaults.MediumIconSize)
+                    )
+                }
+            }
+        } else {
+            // M3 Expressive medium button: the primary action on this sheet
+            var playShed by remember { mutableIntStateOf(0) }
+            Button(
                 onClick = {
-                    replayShed++
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onPlay(media, true)
+                    playShed++
+                    haptics.press()
+                    onPlay(media, false)
                 },
                 enabled = canControlTv,
                 modifier = Modifier
+                    .weight(1f)
                     .height(ButtonDefaults.MediumContainerHeight)
-                    .seasonalSnowCap(cornerInset = 14.dp, maxHeight = 4.2.dp, shedVersion = replayShed, seedBias = 25)
+                    .seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.8.dp, shedVersion = playShed, seedBias = 21),
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
             ) {
-                Icon(Icons.Rounded.Replay, contentDescription = "Play from start")
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    playLabel,
+                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         FilledTonalIconToggleButton(
             checked = favourite,
             onCheckedChange = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.toggle(it)
                 onFavourite(it)
             },
             enabled = canControlTv,
@@ -248,14 +305,14 @@ private fun PlayActions(
 @Composable
 private fun DownloadAction(media: CompanionMedia, canControlTv: Boolean, onRequest: (Boolean) -> Unit) {
     val requested = media.isFavorite
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (requested) {
             var cancelShed by remember { mutableIntStateOf(0) }
             OutlinedButton(
                 onClick = {
                     cancelShed++
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.toggle(false)
                     onRequest(false)
                 },
                 enabled = canControlTv,
@@ -273,7 +330,7 @@ private fun DownloadAction(media: CompanionMedia, canControlTv: Boolean, onReque
             Button(
                 onClick = {
                     downloadShed++
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.toggle(true)
                     onRequest(true)
                 },
                 enabled = canControlTv,
@@ -376,7 +433,7 @@ private fun ShowDetails(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(seasons.keys.toList()) { season ->
+                        items(seasons.keys.toList(), key = { it }) { season ->
                             var seasonShed by remember { mutableIntStateOf(0) }
                             FilterChip(
                                 selected = season == selectedSeason,

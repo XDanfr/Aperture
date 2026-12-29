@@ -213,6 +213,9 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun onForeground() = repository.onForeground()
+    fun onForeground() {
+        settings.refreshSeasonalTouches()
+        repository.onForeground()
+    }
     fun onBackground() = repository.onBackground()
 }

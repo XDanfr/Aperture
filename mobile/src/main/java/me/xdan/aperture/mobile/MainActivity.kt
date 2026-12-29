@@ -104,11 +104,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,6 +125,7 @@ import me.xdan.aperture.mobile.data.TvRepository
 import me.xdan.aperture.mobile.data.resolveTabs
 import me.xdan.aperture.mobile.ui.CompanionViewModel
 import me.xdan.aperture.mobile.ui.components.LocalDeviceNoun
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 import me.xdan.aperture.mobile.ui.screens.ClassicSubpageHeader
 import me.xdan.aperture.mobile.ui.screens.CollectionTabScreen
 import me.xdan.aperture.mobile.ui.screens.CustomizeLibrarySheet
@@ -398,14 +397,14 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                                 )
                             }
                         }
-                        val haptics = LocalHapticFeedback.current
+                        val haptics = rememberCompanionHaptics()
                         ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                             visibleTabs.forEach { item ->
                                 ShortNavigationBarItem(
                                     selected = activeTab.id == item.id,
                                     onClick = {
                                         if (activeTab.id != item.id) {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            haptics.tick()
                                             tabId = item.id
                                         }
                                     },
@@ -731,7 +730,7 @@ private fun FloatingNavBar(
     selectedId: String,
     onSelect: (String) -> Unit
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     val scope = rememberCoroutineScope()
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val density = LocalDensity.current
@@ -869,7 +868,7 @@ private fun FloatingNavBar(
                                         val sW = currentSlotWidthPx
                                         val tW = currentTotalWidthPx
                                         fingerLeanPx = computeLean(downX, currentSelectedIndex, sW, tW)
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        haptics.contextClick()
                                     }
                                 }
 
@@ -884,7 +883,7 @@ private fun FloatingNavBar(
                                             if (!activeScrub) {
                                                 val tappedIdx = (change.position.x / sW).toInt().coerceIn(0, currentTabs.lastIndex)
                                                 if (tappedIdx != currentSelectedIndex) {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    haptics.tick()
                                                     currentOnSelect(currentTabs[tappedIdx].id)
                                                 }
                                             }
@@ -895,14 +894,14 @@ private fun FloatingNavBar(
                                             holdJob.cancel()
                                             activeScrub = true
                                             isScrubbing = true
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            haptics.contextClick()
                                         }
                                         if (activeScrub) {
                                             change.consume()
                                             val idx = (change.position.x / sW).toInt().coerceIn(0, currentTabs.lastIndex)
                                             fingerLeanPx = computeLean(change.position.x, idx, sW, tW)
                                             if (idx != currentSelectedIndex) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                haptics.tick()
                                                 currentOnSelect(currentTabs[idx].id)
                                             }
                                         }

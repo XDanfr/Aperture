@@ -43,8 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +53,7 @@ import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
 import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
 import me.xdan.aperture.mobile.ui.components.bentoGroupShape
 import me.xdan.aperture.mobile.ui.components.deviceIcon
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 
 /**
@@ -72,7 +71,7 @@ fun DeviceSwitcherSheet(
     onPairNew: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -142,7 +141,7 @@ fun DeviceSwitcherSheet(
                         }
                         Surface(
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onSelectDevice(device.stableKey)
                                 onDismiss()
                             },
@@ -186,7 +185,7 @@ fun DeviceSwitcherSheet(
                                 }
                                 IconButton(
                                     onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.press()
                                         onRemoveDevice(device.stableKey)
                                     }
                                 ) {
@@ -231,7 +230,7 @@ fun ProfileSwitcherSheet(
     onSelectProfile: (Long?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     val tvActiveProfile = profiles.firstOrNull { it.activeOnTv }
 
     ModalBottomSheet(
@@ -278,7 +277,7 @@ fun ProfileSwitcherSheet(
                     val followSelected = selectedProfileId == null
                     Surface(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onSelectProfile(null)
                             onDismiss()
                         },
@@ -325,7 +324,7 @@ fun ProfileSwitcherSheet(
                     val accent = profileAccentColor(profile.colorId)
                     Surface(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onSelectProfile(profile.id)
                             onDismiss()
                         },

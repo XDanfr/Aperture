@@ -12,6 +12,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import me.xdan.aperture.companion.protocol.CompanionProtocol
 import me.xdan.aperture.companion.protocol.DeviceKind
+import me.xdan.aperture.ui.theme.SeasonalSchedule
 import java.util.UUID
 
 @Serializable
@@ -89,7 +90,7 @@ class CompanionSettings(context: Context) {
     private val _libraryOrder = MutableStateFlow(loadList(KEY_LIBRARY_ORDER))
     val libraryOrder: StateFlow<List<String>?> = _libraryOrder.asStateFlow()
 
-    private val _seasonalTouches = MutableStateFlow(prefs.getBoolean(KEY_SEASONAL_TOUCHES, true))
+    private val _seasonalTouches = MutableStateFlow(loadSeasonalTouches())
     val seasonalTouches: StateFlow<Boolean> = _seasonalTouches.asStateFlow()
 
     fun savePairedTv(tv: PairedTv) {
@@ -191,8 +192,29 @@ class CompanionSettings(context: Context) {
     }
 
     fun setSeasonalTouches(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SEASONAL_TOUCHES, enabled).apply()
+        val (year, month) = SeasonalSchedule.currentYearMonth()
+        prefs.edit()
+            .putBoolean(KEY_SEASONAL_TOUCHES, enabled)
+            .putString(KEY_SEASONAL_TOUCHES_PERIOD, SeasonalSchedule.seasonPeriod(year, month))
+            .apply()
         _seasonalTouches.value = enabled
+    }
+
+    fun refreshSeasonalTouches() {
+        _seasonalTouches.value = loadSeasonalTouches()
+    }
+
+    private fun loadSeasonalTouches(): Boolean {
+        val storedEnabled = if (prefs.contains(KEY_SEASONAL_TOUCHES)) {
+            prefs.getBoolean(KEY_SEASONAL_TOUCHES, false)
+        } else {
+            null
+        }
+        val storedPeriod = prefs.getString(KEY_SEASONAL_TOUCHES_PERIOD, null)
+        return SeasonalSchedule.resolveSeasonalTouches(
+            storedEnabled = storedEnabled,
+            storedPeriod = storedPeriod,
+        )
     }
 
     private fun persistDevices(devices: List<PairedTv>, activeKey: String?) {
@@ -274,5 +296,6 @@ class CompanionSettings(context: Context) {
         const val KEY_NAV_TABS = "nav_tabs"
         const val KEY_LIBRARY_ORDER = "library_order"
         const val KEY_SEASONAL_TOUCHES = "seasonal_touches"
+        const val KEY_SEASONAL_TOUCHES_PERIOD = "seasonal_touches_period"
     }
 }

@@ -61,9 +61,7 @@ import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -78,12 +76,13 @@ import androidx.graphics.shapes.RoundedPolygon
 import me.xdan.aperture.mobile.data.NavTabIds
 import me.xdan.aperture.mobile.ui.CompanionFeedback
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 
 /**
  * M3 Expressive emphasized type helpers set in Aperture's Outfit variable font
  * baseline and emphasized styles work together: use emphasized for hero titles,
- * primary actions, selected pills, and section headers
+ * primary actions, selected pills, and section headers :)
  */
 object CompanionEmphasizedType {
     val displayEmphasized: TextStyle
@@ -379,7 +378,7 @@ fun <T> ExpressiveConnectedGroup(
     innerCorner: Dp = 6.dp,
     minHeight: Dp = 44.dp,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -412,7 +411,7 @@ fun <T> ExpressiveConnectedGroup(
             Surface(
                 onClick = {
                     if (!isSelected) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.tick()
                         onSelect(option)
                     }
                 },

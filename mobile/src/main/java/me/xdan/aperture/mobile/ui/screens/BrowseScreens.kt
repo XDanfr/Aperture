@@ -74,10 +74,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,6 +103,7 @@ import me.xdan.aperture.mobile.ui.components.ScreenHeader
 import me.xdan.aperture.mobile.ui.components.categoryExpressiveShape
 import me.xdan.aperture.mobile.ui.components.pressScale
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -220,11 +219,11 @@ fun LibraryScreen(
     val enterProgress = remember { Animatable(if (activePage != null) 1f else 0f) }
     val backProgress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
 
     fun openPage(id: String) {
         if (activePage != null && !isExiting) return
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        haptics.tick()
         activePage = id
         isExiting = false
         releaseProgress = 0f
@@ -238,7 +237,7 @@ fun LibraryScreen(
 
     suspend fun commitBack() {
         if (isExiting || activePage == null) return
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        haptics.tick()
         releaseProgress = backProgress.value
         isExiting = true
         try {
@@ -782,7 +781,6 @@ private fun EntryGrid(
 ) {
     var sort by rememberSaveable(title) { mutableStateOf(defaultSort) }
     var descending by rememberSaveable(title) { mutableStateOf(defaultSort.defaultDescending) }
-    val haptics = LocalHapticFeedback.current
     val sorted = remember(entries, sort, descending) {
         val base = when (sort) {
             MovieSort.TITLE -> entries.sortedBy { it.title.lowercase() }

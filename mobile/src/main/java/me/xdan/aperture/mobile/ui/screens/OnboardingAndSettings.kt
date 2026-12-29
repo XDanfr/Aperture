@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -87,10 +88,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -131,12 +130,17 @@ import me.xdan.aperture.mobile.ui.components.deviceIcon
 import me.xdan.aperture.mobile.ui.theme.CompanionMotion
 import me.xdan.aperture.mobile.ui.theme.PhoneThemeOptions
 import me.xdan.aperture.mobile.ui.theme.brandPalette
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 import me.xdan.aperture.mobile.ui.theme.supportsMaterialYou
 import me.xdan.aperture.ui.component.ApertureBrandArtwork
 import me.xdan.aperture.ui.component.ApertureBrandPose
 import me.xdan.aperture.ui.component.ApertureThemeSwatch
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 import me.xdan.aperture.ui.theme.DynamicThemeId
+import me.xdan.aperture.ui.theme.tokens.ApertureCornerRadius
+import me.xdan.aperture.ui.theme.tokens.nestedRadius
+import me.xdan.aperture.ui.theme.tokens.nestedRoundedShape
+import me.xdan.aperture.ui.theme.tokens.segmentedItemShape
 
 @Composable
 private fun BrandHero(modifier: Modifier = Modifier) {
@@ -277,7 +281,7 @@ fun SettingsScreen(
     val navBarStyle by viewModel.navBarStyle.collectAsState()
     val savedTabs by viewModel.navTabs.collectAsState()
     val activeTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     var confirmForget by remember { mutableStateOf(false) }
     var customizeTabsOpen by remember { mutableStateOf(false) }
 
@@ -309,283 +313,367 @@ fun SettingsScreen(
             SettingsSection("${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}") {
                 val current = tv
                 if (current == null) {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = {
-                            ExpressiveShapeMedallion(
-                                shape = MaterialShapes.Cookie6Sided.toShape(),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                size = 40.dp,
-                            ) { Icon(Icons.Rounded.Tv, null, modifier = Modifier.size(20.dp)) }
-                        },
-                        headlineContent = { Text("Nothing paired", style = CompanionEmphasizedType.titleMediumEmphasized) },
-                        trailingContent = { Button(onClick = onPair) { Text("Pair") } }
-                    )
-                } else {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = {
-                            ExpressiveShapeMedallion(
-                                shape = MaterialShapes.Cookie6Sided.toShape(),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                size = 40.dp,
-                            ) { Icon(deviceIcon(tvState?.deviceKind ?: current.deviceKind), null, modifier = Modifier.size(20.dp)) }
-                        },
-                        headlineContent = { Text(tvState?.tvName ?: current.name, style = CompanionEmphasizedType.titleMediumEmphasized) },
-                        supportingContent = {
-                            Text(
-                                when (val c = connection) {
-                                    ConnectionState.Connected -> tvState?.profileName
-                                        ?.let { "Connected · Watching as $it" }
-                                        ?: "Connected · ${current.host}"
-                                    ConnectionState.Connecting -> "Connecting…"
-                                    is ConnectionState.Offline -> "Offline · retrying in ${c.retryInSeconds}s"
-                                    ConnectionState.Revoked -> "This phone was removed on the ${LocalDeviceNoun.current}"
-                                    ConnectionState.NotPaired -> "Not paired"
-                                }
-                            )
-                        }
-                    )
-                    FlowRow(
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = segmentedItemShape(0, 1),
+                        modifier = Modifier.seasonalSnowCap(
+                            cornerInset = nestedRadius(ApertureCornerRadius.segmentedOuter, 2.dp),
+                            maxHeight = 4.8.dp,
+                            seedBias = 101,
+                            catchChance = 0.44f
+                        )
                     ) {
-                        OutlinedButton(onClick = onOpenDeviceSwitcher) {
-                            Icon(Icons.Rounded.Devices, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (pairedDevices.size > 1) "Switch (${pairedDevices.size})" else "Devices", maxLines = 1, softWrap = false)
-                        }
-                        TextButton(onClick = { confirmForget = true }) {
-                            Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Unpair", maxLines = 1, softWrap = false)
-                        }
-                    }
-                    val profiles = tvState?.profiles.orEmpty()
-                    if (profiles.size > 1) {
-                        val activeProf = selectedProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                         ListItem(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             leadingContent = {
                                 ExpressiveShapeMedallion(
-                                    shape = MaterialShapes.Cookie9Sided.toShape(),
-                                    containerColor = activeProf?.let { profileAccentColor(it.colorId) } ?: MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = if (activeProf != null) Color(0xFF121016) else MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = MaterialShapes.Cookie6Sided.toShape(),
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     size = 40.dp,
-                                ) {
-                                    if (activeProf != null) {
-                                        Text(
-                                            activeProf.name.trim().firstOrNull()?.uppercase() ?: "?",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    } else {
-                                        Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    }
-                                }
+                                ) { Icon(Icons.Rounded.Tv, null, modifier = Modifier.size(20.dp)) }
                             },
-                            headlineContent = { Text("Browsing profile", style = CompanionEmphasizedType.titleMediumEmphasized) },
-                            supportingContent = {
-                                Text(
-                                    if (activeProf != null) "${activeProf.name} (phone only)"
-                                    else "Following ${LocalDeviceNoun.current} (${tvState?.profileName ?: "active"})"
-                                )
-                            },
-                            modifier = Modifier.clip(MaterialTheme.shapes.medium).let { m ->
-                                m.selectable(selected = false, onClick = onOpenProfileSwitcher)
-                            }
+                            headlineContent = { Text("Nothing paired", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                            trailingContent = { Button(onClick = onPair) { Text("Pair") } }
                         )
+                    }
+                } else {
+                    val profiles = tvState?.profiles.orEmpty()
+                    val deviceSegmentCount = if (profiles.size > 1) 2 else 1
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = segmentedItemShape(0, deviceSegmentCount),
+                        modifier = Modifier.seasonalSnowCap(
+                            cornerInset = nestedRadius(ApertureCornerRadius.segmentedOuter, 2.dp),
+                            maxHeight = 4.8.dp,
+                            seedBias = 102,
+                            catchChance = 0.44f
+                        )
+                    ) {
+                        Column {
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                leadingContent = {
+                                    ExpressiveShapeMedallion(
+                                        shape = MaterialShapes.Cookie6Sided.toShape(),
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        size = 40.dp,
+                                    ) { Icon(deviceIcon(tvState?.deviceKind ?: current.deviceKind), null, modifier = Modifier.size(20.dp)) }
+                                },
+                                headlineContent = { Text(tvState?.tvName ?: current.name, style = CompanionEmphasizedType.titleMediumEmphasized) },
+                                supportingContent = {
+                                    Text(
+                                        when (val c = connection) {
+                                            ConnectionState.Connected -> tvState?.profileName
+                                                ?.let { "Connected · Watching as $it" }
+                                                ?: "Connected · ${current.host}"
+                                            ConnectionState.Connecting -> "Connecting…"
+                                            is ConnectionState.Offline -> "Offline · retrying in ${c.retryInSeconds}s"
+                                            ConnectionState.Revoked -> "This phone was removed on the ${LocalDeviceNoun.current}"
+                                            ConnectionState.NotPaired -> "Not paired"
+                                        }
+                                    )
+                                }
+                            )
+                            FlowRow(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(onClick = onOpenDeviceSwitcher) {
+                                    Icon(Icons.Rounded.Devices, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (pairedDevices.size > 1) "Switch (${pairedDevices.size})" else "Devices", maxLines = 1, softWrap = false)
+                                }
+                                TextButton(onClick = { confirmForget = true }) {
+                                    Icon(Icons.Rounded.LinkOff, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Unpair", maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
+                    }
+                    if (profiles.size > 1) {
+                        val activeProf = selectedProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
+                        Surface(
+                            onClick = onOpenProfileSwitcher,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = segmentedItemShape(1, deviceSegmentCount)
+                        ) {
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                leadingContent = {
+                                    ExpressiveShapeMedallion(
+                                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                                        containerColor = activeProf?.let { profileAccentColor(it.colorId) } ?: MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = if (activeProf != null) Color(0xFF121016) else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        size = 40.dp,
+                                    ) {
+                                        if (activeProf != null) {
+                                            Text(
+                                                activeProf.name.trim().firstOrNull()?.uppercase() ?: "?",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        } else {
+                                            Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                },
+                                headlineContent = { Text("Browsing profile", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                                supportingContent = {
+                                    Text(
+                                        if (activeProf != null) "${activeProf.name} (phone only)"
+                                        else "Following ${LocalDeviceNoun.current} (${tvState?.profileName ?: "active"})"
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
 
             SettingsSection("Navigation & Library") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Bottom bar style", style = CompanionEmphasizedType.labelEmphasized)
-                    ExpressiveConnectedGroup(
-                        options = NavBarStyle.entries,
-                        selectedOption = navBarStyle,
-                        onSelect = { viewModel.setNavBarStyle(it) },
-                        label = { it.label },
-                        icon = { style ->
-                            if (style == NavBarStyle.FLOATING) Icons.Rounded.ViewCarousel else Icons.Rounded.WebAsset
-                        },
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(0, 3),
+                    modifier = Modifier.seasonalSnowCap(
+                        cornerInset = nestedRadius(ApertureCornerRadius.segmentedOuter, 2.dp),
+                        maxHeight = 4.8.dp,
+                        seedBias = 103,
+                        catchChance = 0.44f
                     )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = {
-                        ExpressiveShapeMedallion(
-                            shape = MaterialShapes.Clover4Leaf.toShape(),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            size = 40.dp,
-                        ) { Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp)) }
-                    },
-                    headlineContent = { Text("Navigation tabs", style = CompanionEmphasizedType.titleMediumEmphasized) },
-                    supportingContent = {
-                        Text("${activeTabs.joinToString(" · ") { it.label }} (${activeTabs.size}/${NavTabIds.MAX_TABS})")
-                    },
-                    modifier = Modifier.clip(MaterialTheme.shapes.medium).let { m ->
-                        m.selectable(selected = false, onClick = { customizeTabsOpen = true })
-                    }
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = {
-                        ExpressiveShapeMedallion(
-                            shape = MaterialShapes.SoftBurst.toShape(),
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            size = 40.dp,
-                        ) { Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp)) }
-                    },
-                    headlineContent = { Text("Library order", style = CompanionEmphasizedType.titleMediumEmphasized) },
-                    supportingContent = { Text("Reorder categories shown on the Library tab") },
-                    modifier = Modifier.clip(MaterialTheme.shapes.medium).let { m ->
-                        m.selectable(selected = false, enabled = library != null, onClick = onCustomizeLibrary)
-                    }
-                )
-            }
-
-            SettingsSection("Theme") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ThemeRow(
-                        selected = choice == ThemeChoice.SYNC_TV,
-                        icon = Icons.Rounded.Sync,
-                        title = "Match ${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}",
-                        subtitle = tvState?.let { state ->
-                            when {
-                                state.themeId == DynamicThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} uses Artwork Dynamic · Aperture Purple here"
-                                state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId && state.themeDeviceId == viewModel.deviceId ->
-                                    "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches this phone · Material You"
-                                state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches another phone's colours"
-                                else -> ApertureThemeOptions.firstOrNull { it.id == state.themeId }?.label
-                            }
-                        } ?: "Follows the ${LocalDeviceNoun.current}'s theme",
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setThemeChoice(ThemeChoice.SYNC_TV)
-                        }
-                    )
-                    if (supportsMaterialYou()) {
-                        ThemeRow(
-                            selected = choice == ThemeChoice.MATERIAL_YOU,
-                            icon = Icons.Rounded.Wallpaper,
-                            title = "Material You",
-                            subtitle = "Colours from your wallpaper, light or dark with your phone",
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.setThemeChoice(ThemeChoice.MATERIAL_YOU)
-                            }
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Bottom bar style", style = CompanionEmphasizedType.labelEmphasized)
+                        ExpressiveConnectedGroup(
+                            options = NavBarStyle.entries,
+                            selectedOption = navBarStyle,
+                            onSelect = { viewModel.setNavBarStyle(it) },
+                            label = { it.label },
+                            icon = { style ->
+                                if (style == NavBarStyle.FLOATING) Icons.Rounded.ViewCarousel else Icons.Rounded.WebAsset
+                            },
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(12.dp))
-                        Text("Aperture palettes", style = MaterialTheme.typography.titleSmall)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PhoneThemeOptions.forEach { option ->
-                            val selected = choice == option.id
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.width(76.dp).clip(MaterialTheme.shapes.medium)
-                                    .selectable(selected = selected, role = Role.RadioButton) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.setThemeChoice(option.id)
-                                }
-                                    .padding(4.dp)
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(64.dp)
-                                        .then(
-                                            if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                            else Modifier
-                                        )
-                                        .padding(4.dp)
-                                ) {
-                                    ApertureThemeSwatch(
-                                        option = option,
-                                        outlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Text(
-                                    option.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                        }
-                    }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                val seasonalTouches by viewModel.seasonalTouches.collectAsState()
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = {
-                        ExpressiveShapeMedallion(
-                            shape = MaterialShapes.Flower.toShape(),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            size = 40.dp,
-                        ) { Icon(Icons.Rounded.AcUnit, contentDescription = null, modifier = Modifier.size(20.dp)) }
-                    },
-                    headlineContent = { Text("Seasonal Touches", style = CompanionEmphasizedType.titleMediumEmphasized) },
-                    supportingContent = { Text("Material snow and frosted button accents") },
-                    trailingContent = {
-                        Switch(
-                            checked = seasonalTouches,
-                            onCheckedChange = { enabled ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.setSeasonalTouches(enabled)
-                            }
-                        )
-                    },
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.large)
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setSeasonalTouches(!seasonalTouches)
-                        }
-                )
-            }
-
-            SettingsSection("About") {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))) {
-                    ExpressiveWatermarkShape(
-                        shape = MaterialShapes.Cookie12Sided.toShape(),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
-                        size = 92.dp,
-                        rotationDegrees = 16f,
-                        modifier = Modifier.align(Alignment.BottomEnd).graphicsLayer {
-                            translationX = 24.dp.toPx()
-                            translationY = 26.dp.toPx()
-                        },
-                    )
+                Surface(
+                    onClick = { customizeTabsOpen = true },
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(1, 3)
+                ) {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = {
                             ExpressiveShapeMedallion(
-                                shape = MaterialShapes.Cookie9Sided.toShape(),
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                shape = MaterialShapes.Clover4Leaf.toShape(),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 size = 40.dp,
-                            ) { Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                            ) { Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp)) }
                         },
-                        headlineContent = { Text("Aperture Companion ${BuildConfig.VERSION_NAME}", style = CompanionEmphasizedType.titleMediumEmphasized) },
-                        supportingContent = { Text("Companion remote for Aperture") }
+                        headlineContent = { Text("Navigation tabs", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                        supportingContent = {
+                            Text("${activeTabs.joinToString(" · ") { it.label }} (${activeTabs.size}/${NavTabIds.MAX_TABS})")
+                        }
                     )
+                }
+                Surface(
+                    onClick = onCustomizeLibrary,
+                    enabled = library != null,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(2, 3)
+                ) {
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            ExpressiveShapeMedallion(
+                                shape = MaterialShapes.SoftBurst.toShape(),
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                size = 40.dp,
+                            ) { Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                        },
+                        headlineContent = { Text("Library order", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                        supportingContent = { Text("Reorder categories shown on the Library tab") }
+                    )
+                }
+            }
+
+            SettingsSection("Theme") {
+                val hasMaterialYou = supportsMaterialYou()
+                val themeCardCount = if (hasMaterialYou) 4 else 3
+                val palettesIdx = if (hasMaterialYou) 2 else 1
+                val seasonalIdx = themeCardCount - 1
+
+                ThemeSegmentedRow(
+                    selected = choice == ThemeChoice.SYNC_TV,
+                    segmentIndex = 0,
+                    segmentCount = themeCardCount,
+                    icon = Icons.Rounded.Sync,
+                    title = "Match ${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}",
+                    subtitle = tvState?.let { state ->
+                        when {
+                            state.themeId == DynamicThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} uses Artwork Dynamic · Aperture Purple here"
+                            state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId && state.themeDeviceId == viewModel.deviceId ->
+                                "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches this phone · Material You"
+                            state.themeId == me.xdan.aperture.ui.theme.PhoneThemeId -> "${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }} matches another phone's colours"
+                            else -> ApertureThemeOptions.firstOrNull { it.id == state.themeId }?.label
+                        }
+                    } ?: "Follows the ${LocalDeviceNoun.current}'s theme",
+                    onClick = {
+                        haptics.tick()
+                        viewModel.setThemeChoice(ThemeChoice.SYNC_TV)
+                    }
+                )
+                if (hasMaterialYou) {
+                    ThemeSegmentedRow(
+                        selected = choice == ThemeChoice.MATERIAL_YOU,
+                        segmentIndex = 1,
+                        segmentCount = themeCardCount,
+                        icon = Icons.Rounded.Wallpaper,
+                        title = "Material You",
+                        subtitle = "Colours from your wallpaper, light or dark with your phone",
+                        onClick = {
+                            haptics.tick()
+                            viewModel.setThemeChoice(ThemeChoice.MATERIAL_YOU)
+                        }
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(palettesIdx, themeCardCount),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val paletteTileShape = nestedRoundedShape(
+                        outer = ApertureCornerRadius.segmentedOuter,
+                        padding = 14.dp,
+                        minRadius = ApertureCornerRadius.medium
+                    )
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(16.dp))
+                            Text("Aperture palettes", style = MaterialTheme.typography.titleSmall)
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            PhoneThemeOptions.forEach { option ->
+                                val selected = choice == option.id
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.width(76.dp).clip(paletteTileShape)
+                                        .selectable(selected = selected, role = Role.RadioButton) {
+                                            haptics.tick()
+                                            viewModel.setThemeChoice(option.id)
+                                        }
+                                        .padding(4.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(64.dp)
+                                            .then(
+                                                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                                else Modifier
+                                            )
+                                            .padding(4.dp)
+                                    ) {
+                                        ApertureThemeSwatch(
+                                            option = option,
+                                            outlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Text(
+                                        option.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                val seasonalTouches by viewModel.seasonalTouches.collectAsState()
+                Surface(
+                    onClick = {
+                        val next = !seasonalTouches
+                        haptics.toggle(next)
+                        viewModel.setSeasonalTouches(next)
+                    },
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(seasonalIdx, themeCardCount)
+                ) {
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            ExpressiveShapeMedallion(
+                                shape = MaterialShapes.Flower.toShape(),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                size = 40.dp,
+                            ) { Icon(Icons.Rounded.AcUnit, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                        },
+                        headlineContent = { Text("Seasonal Touches", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                        supportingContent = { Text("Material snow and frosted button accents") },
+                        trailingContent = {
+                            Switch(
+                                checked = seasonalTouches,
+                                onCheckedChange = { enabled ->
+                                    haptics.toggle(enabled)
+                                    viewModel.setSeasonalTouches(enabled)
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+
+            SettingsSection("About") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(0, 1),
+                    modifier = Modifier.seasonalSnowCap(
+                        cornerInset = nestedRadius(ApertureCornerRadius.segmentedOuter, 2.dp),
+                        maxHeight = 4.8.dp,
+                        seedBias = 104,
+                        catchChance = 0.44f
+                    )
+                ) {
+                    Box(Modifier.fillMaxWidth().clip(segmentedItemShape(0, 1))) {
+                        ExpressiveWatermarkShape(
+                            shape = MaterialShapes.Cookie12Sided.toShape(),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.07f),
+                            size = 92.dp,
+                            rotationDegrees = 16f,
+                            modifier = Modifier.align(Alignment.BottomEnd).graphicsLayer {
+                                translationX = 24.dp.toPx()
+                                translationY = 26.dp.toPx()
+                            },
+                        )
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                ExpressiveShapeMedallion(
+                                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    size = 40.dp,
+                                ) { Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp)) }
+                            },
+                            headlineContent = { Text("Aperture Companion ${BuildConfig.VERSION_NAME}", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                            supportingContent = { Text("Companion remote for Aperture") }
+                        )
+                    }
                 }
             }
 
@@ -593,9 +681,16 @@ fun SettingsScreen(
             SettingsSection("The Movie Database") {
                 Surface(
                     onClick = { uriHandler.openUri("https://www.themoviedb.org") },
-                    color = Color.Transparent,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    modifier = Modifier.fillMaxWidth()
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(0, 1),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .seasonalSnowCap(
+                            cornerInset = nestedRadius(ApertureCornerRadius.segmentedOuter, 2.dp),
+                            maxHeight = 4.8.dp,
+                            seedBias = 105,
+                            catchChance = 0.44f
+                        )
                 ) {
                     Column(
                         Modifier.padding(16.dp),
@@ -758,7 +853,7 @@ fun CustomizeTabsSheet(
     val canAdd = active.size < NavTabIds.MAX_TABS
 
     val listState = rememberLazyListState()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     var draggedId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var orderedIds by remember { mutableStateOf(active.map { it.id }) }
@@ -789,7 +884,7 @@ fun CustomizeTabsSheet(
         ids.add(toIdx, ids.removeAt(fromIdx))
         orderedIds = ids
         dragOffsetY -= (targetInfo.offset - draggedInfo.offset)
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        haptics.tick()
         currentSave(ids)
     }
 
@@ -821,7 +916,7 @@ fun CustomizeTabsSheet(
                         )
                     }
                     TextButton(onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.confirm()
                         onReset()
                     }) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -843,7 +938,7 @@ fun CustomizeTabsSheet(
                     onDragStart = {
                         draggedId = tab.id
                         dragOffsetY = 0f
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.contextClick()
                     },
                     onDrag = { deltaY -> handleDrag(tab.id, deltaY) },
                     onDragEnd = {
@@ -854,7 +949,7 @@ fun CustomizeTabsSheet(
                         {
                             IconButton(
                                 onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.toggle(false)
                                     onSave(orderedIds.filterNot { it == tab.id })
                                 }
                             ) {
@@ -889,7 +984,7 @@ fun CustomizeTabsSheet(
                             Text(tab.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             IconButton(
                                 onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.toggle(true)
                                     val ids = orderedIds.toMutableList()
                                     val settingsIdx = ids.indexOf(NavTabIds.SETTINGS)
                                     if (settingsIdx >= 0) ids.add(settingsIdx, tab.id) else ids.add(tab.id)
@@ -919,7 +1014,7 @@ fun CustomizeLibrarySheet(
 ) {
     val categories = remember(libraryOrder, library) { resolveLibraryCategories(libraryOrder, library) }
     val listState = rememberLazyListState()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     var draggedId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var orderedIds by remember { mutableStateOf(categories.map { it.id }) }
@@ -950,7 +1045,7 @@ fun CustomizeLibrarySheet(
         ids.add(toIdx, ids.removeAt(fromIdx))
         orderedIds = ids
         dragOffsetY -= (targetInfo.offset - draggedInfo.offset)
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        haptics.tick()
         currentSave(ids)
     }
 
@@ -982,7 +1077,7 @@ fun CustomizeLibrarySheet(
                         )
                     }
                     TextButton(onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.confirm()
                         onReset()
                     }) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1004,7 +1099,7 @@ fun CustomizeLibrarySheet(
                     onDragStart = {
                         draggedId = category.id
                         dragOffsetY = 0f
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.contextClick()
                     },
                     onDrag = { deltaY -> handleDrag(category.id, deltaY) },
                     onDragEnd = {
@@ -1021,7 +1116,7 @@ fun CustomizeLibrarySheet(
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         Text(
             title,
@@ -1029,32 +1124,33 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
         )
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-            modifier = Modifier.seasonalSnowCap(cornerInset = 24.dp, maxHeight = 4.8.dp, seedBias = title.hashCode(), catchChance = 0.44f),
-        ) {
-            Column { content() }
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }
 
 @Composable
-private fun ThemeRow(
+private fun ThemeSegmentedRow(
     selected: Boolean,
+    segmentIndex: Int,
+    segmentCount: Int,
     icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit
 ) {
     var shed by remember { mutableIntStateOf(0) }
+    val cardShape = segmentedItemShape(index = segmentIndex, count = segmentCount)
+    val snowInset = if (segmentIndex == 0 || segmentCount == 1) {
+        nestedRadius(ApertureCornerRadius.segmentedOuter, 2.dp)
+    } else {
+        ApertureCornerRadius.segmentedInner
+    }
     Surface(
         onClick = { shed++; onClick() },
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = cardShape,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.seasonalSnowCap(cornerInset = 16.dp, maxHeight = 4.2.dp, shedVersion = shed, seedBias = title.hashCode(), catchChance = 0.46f),
+        modifier = Modifier.seasonalSnowCap(cornerInset = snowInset, maxHeight = 4.2.dp, shedVersion = shed, seedBias = title.hashCode(), catchChance = 0.46f),
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null)

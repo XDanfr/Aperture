@@ -110,11 +110,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,6 +131,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import me.xdan.aperture.companion.protocol.CompanionChapter
 import me.xdan.aperture.companion.protocol.NowPlaying
 import me.xdan.aperture.mobile.ui.components.CompanionEmphasizedType
+import me.xdan.aperture.mobile.ui.theme.rememberCompanionHaptics
 import me.xdan.aperture.ui.component.SplitWaveProgress
 import me.xdan.aperture.mobile.ui.components.CompanionShapes
 import me.xdan.aperture.mobile.ui.components.ExpressiveShapeMedallion
@@ -224,7 +223,7 @@ fun NowPlayingBar(
 ) {
     val np = live.value
     val progress = rememberSmoothProgress(live)
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     val waveAmplitude by animateFloatAsState(
         targetValue = if (np.isPlaying && !np.isBuffering) 1f else 0f,
         animationSpec = CompanionMotion.brandEffects(),
@@ -284,7 +283,7 @@ fun NowPlayingBar(
                         ).joinToString("  ·  ")
                         Text(
                             meta,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -293,7 +292,7 @@ fun NowPlayingBar(
                     val back10Int = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.press()
                             onCommand(CompanionCommand.SeekBy(-10_000))
                         },
                         interactionSource = back10Int,
@@ -304,7 +303,7 @@ fun NowPlayingBar(
                     val playMiniInt = remember { MutableInteractionSource() }
                     FilledIconButton(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.press()
                             onCommand(CompanionCommand.TogglePlayback)
                         },
                         shapes = IconButtonDefaults.shapes(),
@@ -328,7 +327,7 @@ fun NowPlayingBar(
                     val fwd10Int = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.press()
                             onCommand(CompanionCommand.SeekBy(10_000))
                         },
                         interactionSource = fwd10Int,
@@ -363,7 +362,7 @@ fun NowPlayingSheet(
 ) {
     val np = live.value
     val progress = rememberSmoothProgress(live)
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     val position = progress.positionMs.coerceAtLeast(0L)
     var showChapters by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
@@ -539,7 +538,7 @@ fun NowPlayingSheet(
                             if (np.durationMs <= 0) return@pointerInput
                             detectTapGestures { offset ->
                                 val f = (offset.x / barWidthPx).coerceIn(0f, 1f)
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onCommand(CompanionCommand.SeekTo((f * duration).toLong()))
                                 progress.fraction = f
                             }
@@ -556,7 +555,7 @@ fun NowPlayingSheet(
                                     scrubValue = (change.position.x / barWidthPx).coerceIn(0f, 1f)
                                 },
                                 onDragEnd = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.tick()
                                     onCommand(CompanionCommand.SeekTo((scrubValue * duration).toLong()))
                                     progress.fraction = scrubValue
                                     scrubbing = false
@@ -599,7 +598,7 @@ fun NowPlayingSheet(
                 val skipInt = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.SkipSegment)
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -622,7 +621,7 @@ fun NowPlayingSheet(
                 val r30Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.SeekBy(-30_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
@@ -634,7 +633,7 @@ fun NowPlayingSheet(
                 val r10Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.SeekBy(-10_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
@@ -648,7 +647,7 @@ fun NowPlayingSheet(
                 FilledIconButton(
                     onClick = {
                         playPauseShed++
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.TogglePlayback)
                     },
                     shapes = IconButtonDefaults.shapes(),
@@ -676,7 +675,7 @@ fun NowPlayingSheet(
                 val f10Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.SeekBy(10_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
@@ -688,7 +687,7 @@ fun NowPlayingSheet(
                 val f30Int = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.SeekBy(30_000))
                     },
                     shapes = IconButtonDefaults.shapes(),
@@ -699,7 +698,7 @@ fun NowPlayingSheet(
                 }
             }
 
-            // playback controls strip: Subtitles, Audio, Volume popups :p
+            // playback controls strip: Subtitles, Audio, Volume popups
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth()
@@ -707,7 +706,7 @@ fun NowPlayingSheet(
                 val subInt = remember { MutableInteractionSource() }
                 FilledTonalButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.contextClick()
                         activePopup = NowPlayingPopup.SUBTITLES
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -729,7 +728,7 @@ fun NowPlayingSheet(
                 val audioInt = remember { MutableInteractionSource() }
                 FilledTonalButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.contextClick()
                         activePopup = NowPlayingPopup.AUDIO
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -747,7 +746,7 @@ fun NowPlayingSheet(
                 val volInt = remember { MutableInteractionSource() }
                 FilledTonalButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.contextClick()
                         activePopup = NowPlayingPopup.VOLUME
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -778,7 +777,7 @@ fun NowPlayingSheet(
                 FilledTonalButton(
                     onClick = {
                         restartShed++
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.SeekTo(0L))
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -796,7 +795,7 @@ fun NowPlayingSheet(
                 FilledTonalButton(
                     onClick = {
                         introShed++
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.SeekBy(85_000L))
                     },
                     shapes = ButtonDefaults.shapes(),
@@ -816,7 +815,7 @@ fun NowPlayingSheet(
                     FilledTonalButton(
                         onClick = {
                             favShed++
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.toggle(!isFav)
                             onFavourite(matchedMedia.id, !isFav)
                         },
                         shapes = ButtonDefaults.shapes(),
@@ -860,7 +859,7 @@ fun NowPlayingSheet(
                     FilledTonalButton(
                         onClick = {
                             nextShed++
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.press()
                             onCommand(CompanionCommand.NextEpisode)
                         },
                         shapes = ButtonDefaults.shapes(),
@@ -879,7 +878,7 @@ fun NowPlayingSheet(
                 OutlinedButton(
                     onClick = {
                         stopShed++
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.press()
                         onCommand(CompanionCommand.Stop)
                         onDismiss()
                     },
@@ -953,7 +952,7 @@ private fun SubtitlesControlSheet(
     onResetDelay: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     val hasSelected = tracks.any { it.selected }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1020,7 +1019,7 @@ private fun SubtitlesControlSheet(
                         val earlierInt = remember { MutableInteractionSource() }
                         FilledTonalButton(
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onAdjustDelay(-100L)
                             },
                             shapes = ButtonDefaults.shapes(),
@@ -1034,7 +1033,7 @@ private fun SubtitlesControlSheet(
                         val resetInt = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.confirm()
                                 onResetDelay()
                             },
                             shapes = ButtonDefaults.shapes(),
@@ -1046,7 +1045,7 @@ private fun SubtitlesControlSheet(
                         val laterInt = remember { MutableInteractionSource() }
                         FilledTonalButton(
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onAdjustDelay(100L)
                             },
                             shapes = ButtonDefaults.shapes(),
@@ -1074,7 +1073,7 @@ private fun SubtitlesControlSheet(
                         selected = !hasSelected,
                         shape = bentoGroupShape(0, total, outer = 22.dp, inner = 6.dp),
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onSelectTrack(null)
                         },
                     )
@@ -1086,7 +1085,7 @@ private fun SubtitlesControlSheet(
                         selected = track.selected,
                         shape = bentoGroupShape(idx + 1, total, outer = 22.dp, inner = 6.dp),
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.tick()
                             onSelectTrack(track.id)
                         },
                     )
@@ -1103,7 +1102,7 @@ private fun AudioTrackControlSheet(
     onSelectTrack: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1157,7 +1156,7 @@ private fun AudioTrackControlSheet(
                             selected = track.selected,
                             shape = bentoGroupShape(idx, tracks.size, outer = 22.dp, inner = 6.dp),
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.tick()
                                 onSelectTrack(track.id)
                             },
                         )
@@ -1177,7 +1176,7 @@ private fun VolumeControlSheet(
     onToggleMute: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberCompanionHaptics()
     var sliderValue by remember(volume, isMuted) { mutableFloatStateOf(if (isMuted) 0f else volume.coerceIn(0f, 1f)) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1225,7 +1224,7 @@ private fun VolumeControlSheet(
                 val muteInt = remember { MutableInteractionSource() }
                 FilledTonalButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.toggle(!isMuted)
                         onToggleMute()
                     },
                     shapes = ButtonDefaults.shapes(),
