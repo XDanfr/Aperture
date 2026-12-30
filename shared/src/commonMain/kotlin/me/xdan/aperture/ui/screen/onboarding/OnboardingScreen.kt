@@ -67,9 +67,13 @@ import me.xdan.aperture.domain.repository.LibraryPreparationStage
 import me.xdan.aperture.ui.screen.settings.AmbientSettingsDialog
 import me.xdan.aperture.domain.model.AmbientSettings
 import me.xdan.aperture.domain.model.AmbientModeType
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 import me.xdan.aperture.ui.component.ThemePickerDialog
 import androidx.compose.material3.LinearWavyProgressIndicator
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -216,8 +220,9 @@ fun OnboardingScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(
+                            ExpressiveOutlinedButton(
                                 onClick = { showThemePicker = true },
+                                height = 60.dp,
                                 modifier = Modifier.fillMaxWidth().focusRequester(themeRequester)
                             ) {
                                 Column {
@@ -228,8 +233,9 @@ fun OnboardingScreen(
                                     )
                                 }
                             }
-                            OutlinedButton(
+                            ExpressiveOutlinedButton(
                                 onClick = { showAmbientSettings = true },
+                                height = 60.dp,
                                 modifier = Modifier.fillMaxWidth().focusRequester(ambientRequester)
                             ) {
                                 Column {
@@ -241,8 +247,9 @@ fun OnboardingScreen(
                                     )
                                 }
                             }
-                            OutlinedButton(
+                            ExpressiveOutlinedButton(
                                 onClick = { showCompanionPairing = true },
+                                height = 60.dp,
                                 modifier = Modifier.fillMaxWidth().focusRequester(companionRequester)
                             ) {
                                 Column {
@@ -402,7 +409,7 @@ private fun PermissionPanel(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
             )
             Spacer(Modifier.height(40.dp))
-            Button(
+            ExpressiveFilledButton(
                 onClick = onGrantPermission,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -535,15 +542,15 @@ private fun PreparationPanel(
                 horizontalArrangement = Arrangement.End
             ) {
                 if (isError) {
-                    OutlinedButton(onClick = onRetry) { Text("Try again") }
+                    ExpressiveOutlinedButton(onClick = onRetry) { Text("Try again") }
                     Spacer(Modifier.width(ApertureTheme.spacing.medium))
                 }
                 if (!rescanMode) {
                     if (isComplete) {
-                        OutlinedButton(onClick = onLearn) { Text("Learn Aperture") }
+                        ExpressiveOutlinedButton(onClick = onLearn) { Text("Learn Aperture") }
                         Spacer(Modifier.width(ApertureTheme.spacing.small))
                     }
-                    Button(
+                    ExpressiveFilledButton(
                         onClick = if (isComplete) onComplete else onSkip,
                         modifier = Modifier.focusRequester(skipFocusRequester)
                     ) { Text(if (isComplete) "Get started" else "Skip") }

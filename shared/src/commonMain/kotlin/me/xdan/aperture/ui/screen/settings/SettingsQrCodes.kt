@@ -23,12 +23,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import me.xdan.aperture.ui.platform.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 
 internal const val TMDB_URL = "https://www.themoviedb.org"
 internal const val GITHUB_SPONSORS_URL = "https://github.com/sponsors/XDanfr"
@@ -83,14 +84,14 @@ internal fun LinkQrDialog(
                     )
                     Row(modifier = Modifier.align(Alignment.End)) {
                         if (nextLabel != null && onNext != null) {
-                            Button(
+                            ExpressiveOutlinedButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.focusRequester(closeRequester)
                             ) { Text("Cancel") }
                             androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
-                            Button(onClick = onNext) { Text(nextLabel) }
+                            ExpressiveFilledButton(onClick = onNext) { Text(nextLabel) }
                         } else {
-                            Button(
+                            ExpressiveFilledButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.focusRequester(closeRequester)
                             ) { Text("Done") }

@@ -56,9 +56,29 @@ import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import me.xdan.aperture.ui.theme.ApertureTheme
 
+/** shared corner morph so our expressive buttons feel like one family :) */
+@Composable
+private fun expressiveMorphCorner(
+    rest: Dp,
+    active: Boolean,
+    pressed: Boolean,
+    label: String,
+): Dp {
+    val corner by animateDpAsState(
+        targetValue = when {
+            pressed -> 10.dp
+            active -> 14.dp
+            else -> rest
+        },
+        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+        label = label,
+    )
+    return corner
+}
+
 /**
- * opaque M3 Expressive tonal container for selected toggles/cards
- * Avoids Aperture's semi-transparent `primaryContainer` alpha wash on non-classic dark themes
+ * opaque m3 expressive tonal container for selected toggles and cards
+ * avoids semi-transparent primaryContainer washes on dark themes
  */
 @Composable
 internal fun expressiveSelectedContainer(): Color =
@@ -105,13 +125,10 @@ fun ExpressiveFilledButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val active = focused || hovered
 
-    val corner by animateDpAsState(
-        targetValue = when {
-            pressed -> 10.dp
-            active -> 14.dp
-            else -> height / 2
-        },
-        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+    val corner = expressiveMorphCorner(
+        rest = height / 2,
+        active = active,
+        pressed = pressed,
         label = "expressiveFilledCorner",
     )
     val shape = RoundedCornerShape(corner)
@@ -154,6 +171,79 @@ fun ExpressiveFilledButton(
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border.None,
+            focusedBorder = Border.None,
+            pressedBorder = Border.None,
+        ),
+        modifier = modifier
+            .height(height)
+            .then(if (usesMouse && enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(contentPadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+/**
+ * M3 Expressive secondary button with subtle borderless tonal fill (or optional outline) and
+ * matching pill-to-squircle spring morphing
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun ExpressiveOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = 44.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
+    val active = focused || hovered
+
+    val corner = expressiveMorphCorner(
+        rest = height / 2,
+        active = active,
+        pressed = pressed,
+        label = "expressiveOutlinedCorner",
+    )
+    val shape = RoundedCornerShape(corner)
+
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = ApertureTheme.colorScheme.surfaceContainerHigh,
+            contentColor = ApertureTheme.colorScheme.onSurface,
+            focusedContainerColor = expressiveSelectedContainer(),
+            focusedContentColor = expressiveSelectedContent(),
+            pressedContainerColor = ApertureTheme.colorScheme.primary,
+            pressedContentColor = ApertureTheme.colorScheme.onPrimary,
+            disabledContainerColor = ApertureTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f),
+            disabledContentColor = ApertureTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            focusedScale = if (usesMouse) 1.0f else 1.05f,
+            pressedScale = 0.95f,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    ApertureTheme.colorScheme.borderVariant.copy(alpha = 0.55f),
+                ),
+                shape = shape,
+            ),
             focusedBorder = Border.None,
             pressedBorder = Border.None,
         ),
@@ -497,13 +587,10 @@ fun ExpressiveTonalIconButton(
     val hovered by interactionSource.collectIsHoveredAsState()
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val corner by animateDpAsState(
-        targetValue = when {
-            pressed -> 10.dp
-            focused || hovered || selected -> 14.dp
-            else -> size / 2
-        },
-        animationSpec = ApertureTheme.motion.brandFastSpatial(),
+    val corner = expressiveMorphCorner(
+        rest = size / 2,
+        active = focused || hovered || selected,
+        pressed = pressed,
         label = "expressiveIconCorner",
     )
     val shape = RoundedCornerShape(corner)

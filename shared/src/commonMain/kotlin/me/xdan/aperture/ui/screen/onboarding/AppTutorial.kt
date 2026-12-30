@@ -24,6 +24,8 @@ import me.xdan.aperture.ui.platform.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import kotlinx.coroutines.delay
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.navigation.Destination
 
 private data class TutorialStep(
@@ -117,11 +119,11 @@ fun AppTutorial(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (index == 0) {
-                            OutlinedButton(onClick = { onShowExample(false); onFinish() }) { Text("Skip") }
+                            ExpressiveOutlinedButton(onClick = { onShowExample(false); onFinish() }) { Text("Skip") }
                         } else {
-                            OutlinedButton(onClick = { index -= 1 }) { Text("Back") }
+                            ExpressiveOutlinedButton(onClick = { index -= 1 }) { Text("Back") }
                         }
-                        Button(
+                        ExpressiveFilledButton(
                             onClick = {
                                 if (index == steps.lastIndex) {
                                     onShowExample(false)

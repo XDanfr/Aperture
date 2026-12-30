@@ -96,7 +96,8 @@ fun DetailsSheet(
     isDiscover: Boolean = false,
     onDismiss: () -> Unit,
     onPlay: (CompanionMedia, fromStart: Boolean) -> Unit,
-    onFavourite: (CompanionMedia, Boolean) -> Unit
+    onFavourite: (CompanionMedia, Boolean) -> Unit,
+    onPlayLocally: ((CompanionMedia, fromStart: Boolean) -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -105,8 +106,8 @@ fun DetailsSheet(
     ) {
         SeasonalSnowPopupHost(flakeCount = 24) {
             when (entry) {
-                is LibraryEntry.Movie -> MovieDetails(entry.media, canControlTv, isDiscover, onPlay, onFavourite)
-                is LibraryEntry.Show -> ShowDetails(entry.group, canControlTv, onPlay, onFavourite)
+                is LibraryEntry.Movie -> MovieDetails(entry.media, canControlTv, isDiscover, onPlay, onFavourite, onPlayLocally)
+                is LibraryEntry.Show -> ShowDetails(entry.group, canControlTv, onPlay, onFavourite, onPlayLocally)
             }
         }
     }
@@ -353,7 +354,8 @@ private fun MovieDetails(
     canControlTv: Boolean,
     isDiscover: Boolean,
     onPlay: (CompanionMedia, Boolean) -> Unit,
-    onFavourite: (CompanionMedia, Boolean) -> Unit
+    onFavourite: (CompanionMedia, Boolean) -> Unit,
+    onPlayLocally: ((CompanionMedia, Boolean) -> Unit)? = null
 ) {
     Column(
         Modifier.navigationBarsPadding().padding(bottom = 24.dp),
@@ -374,7 +376,19 @@ private fun MovieDetails(
             )
         }
         if (isDiscover) DownloadAction(media, canControlTv) { onFavourite(media, it) }
-        else PlayActions(media, canControlTv, onPlay, media.isFavorite, { onFavourite(media, it) })
+        else {
+            PlayActions(media, canControlTv, onPlay, media.isFavorite, { onFavourite(media, it) })
+            if (onPlayLocally != null && media.source == me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN) {
+                OutlinedButton(
+                    onClick = { onPlayLocally(media, false) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Play on this device")
+                }
+            }
+        }
         media.overview?.takeIf { it.isNotBlank() }?.let {
             Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp))
         }
@@ -386,7 +400,8 @@ private fun ShowDetails(
     show: ShowGroup,
     canControlTv: Boolean,
     onPlay: (CompanionMedia, Boolean) -> Unit,
-    onFavourite: (CompanionMedia, Boolean) -> Unit
+    onFavourite: (CompanionMedia, Boolean) -> Unit,
+    onPlayLocally: ((CompanionMedia, Boolean) -> Unit)? = null
 ) {
     val seasons = show.seasons
     val nextUp = show.nextUp
@@ -419,6 +434,16 @@ private fun ShowDetails(
                         append(nextUp.episodeLabel?.replace(" · ", "") ?: "")
                     }.trim()
                 )
+                if (onPlayLocally != null && nextUp.source == me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN) {
+                    OutlinedButton(
+                        onClick = { onPlayLocally(nextUp, false) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Play on this device")
+                    }
+                }
                 show.overview?.let {
                     Text(
                         it,
@@ -429,24 +454,53 @@ private fun ShowDetails(
                     )
                 }
                 if (seasons.size > 1) {
+                    val haptics = rememberCompanionHaptics()
+                    val seasonKeys = remember(seasons) { seasons.keys.toList() }
                     LazyRow(
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        items(seasons.keys.toList(), key = { it }) { season ->
+                        itemsIndexed(seasonKeys, key = { _, season -> season }) { index, season ->
+                            val isSelected = season == selectedSeason
                             var seasonShed by remember { mutableIntStateOf(0) }
-                            FilterChip(
-                                selected = season == selectedSeason,
-                                onClick = { seasonShed++; selectedSeason = season },
-                                modifier = Modifier.seasonalSnowCap(
-                                    cornerInset = 8.dp,
-                                    maxHeight = 3.8.dp,
-                                    shedVersion = seasonShed,
-                                    seedBias = season + 91,
-                                    topOffset = 8.dp,
-                                ),
-                                label = { Text(if (season == 0) "Specials" else "Season $season") }
+                            val segShape = connectedSegmentCorners(
+                                index = index,
+                                count = seasonKeys.size,
+                                outer = ApertureCornerRadius.segmentedOuter,
+                                inner = ApertureCornerRadius.connectedInner
                             )
+                            Surface(
+                                onClick = {
+                                    seasonShed++
+                                    haptics.tick()
+                                    selectedSeason = season
+                                },
+                                shape = if (isSelected) CircleShape else segShape,
+                                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .seasonalSnowCap(
+                                        cornerInset = 8.dp,
+                                        maxHeight = 3.8.dp,
+                                        shedVersion = seasonShed,
+                                        seedBias = season + 91,
+                                        topOffset = 4.dp,
+                                    )
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 18.dp)
+                                ) {
+                                    Text(
+                                        text = if (season == 0) "Specials" else "Season $season",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }

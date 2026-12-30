@@ -37,23 +37,15 @@ internal fun SkipSegmentButton(
     val scheme = MaterialTheme.colorScheme
     val idle = if (previewFocused) scheme.primary else scheme.surfaceVariant.copy(alpha = 0.92f)
     val idleContent = if (previewFocused) scheme.onPrimary else scheme.onSurface
-    Button(
+    me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton(
         onClick = onSkip,
+        tonal = !previewFocused,
+        height = 60.dp,
+        contentPadding = PaddingValues(start = 24.dp, end = 32.dp, top = 14.dp, bottom = 14.dp),
         modifier = modifier.focusRequester(focusRequester),
-        shape = ButtonDefaults.shape(CircleShape),
-        scale = ButtonDefaults.scale(scale = if (previewFocused) 1.08f else 1f, focusedScale = 1.08f, pressedScale = 0.95f),
-        colors = ButtonDefaults.colors(
-            containerColor = idle,
-            contentColor = idleContent,
-            focusedContainerColor = scheme.primary,
-            focusedContentColor = scheme.onPrimary,
-            pressedContainerColor = scheme.primary,
-            pressedContentColor = scheme.onPrimary
-        ),
-        contentPadding = PaddingValues(start = 24.dp, end = 32.dp, top = 16.dp, bottom = 16.dp)
     ) {
         Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(4.dp))
         Text(label, style = MaterialTheme.typography.titleLarge)
     }
 }

@@ -146,20 +146,16 @@ fun SearchScreen(
                     }
                 )
                 if (query.isNotEmpty()) {
-                    IconButton(
+                    me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Clear search",
                         onClick = {
                             fieldValue = TextFieldValue("")
                             viewModel.onQueryChange("")
                         },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear search",
-                            tint = ApertureTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                    )
                 }
             }
         }

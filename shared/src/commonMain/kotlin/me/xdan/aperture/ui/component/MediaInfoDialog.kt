@@ -20,6 +20,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import me.xdan.aperture.domain.catalog.MediaInfo
 import androidx.compose.material3.LoadingIndicator
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.seasonalSnowCap
@@ -80,7 +81,7 @@ fun MediaInfoDialog(title: String, info: MediaInfo?, error: String? = null, onDi
                     }
                 }
                 Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).focusRequester(close)) { Text("Close") }
+                ExpressiveOutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).focusRequester(close)) { Text("Close") }
             }
         }
     }

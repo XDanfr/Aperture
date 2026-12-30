@@ -42,6 +42,8 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import me.xdan.aperture.ui.component.expressive.ExpressiveSlider
 import me.xdan.aperture.ui.platform.Dialog
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 @Composable
@@ -141,8 +143,8 @@ fun SubtitleAppearanceDialog(
                     modifier = Modifier.align(Alignment.End).padding(top = ApertureTheme.spacing.small),
                     horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
                 ) {
-                    OutlinedButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(onClick = { onSave(settings) }) { Text("Save") }
+                    ExpressiveOutlinedButton(onClick = onDismiss) { Text("Cancel") }
+                    ExpressiveFilledButton(onClick = { onSave(settings) }) { Text("Save") }
                 }
             }
         }

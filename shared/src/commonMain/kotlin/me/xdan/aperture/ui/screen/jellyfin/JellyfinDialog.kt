@@ -28,6 +28,8 @@ import me.xdan.aperture.data.local.entity.JellyfinAccountEntity
 import me.xdan.aperture.domain.model.LibraryMode
 import me.xdan.aperture.ui.component.TvTextField
 import androidx.compose.material3.LoadingIndicator
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
 
@@ -116,9 +118,9 @@ private fun LocalNetwork(viewModel: JellyfinViewModel, onCancel: () -> Unit) {
         "Aperture needs to reach devices on your network to find and connect to a Jellyfin server at home."
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small, Alignment.End)) {
-        OutlinedButton(onClick = onCancel) { Text("Cancel") }
-        OutlinedButton(onClick = viewModel::enterAddressInstead) { Text("Enter an address instead") }
-        Button(onClick = request, modifier = Modifier.focusRequester(allow)) { Text("Allow") }
+        ExpressiveOutlinedButton(onClick = onCancel) { Text("Cancel") }
+        ExpressiveOutlinedButton(onClick = viewModel::enterAddressInstead) { Text("Enter an address instead") }
+        ExpressiveFilledButton(onClick = request, modifier = Modifier.focusRequester(allow)) { Text("Allow") }
     }
 }
 
@@ -181,8 +183,8 @@ private fun ColumnScope.FindServer(
     )
     Spacer(Modifier.height(ApertureTheme.spacing.large))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small, Alignment.End)) {
-        OutlinedButton(onClick = onCancel) { Text("Cancel") }
-        Button(onClick = { onConnect(address) }, enabled = address.isNotBlank()) { Text("Connect") }
+        ExpressiveOutlinedButton(onClick = onCancel) { Text("Cancel") }
+        ExpressiveFilledButton(onClick = { onConnect(address) }, enabled = address.isNotBlank()) { Text("Connect") }
     }
 }
 
@@ -195,7 +197,7 @@ private fun ColumnScope.Busy(message: String, onCancel: () -> Unit) {
         Spacer(Modifier.width(ApertureTheme.spacing.large))
         Text(message, style = MaterialTheme.typography.titleMedium)
     }
-    OutlinedButton(onClick = onCancel, modifier = Modifier.align(Alignment.End).focusRequester(cancel)) { Text("Cancel") }
+    ExpressiveOutlinedButton(onClick = onCancel, modifier = Modifier.align(Alignment.End).focusRequester(cancel)) { Text("Cancel") }
 }
 
 @Composable
@@ -226,8 +228,8 @@ private fun ColumnScope.QuickConnect(
     }
     Spacer(Modifier.height(ApertureTheme.spacing.huge))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small, Alignment.End)) {
-        OutlinedButton(onClick = onCancel) { Text("Cancel") }
-        Button(onClick = onUsePassword, modifier = Modifier.focusRequester(password)) { Text("Use a password instead") }
+        ExpressiveOutlinedButton(onClick = onCancel) { Text("Cancel") }
+        ExpressiveFilledButton(onClick = onUsePassword, modifier = Modifier.focusRequester(password)) { Text("Use a password instead") }
     }
 }
 
@@ -265,8 +267,8 @@ private fun PasswordSignIn(
     }
     Spacer(Modifier.height(ApertureTheme.spacing.large))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small, Alignment.End)) {
-        OutlinedButton(onClick = onBack, enabled = !step.busy) { Text("Back") }
-        Button(onClick = { onSignIn(username, password) }, enabled = !step.busy && username.isNotBlank()) {
+        ExpressiveOutlinedButton(onClick = onBack, enabled = !step.busy) { Text("Back") }
+        ExpressiveFilledButton(onClick = { onSignIn(username, password) }, enabled = !step.busy && username.isNotBlank()) {
             Text(if (step.busy) "Signing in…" else "Sign in")
         }
     }
@@ -360,7 +362,7 @@ private fun ColumnScope.Preparing(account: JellyfinAccountEntity, sync: Jellyfin
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
     )
     Spacer(Modifier.height(ApertureTheme.spacing.medium))
-    Button(onClick = viewModel::finishPreparing, modifier = Modifier.align(Alignment.End).focusRequester(continueButton)) {
+    ExpressiveFilledButton(onClick = viewModel::finishPreparing, modifier = Modifier.align(Alignment.End).focusRequester(continueButton)) {
         Text(if (finished) "Done" else "Continue")
     }
 }
@@ -413,17 +415,17 @@ private fun Connected(
     )
     Spacer(Modifier.height(ApertureTheme.spacing.large))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
-        OutlinedButton(onClick = viewModel::signOut) {
+        ExpressiveOutlinedButton(onClick = viewModel::signOut) {
             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Sign out")
         }
         Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = viewModel::syncNow, enabled = mode.usesJellyfin && sync != JellyfinLibraryWatcher.State.Syncing) {
+        ExpressiveOutlinedButton(onClick = viewModel::syncNow, enabled = mode.usesJellyfin && sync != JellyfinLibraryWatcher.State.Syncing) {
             Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Sync now")
         }
-        Button(onClick = onDone) { Text("Done") }
+        ExpressiveFilledButton(onClick = onDone) { Text("Done") }
     }
 }

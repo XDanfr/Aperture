@@ -37,6 +37,8 @@ import me.xdan.aperture.ui.component.expressive.ExpressiveConnectedGroup
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.theme.ApertureTheme
 import me.xdan.aperture.ui.theme.tokens.connectedSegmentCorners
 
@@ -133,7 +135,7 @@ fun LibraryControlsRow(
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
-            OutlinedButton(onClick = { showSort = true }, modifier = firstModifier) {
+            ExpressiveOutlinedButton(onClick = { showSort = true }, modifier = firstModifier) {
                 Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(query.sort.label)
@@ -383,7 +385,7 @@ private fun SortDialog(
                     )
                 }
                 Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                Button(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+                ExpressiveFilledButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
             }
         }
     }

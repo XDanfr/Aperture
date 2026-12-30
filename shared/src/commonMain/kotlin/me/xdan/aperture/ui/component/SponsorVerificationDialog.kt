@@ -13,9 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.xdan.aperture.ui.platform.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Button
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
@@ -65,10 +65,10 @@ fun SponsorVerificationDialog(
                     }
                     Row(modifier = Modifier.align(Alignment.End)) {
                         if (state is SponsorVerificationState.Error || state == SponsorVerificationState.NotSponsor) {
-                            OutlinedButton(onClick = onRetry) { Text("Try again") }
+                            ExpressiveOutlinedButton(onClick = onRetry) { Text("Try again") }
                             Spacer(Modifier.width(12.dp))
                         }
-                        Button(onClick = onDismiss) { Text(if (state == SponsorVerificationState.Verified) "Done" else "Close") }
+                        ExpressiveFilledButton(onClick = onDismiss) { Text(if (state == SponsorVerificationState.Verified) "Done" else "Close") }
                     }
                 }
             }

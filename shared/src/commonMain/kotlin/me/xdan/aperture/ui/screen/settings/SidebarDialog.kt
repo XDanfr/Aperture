@@ -35,6 +35,9 @@ import me.xdan.aperture.domain.sidebar.SidebarLayout
 import me.xdan.aperture.domain.sidebar.SidebarRepository
 import me.xdan.aperture.ui.navigation.sidebarCandidates
 import me.xdan.aperture.ui.platform.Dialog
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton
 import me.xdan.aperture.ui.theme.ApertureTheme
 import org.koin.compose.koinInject
 
@@ -187,34 +190,39 @@ fun ArrangeDialog(
                             )
                             Spacer(Modifier.width(8.dp))
                             if (iconPicking) {
-                                IconButton(onClick = { pickingIconFor = entry }, enabled = !isMoving) {
-                                    Icon(Icons.Rounded.Palette, contentDescription = "Change icon for ${entry.label}")
-                                }
+                                ExpressiveTonalIconButton(
+                                    icon = Icons.Rounded.Palette,
+                                    contentDescription = "Change icon for ${entry.label}",
+                                    onClick = { pickingIconFor = entry },
+                                    enabled = !isMoving,
+                                    size = 40.dp,
+                                    iconSize = 18.dp,
+                                )
                                 Spacer(Modifier.width(8.dp))
                             }
-                            IconButton(
+                            ExpressiveTonalIconButton(
+                                icon = if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (isHidden) "Show ${entry.label}" else "Hide ${entry.label}",
                                 onClick = {
                                     hidden = if (isHidden) hidden - key else hidden + key
                                     save()
                                 },
-                                enabled = !isMoving
-                            ) {
-                                Icon(
-                                    if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (isHidden) "Show ${entry.label}" else "Hide ${entry.label}"
-                                )
-                            }
+                                selected = isHidden,
+                                enabled = !isMoving,
+                                size = 40.dp,
+                                iconSize = 18.dp,
+                            )
                         }
                     }
                 }
                 Spacer(Modifier.height(ApertureTheme.spacing.medium))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(onClick = {
+                    ExpressiveOutlinedButton(onClick = {
                         moving = null
                         scope.launch { repository.reset() }
                     }) { Text("Reset") }
                     Spacer(Modifier.width(ApertureTheme.spacing.small))
-                    Button(onClick = {
+                    ExpressiveFilledButton(onClick = {
                         if (moving != null) {
                             moving = null
                             save()
@@ -273,16 +281,15 @@ private fun IconPickerDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         chunk.forEachIndexed { column, (id, icon) ->
                             val selected = id == current
-                            IconButton(
+                            ExpressiveTonalIconButton(
+                                icon = icon,
+                                contentDescription = if (id == null) "Default icon" else id.replace('_', ' '),
                                 onClick = { onPick(id) },
+                                selected = selected,
+                                size = 44.dp,
+                                iconSize = 20.dp,
                                 modifier = if (row == 0 && column == 0) Modifier.focusRequester(first) else Modifier,
-                                colors = if (selected) IconButtonDefaults.colors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ) else IconButtonDefaults.colors()
-                            ) {
-                                Icon(icon, contentDescription = if (id == null) "Default icon" else id.replace('_', ' '))
-                            }
+                            )
                         }
                     }
                     Spacer(Modifier.height(8.dp))

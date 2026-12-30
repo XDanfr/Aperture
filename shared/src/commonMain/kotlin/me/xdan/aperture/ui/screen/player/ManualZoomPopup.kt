@@ -57,11 +57,13 @@ import me.xdan.aperture.ui.component.expressive.ExpressiveSlider
 import me.xdan.aperture.ui.component.expressive.ExpressiveWatermarkShape
 import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 /**
  * Compact bottom-docked popup for adjusting [ManualZoomSettings] (Amount, Width, Height) with
- * live video preview visible above it
+ * live video preview visible above it :p
  */
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -175,7 +177,7 @@ fun ManualZoomPopup(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    ExpressiveOutlinedButton(
                         onClick = onReset,
                         modifier = Modifier
                             .focusRequester(resetRequester)
@@ -190,7 +192,7 @@ fun ManualZoomPopup(
                         Text("Reset")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(
+                        ExpressiveOutlinedButton(
                             onClick = onCancel,
                             modifier = Modifier
                                 .focusRequester(cancelRequester)
@@ -202,7 +204,7 @@ fun ManualZoomPopup(
                         ) {
                             Text("Cancel")
                         }
-                        Button(
+                        ExpressiveFilledButton(
                             onClick = onSave,
                             modifier = Modifier
                                 .focusRequester(saveRequester)

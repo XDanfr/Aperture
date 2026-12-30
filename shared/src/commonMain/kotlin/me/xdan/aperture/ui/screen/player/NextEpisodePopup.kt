@@ -90,7 +90,7 @@ internal fun NextEpisodePopup(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Button(
+        me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton(
             onClick = onDismiss,
             modifier = Modifier.focusRequester(dismissRequester).focusProperties {
                 up = focusRequester

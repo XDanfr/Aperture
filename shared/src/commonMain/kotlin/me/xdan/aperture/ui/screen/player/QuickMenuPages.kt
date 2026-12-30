@@ -1421,8 +1421,8 @@ private fun LeavePlayerForSubtitlesDialog(onDismiss: () -> Unit, onConfirm: () -
                 Text("OpenSubtitles sign-in required", style = MaterialTheme.typography.headlineSmall.copy(fontFamily = ApertureBrandFontFamily, fontWeight = FontWeight.Bold))
                 Text("You need to sign into OpenSubtitles to do that. Leave the player to sign in?", color = ApertureTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancelRequester)) { Text("Stay here") }
-                    Button(onClick = onConfirm) { Text("Leave player") }
+                    me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancelRequester)) { Text("Stay here") }
+                    me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton(onClick = onConfirm) { Text("Leave player") }
                 }
             }
         }

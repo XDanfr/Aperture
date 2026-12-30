@@ -148,7 +148,8 @@ class TvRepository(
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.w("TvRepository", "Connection to ${tv.name} (${tv.host}:${tv.port}) failed: ${e.javaClass.simpleName}: ${e.message}")
                 // fall through to rediscovery and backoff
             }
             if (!isCurrentConnection(generation, tv)) return
@@ -305,7 +306,7 @@ class TvRepository(
 
     suspend fun send(command: CompanionCommand): Boolean {
         val tv = settings.pairedTv.value ?: return false
-        // optimistic local update so controls feel immediate
+        // optimistic local update so controls feel immediate :/
         _nowPlaying.value?.let { live ->
             val now = SystemClock.elapsedRealtime()
             val current = live.positionAt(now)

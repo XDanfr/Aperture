@@ -21,7 +21,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.platform.LocalWindowInfo
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
 import me.xdan.aperture.ui.theme.ApertureTheme
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
 import me.xdan.aperture.ui.theme.ApertureThemeOptions
 import me.xdan.aperture.ui.theme.PhoneThemeId
 import me.xdan.aperture.ui.theme.seasonalSnowCap
@@ -159,7 +161,7 @@ fun ThemePickerDialog(
                         }
                     }
                     Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                    Button(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+                    ExpressiveFilledButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
                 }
             }
         }
@@ -216,7 +218,7 @@ private fun PhoneThemeChooser(
                         }
                     }
                     Spacer(Modifier.height(ApertureTheme.spacing.medium))
-                    Button(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+                    ExpressiveFilledButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
                 }
             }
         }

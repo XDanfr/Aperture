@@ -25,6 +25,8 @@ import me.xdan.aperture.domain.model.AmbientModeType
 import me.xdan.aperture.domain.model.AmbientSettings
 import me.xdan.aperture.ui.component.AmbientSettingsPreview
 import me.xdan.aperture.ui.component.expressive.ExpressiveToggle
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 @Composable
@@ -124,9 +126,9 @@ internal fun AmbientSettingsDialog(
                         }
                     }
                     Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
-                        OutlinedButton(onClick = onDismiss) { Text("Cancel") }
-                        if (onPreview != null) OutlinedButton(onClick = { onPreview(settings) }) { Text("Full preview") }
-                        Button(onClick = { onSave(settings) }) { Text("Save") }
+                        ExpressiveOutlinedButton(onClick = onDismiss) { Text("Cancel") }
+                        if (onPreview != null) ExpressiveOutlinedButton(onClick = { onPreview(settings) }) { Text("Full preview") }
+                        ExpressiveFilledButton(onClick = { onSave(settings) }) { Text("Save") }
                     }
                 }
             }

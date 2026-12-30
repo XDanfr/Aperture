@@ -24,10 +24,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import me.xdan.aperture.ui.platform.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Button
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
@@ -96,18 +96,18 @@ fun SponsorPromptDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    OutlinedButton(
+                    ExpressiveOutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.focusRequester(dismissRequester)
                     ) {
                         Text("Not now")
                     }
                     Spacer(Modifier.width(ApertureTheme.spacing.small))
-                    OutlinedButton(onClick = onVerify) {
+                    ExpressiveOutlinedButton(onClick = onVerify) {
                         Text("I already sponsor")
                     }
                     Spacer(Modifier.width(ApertureTheme.spacing.small))
-                    Button(onClick = onSponsor) {
+                    ExpressiveFilledButton(onClick = onSponsor) {
                         Text("Sponsor on GitHub")
                     }
                 }

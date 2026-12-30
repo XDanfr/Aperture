@@ -1396,7 +1396,7 @@ private fun AssetPickerDialog(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
                     Text("Cancel")
                 }
             }
@@ -1405,16 +1405,12 @@ private fun AssetPickerDialog(
 }
 @Composable
 private fun DetailsCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
+    me.xdan.aperture.ui.component.expressive.ExpressiveTonalIconButton(
+        icon = Icons.Rounded.Close,
+        contentDescription = "Close",
         onClick = onClick,
-        modifier = modifier.size(40.dp),
-        colors = IconButtonDefaults.colors(
-            containerColor = Color.Black.copy(alpha = 0.55f),
-            contentColor = Color.White,
-            focusedContainerColor = MaterialTheme.colorScheme.primary,
-            focusedContentColor = MaterialTheme.colorScheme.onPrimary
-        )
-    ) {
-        Icon(Icons.Rounded.Close, contentDescription = "Close", modifier = Modifier.size(22.dp))
-    }
+        size = 40.dp,
+        iconSize = 20.dp,
+        modifier = modifier,
+    )
 }

@@ -661,13 +661,13 @@ private fun PlaybackNotice(
                 Text(title, style = MaterialTheme.typography.headlineSmall)
                 Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = onSafe, modifier = Modifier.focusRequester(safeFocusRequester)) { Text(safeLabel) }
+                    me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton(onClick = onSafe, modifier = Modifier.focusRequester(safeFocusRequester)) { Text(safeLabel) }
                     Spacer(Modifier.width(12.dp))
                     if (extraLabel != null && onExtra != null) {
-                        OutlinedButton(onClick = onExtra) { Text(extraLabel) }
+                        me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton(onClick = onExtra) { Text(extraLabel) }
                         Spacer(Modifier.width(12.dp))
                     }
-                    OutlinedButton(onClick = onProceed) { Text(proceedLabel) }
+                    me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton(onClick = onProceed) { Text(proceedLabel) }
                 }
             }
         }

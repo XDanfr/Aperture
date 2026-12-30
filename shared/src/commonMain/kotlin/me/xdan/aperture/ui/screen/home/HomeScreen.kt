@@ -120,25 +120,12 @@ fun HomeScreen(
                         subtitle = "Add a local media folder or sign in to a Jellyfin server in Settings to populate Home.",
                         seed = "empty-home",
                     ) {
-                        Button(
+                        me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton(
                             onClick = { viewModel.rescan() },
-                            shape = ButtonDefaults.shape(CircleShape),
                             modifier = Modifier
                                 .focusRequester(contentEntryFocusRequester)
                                 .then(if (drawerFocusRequester != null) Modifier.focusProperties { left = drawerFocusRequester } else Modifier)
                                 .onFocusChanged { if (it.isFocused) onContentFocused(contentEntryFocusRequester) },
-                            colors = if (ApertureTheme.isMaterialTv) {
-                                ButtonDefaults.colors()
-                            } else {
-                                ButtonDefaults.colors(
-                                    containerColor = ApertureTheme.colorScheme.primary,
-                                    contentColor = ApertureTheme.colorScheme.onPrimary,
-                                    focusedContainerColor = ApertureTheme.colorScheme.primary,
-                                    focusedContentColor = ApertureTheme.colorScheme.onPrimary,
-                                    pressedContainerColor = ApertureTheme.colorScheme.primary,
-                                    pressedContentColor = ApertureTheme.colorScheme.onPrimary
-                                )
-                            }
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))

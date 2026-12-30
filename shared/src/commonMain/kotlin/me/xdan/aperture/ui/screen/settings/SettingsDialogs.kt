@@ -50,6 +50,8 @@ import me.xdan.aperture.data.subtitles.OpenSubtitlesSessionState
 import me.xdan.aperture.data.update.UpdateCheckState
 import me.xdan.aperture.domain.repository.MediaFolder
 import me.xdan.aperture.platform.AppBuild
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.component.expressive.ExpressiveSlider
 import me.xdan.aperture.ui.platform.Dialog
 import me.xdan.aperture.ui.theme.ApertureTheme
@@ -147,7 +149,7 @@ internal fun MediaFoldersDialog(
                                                 }
                                             )
                                         }
-                                        OutlinedButton(onClick = { onRemove(folder.uri) }) {
+                                        ExpressiveOutlinedButton(onClick = { onRemove(folder.uri) }) {
                                             Text("Remove")
                                         }
                                     }
@@ -161,7 +163,7 @@ internal fun MediaFoldersDialog(
                         modifier = Modifier.align(Alignment.End),
                         horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
                     ) {
-                        Button(
+                        ExpressiveFilledButton(
                             onClick = onAdd,
                             enabled = pickerAvailable,
                             modifier = Modifier.focusRequester(addFocusRequester)
@@ -170,7 +172,7 @@ internal fun MediaFoldersDialog(
                             Spacer(Modifier.width(ApertureTheme.spacing.small))
                             Text("Add folder")
                         }
-                        OutlinedButton(
+                        ExpressiveOutlinedButton(
                             onClick = onDismiss,
                             modifier = Modifier.focusRequester(doneFocusRequester)
                         ) { Text("Done") }
@@ -229,7 +231,7 @@ internal fun EnginePickerDialog(
                         }
                     }
                 }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+                ExpressiveOutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
             }
         }
     }
@@ -282,7 +284,7 @@ internal fun ShowLayoutDialog(
                         }
                     }
                 }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
+                ExpressiveOutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
             }
         }
     }
@@ -319,12 +321,12 @@ internal fun HiddenMediaDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                Button(onClick = { onUnhide(item.id) }) { Text(actionLabel) }
+                                ExpressiveFilledButton(onClick = { onUnhide(item.id) }) { Text(actionLabel) }
                             }
                         }
                     }
                 }
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+                ExpressiveOutlinedButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
             }
         }
     }
@@ -422,14 +424,14 @@ internal fun OpenSubtitlesAccountDialog(
                     Modifier.align(Alignment.End),
                     horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
                 ) {
-                    OutlinedButton(
+                    ExpressiveOutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.focusRequester(closeFocusRequester)
                     ) { Text("Close") }
                     if (state is OpenSubtitlesSessionState.SignedIn) {
-                        Button(onClick = onLogout) { Text("Sign out") }
+                        ExpressiveFilledButton(onClick = onLogout) { Text("Sign out") }
                     } else {
-                        Button(
+                        ExpressiveFilledButton(
                             onClick = { onLogin(username, password) },
                             enabled = state != OpenSubtitlesSessionState.SigningIn
                         ) {
@@ -492,17 +494,17 @@ fun UpdateDialog(
                 }
                 Spacer(Modifier.height(ApertureTheme.spacing.large))
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
-                    OutlinedButton(
+                    ExpressiveOutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.focusRequester(closeFocusRequester)
                     ) { Text("Close") }
                     if (state is UpdateCheckState.Available) {
-                        Button(onClick = { onInstall(state) }) {
+                        ExpressiveFilledButton(onClick = { onInstall(state) }) {
                             Text(if (state.apkUrl != null) "Download & install" else "Open release")
                         }
                     }
                     if (state is UpdateCheckState.PermissionRequired) {
-                        Button(onClick = { onInstall(state.update) }) { Text("Continue") }
+                        ExpressiveFilledButton(onClick = { onInstall(state.update) }) { Text("Continue") }
                     }
                 }
             }
@@ -550,7 +552,7 @@ internal fun LicencesDialog(onDismiss: () -> Unit) {
                     Text("• Retrofit, OkHttp and Moshi")
                     Text("• Outfit typeface (SIL Open Font License 1.1)")
                     Spacer(Modifier.height(ApertureTheme.spacing.large))
-                    Button(
+                    ExpressiveFilledButton(
                         onClick = onDismiss,
                         modifier = Modifier
                             .align(Alignment.End)
@@ -632,8 +634,8 @@ internal fun SpotlightDaysDialog(
                         horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small),
                         modifier = Modifier.align(Alignment.End)
                     ) {
-                        OutlinedButton(onClick = onDismiss) { Text("Cancel") }
-                        Button(onClick = { onSave(days) }) { Text("Save") }
+                        ExpressiveOutlinedButton(onClick = onDismiss) { Text("Cancel") }
+                        ExpressiveFilledButton(onClick = { onSave(days) }) { Text("Save") }
                     }
                 }
             }
@@ -671,9 +673,9 @@ internal fun PrivacyDialog(onDismiss: () -> Unit) {
                 Text(pages[page].second, style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(24.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Button(onClick = onDismiss, modifier = Modifier.focusRequester(first)) { Text("Close") }
-                    if (page > 0) Button(onClick = { page-- }) { Text("Previous") }
-                    if (page < pages.lastIndex) Button(onClick = { page++ }) { Text("Next") }
+                    ExpressiveFilledButton(onClick = onDismiss, modifier = Modifier.focusRequester(first)) { Text("Close") }
+                    if (page > 0) ExpressiveFilledButton(onClick = { page-- }, tonal = true) { Text("Previous") }
+                    if (page < pages.lastIndex) ExpressiveFilledButton(onClick = { page++ }) { Text("Next") }
                 }
             }
         }

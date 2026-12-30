@@ -50,6 +50,8 @@ import me.xdan.aperture.companion.CompanionServerStatus
 import me.xdan.aperture.companion.PairedPhone
 import me.xdan.aperture.companion.PairingSession
 import me.xdan.aperture.ui.screen.settings.ThemedQrCode
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.theme.ApertureTheme
 
 class CompanionViewModel constructor(val hub: CompanionHub) : ViewModel()
@@ -133,7 +135,7 @@ fun CompanionPairingDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Button(onClick = requestPermission) { Text("Allow local network access") }
+                            ExpressiveFilledButton(onClick = requestPermission) { Text("Allow local network access") }
                         }
                         CompanionServerStatus.Stopped -> Text(
                             "Connect this $thisDeviceNoun to Wi-Fi or Ethernet to pair a phone.",
@@ -152,7 +154,7 @@ fun CompanionPairingDialog(
                         phones.forEach { phone -> PairedPhoneRow(phone, onRemove = { hub.unpair(phone.deviceId) }) }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                        Button(onClick = onDismiss, modifier = Modifier.focusRequester(doneRequester)) {
+                        ExpressiveFilledButton(onClick = onDismiss, modifier = Modifier.focusRequester(doneRequester)) {
                             Text(if (phones.isEmpty()) "Not now" else "Done")
                         }
                     }
@@ -231,7 +233,7 @@ private fun PairedPhoneRow(phone: PairedPhone, onRemove: () -> Unit) {
         Icon(Icons.Rounded.PhoneAndroid, contentDescription = null)
         Spacer(Modifier.width(ApertureTheme.spacing.small))
         Text(phone.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = onRemove) { Text("Remove") }
+        ExpressiveOutlinedButton(onClick = onRemove) { Text("Remove") }
     }
 }
 
@@ -286,7 +288,7 @@ fun CompanionPairingRequestHost(viewModel: CompanionViewModel = koinViewModel())
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Button(onClick = hub::closePairing, modifier = Modifier.focusRequester(okRequester)) {
+                ExpressiveFilledButton(onClick = hub::closePairing, modifier = Modifier.focusRequester(okRequester)) {
                     Text(if (paired != null) "Done" else "Cancel")
                 }
             }
