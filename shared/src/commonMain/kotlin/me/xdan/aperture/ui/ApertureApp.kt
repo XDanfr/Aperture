@@ -343,6 +343,13 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                             onCancel = onExit
                         )
                     } else if (choosingProfile) {
+                        val profileMode by profilesViewModel.profileMode.collectAsState()
+                        val jellyfinUsers by profilesViewModel.jellyfinUsers.collectAsState()
+                        val jfSigningIn by profilesViewModel.jellyfinSigningIn.collectAsState()
+                        val jfError by profilesViewModel.jellyfinAuthError.collectAsState()
+                        LaunchedEffect(profileMode) {
+                            if (profileMode == "jellyfin") profilesViewModel.refreshJellyfinUsers()
+                        }
                         me.xdan.aperture.ui.screen.profiles.ProfilePickerScreen(
                             profiles = profiles,
                             lastProfileId = activeProfileId,
@@ -350,6 +357,13 @@ fun ApertureApp(appState: ApertureAppState, onExit: () -> Unit) {
                             onCreate = { name, color -> profilesViewModel.create(name, color) },
                             onUpdate = profilesViewModel::update,
                             onDelete = profilesViewModel::delete,
+                            profileMode = profileMode,
+                            jellyfinUsers = jellyfinUsers,
+                            jellyfinSigningIn = jfSigningIn,
+                            jellyfinAuthError = jfError,
+                            onSelectJellyfinUser = profilesViewModel::selectJellyfinUser,
+                            onSignInJellyfinUser = profilesViewModel::signInJellyfinUser,
+                            onClearJellyfinError = profilesViewModel::clearJellyfinAuthError,
                             onDismiss = if (pickerRequested) profileRepository::dismissPicker else null
                         )
                     } else if (appState.isAmbientActive) {

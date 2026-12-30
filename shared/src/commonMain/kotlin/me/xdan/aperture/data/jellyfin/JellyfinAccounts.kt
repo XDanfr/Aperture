@@ -13,6 +13,7 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.authenticationApi
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.client.extensions.systemApi
+import org.jellyfin.sdk.api.client.extensions.userApi
 import org.jellyfin.sdk.model.api.AuthenticateUserByName
 import org.jellyfin.sdk.model.api.AuthenticationResult
 import org.jellyfin.sdk.model.api.PublicSystemInfo
@@ -35,6 +36,53 @@ class JellyfinAccounts(
 
     /** A server found on the local network */
     data class DiscoveredServer(val id: String, val name: String, val address: String)
+
+    /** A Jellyfin user visible in profile-picker mode, merged with any cached local account */
+    data class JellyfinServerUser(
+        val id: String,
+        val name: String,
+        val serverName: String,
+        val baseUrl: String,
+        val hasPassword: Boolean,
+        val isAdministrator: Boolean,
+        val signedInAccount: JellyfinAccountEntity?
+    ) {
+        val isSignedIn: Boolean get() = signedInAccount != null
+    }
+
+    /** returns every cached signed-in Jellyfin account on this device */
+    suspend fun allSignedInAccounts(): List<JellyfinAccountEntity> = withContext(Dispatchers.IO) {
+        dao.accounts()
+    }
+
+    /** Fetches public users from [baseUrl] and merges them with cached signed-in accounts */
+    suspend fun fetchServerUsers(baseUrl: String, profileId: Long): List<JellyfinServerUser> = withContext(Dispatchers.IO) {
+        val url = normalise(baseUrl)
+        val cached = dao.accounts().filter { normalise(it.baseUrl).equals(url, ignoreCase = true) }
+        val cachedById = cached.associateBy { it.userId.lowercase() }
+        val serverName = cached.firstOrNull()?.serverName ?: "Jellyfin"
+        val publicUsers = runCatching {
+            clients.anonymous(url, profileId).userApi.getPublicUsers().content
+        }.getOrDefault(emptyList())
+        mergeServerUsers(publicUsers.map { dto ->
+            JellyfinServerUser(
+                id = JellyfinIds.of(dto.id),
+                name = dto.name.orEmpty().ifBlank { "Jellyfin User" },
+                serverName = serverName,
+                baseUrl = url,
+                hasPassword = dto.hasPassword == true,
+                isAdministrator = dto.policy?.isAdministrator == true,
+                signedInAccount = cachedById[JellyfinIds.of(dto.id).lowercase()]
+            )
+        }, cached)
+    }
+
+    /** merges cached signed-in accounts with any public users returned by the active server */
+    suspend fun listKnownJellyfinUsers(activeProfileId: Long): List<JellyfinServerUser> = withContext(Dispatchers.IO) {
+        val cached = dao.accounts()
+        val anchor = cached.firstOrNull { it.profileId == activeProfileId } ?: cached.firstOrNull()
+        if (anchor != null) fetchServerUsers(anchor.baseUrl, activeProfileId) else emptyList()
+    }
 
     /** A Quick Connect code waiting to be approved from another device */
     data class QuickConnectSession(
@@ -178,6 +226,31 @@ class JellyfinAccounts(
             }
             if (url.endsWith("/web", ignoreCase = true)) url = url.dropLast(4)
             return url.trimEnd('/')
+        }
+
+        /** combines server-reported public users with locally signed-in accounts without duplicates */
+        fun mergeServerUsers(
+            publicUsers: List<JellyfinServerUser>,
+            cachedAccounts: List<JellyfinAccountEntity>
+        ): List<JellyfinServerUser> {
+            val result = linkedMapOf<String, JellyfinServerUser>()
+            publicUsers.forEach { user ->
+                result[user.id.lowercase()] = user
+            }
+            cachedAccounts.forEach { account ->
+                val key = account.userId.lowercase()
+                val existing = result[key]
+                result[key] = JellyfinServerUser(
+                    id = account.userId,
+                    name = existing?.name?.ifBlank { account.userName } ?: account.userName.ifBlank { "Jellyfin User" },
+                    serverName = account.serverName,
+                    baseUrl = account.baseUrl,
+                    hasPassword = existing?.hasPassword ?: true,
+                    isAdministrator = account.isAdministrator || existing?.isAdministrator == true,
+                    signedInAccount = account
+                )
+            }
+            return result.values.sortedBy { it.name.lowercase() }
         }
     }
 }

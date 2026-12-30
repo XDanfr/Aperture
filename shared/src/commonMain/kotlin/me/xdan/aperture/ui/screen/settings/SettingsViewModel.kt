@@ -119,6 +119,16 @@ class SettingsViewModel constructor(
         SharingStarted.WhileSubscribed(5_000),
         "auto"
     )
+    val profileMode = userPreferencesRepository.profileMode.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        "local"
+    )
+    val lanPrefSyncEnabled = userPreferencesRepository.lanPrefSyncEnabled.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        true
+    )
 
     val ambientSettings: StateFlow<AmbientSettings> = combine(
         userPreferencesRepository.ambientMode,
@@ -243,6 +253,14 @@ class SettingsViewModel constructor(
 
     fun setPlaybackEngine(engine: String) {
         viewModelScope.launch { userPreferencesRepository.setPlaybackEngine(engine) }
+    }
+
+    fun setProfileMode(mode: String) {
+        viewModelScope.launch { userPreferencesRepository.setProfileMode(mode) }
+    }
+
+    fun setLanPrefSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setLanPrefSyncEnabled(enabled) }
     }
 
     fun setTheme(themeId: String) {

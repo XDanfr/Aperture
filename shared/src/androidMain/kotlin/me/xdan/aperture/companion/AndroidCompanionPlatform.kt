@@ -16,6 +16,10 @@ import java.net.Inet4Address
 class AndroidCompanionPlatform(private val context: Context) : CompanionPlatform {
     private var nsdListener: NsdManager.RegistrationListener? = null
 
+    init {
+        appContext = context.applicationContext
+    }
+
     override val hasLocalNetworkPermission: Boolean
         get() = Build.VERSION.SDK_INT < 37 || ContextCompat.checkSelfPermission(
             context, CompanionHub.LOCAL_NETWORK_PERMISSION
@@ -62,7 +66,9 @@ class AndroidCompanionPlatform(private val context: Context) : CompanionPlatform
         runCatching { context.getSystemService(NsdManager::class.java)?.unregisterService(listener) }
     }
 
-    private companion object {
+    companion object {
         const val TAG = "CompanionHub"
+        @Volatile
+        internal var appContext: Context? = null
     }
 }

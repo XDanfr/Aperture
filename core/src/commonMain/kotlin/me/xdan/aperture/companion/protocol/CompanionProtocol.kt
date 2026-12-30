@@ -25,6 +25,8 @@ object CompanionProtocol {
     const val PATH_EVENTS = "/v1/events"
     const val PATH_COMMAND = "/v1/command"
     const val PATH_COLORS = "/v1/colors"
+    const val PATH_PREFS_SYNC = "/v1/prefs/sync"
+    const val PATH_SETTINGS = "/v1/settings"
     /** optional header letting a phone browse/favourite under any profile without changing the TV */
     const val HEADER_PROFILE_ID = "X-Aperture-Profile-Id"
     /** A JPEG frame from what's playing: `/v1/frame/{positionMs}`, for chapter thumbnails */
@@ -367,7 +369,51 @@ sealed interface CompanionCommand {
 
     @Serializable @SerialName("toggle_mute")
     data object ToggleMute : CompanionCommand
+
+    @Serializable @SerialName("rescan_library")
+    data object RescanLibrary : CompanionCommand
+
+    @Serializable @SerialName("update_setting")
+    data class UpdateSetting(val key: String, val value: String) : CompanionCommand
 }
+
+/**
+ * Aperture-only taste preferences synced peer-to-peer over LAN
+ * Last-write-wins by [updatedAtMs]; watch state and permissions always stay on Jellyfin
+ */
+@Serializable
+data class SyncedPreferencesPayload(
+    val sourceDeviceId: String,
+    val updatedAtMs: Long,
+    val themeId: String? = null,
+    val roundedSpotlight: Boolean? = null,
+    val hideFinishedFromSpotlight: Boolean? = null,
+    val finishedSpotlightExclusionDays: Int? = null,
+    val expressiveFlourishes: Boolean? = null,
+    val motionFeel: String? = null,
+    val seasonalTouches: Boolean? = null,
+    val showPresentationMode: String? = null,
+    val sidebarLayoutEncoded: String? = null,
+    val homeRowsEncoded: String? = null
+)
+
+/** Snapshot of remote-editable host settings returned by `GET /v1/settings` */
+@Serializable
+data class RemoteSettingsSnapshot(
+    val themeId: String,
+    val roundedSpotlight: Boolean,
+    val hideFinishedFromSpotlight: Boolean,
+    val finishedSpotlightExclusionDays: Int,
+    val expressiveFlourishes: Boolean,
+    val motionFeel: String,
+    val seasonalTouches: Boolean,
+    val autoSkipSegments: Boolean,
+    val showPresentationMode: String,
+    val ambientMode: String,
+    val ambientShowClock: Boolean,
+    val profileMode: String = "local",
+    val lanPrefSyncEnabled: Boolean = true
+)
 
 /** A TMDB path at [size], or a Jellyfin title's artwork, which arrives as a full URL */
 fun tmdbImageUrl(path: String?, size: String = "w342"): String? =

@@ -49,6 +49,9 @@ class UserPreferencesRepositoryImpl(
     private val LOSSLESS_PASSTHROUGH = booleanPreferencesKey("lossless_passthrough")
     private val SOFTWARE_VIDEO_DECODING = booleanPreferencesKey("software_video_decoding")
     private val PLAYBACK_ENGINE = stringPreferencesKey("playback_engine")
+    private val PROFILE_MODE = stringPreferencesKey("profile_mode")
+    private val LAN_PREF_SYNC_ENABLED = booleanPreferencesKey("lan_pref_sync_enabled")
+    private val PREFS_UPDATED_AT_MS = longPreferencesKey("prefs_updated_at_ms")
     private val ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
 
     /**
@@ -177,6 +180,17 @@ class UserPreferencesRepositoryImpl(
     override val playbackEngine: Flow<String> = dataStore.data
         .map { it[PLAYBACK_ENGINE] ?: "auto" }
 
+    override val profileMode: Flow<String> = dataStore.data
+        .map { it[PROFILE_MODE] ?: "local" }
+        .distinctUntilChanged()
+
+    override val lanPrefSyncEnabled: Flow<Boolean> = dataStore.data
+        .map { it[LAN_PREF_SYNC_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    override val prefsUpdatedAtMs: Flow<Long> = dataStore.data
+        .map { it[PREFS_UPDATED_AT_MS] ?: 0L }
+
     override suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { preferences ->
             preferences[ONBOARDING_COMPLETED] = completed
@@ -186,21 +200,29 @@ class UserPreferencesRepositoryImpl(
     override suspend fun setHideFinishedFromSpotlight(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[preferences.profileKey(HIDE_FINISHED_FROM_SPOTLIGHT)] = enabled
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
         }
     }
 
     override suspend fun setFinishedSpotlightExclusionDays(days: Int) {
         dataStore.edit { preferences ->
             preferences[preferences.profileKey(FINISHED_SPOTLIGHT_EXCLUSION_DAYS)] = days.coerceIn(1, 365)
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
         }
     }
 
     override suspend fun setRoundedSpotlight(enabled: Boolean) {
-        dataStore.edit { preferences -> preferences[preferences.profileKey(ROUNDED_SPOTLIGHT)] = enabled }
+        dataStore.edit { preferences ->
+            preferences[preferences.profileKey(ROUNDED_SPOTLIGHT)] = enabled
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+        }
     }
 
     override suspend fun setThemeId(themeId: String) {
-        dataStore.edit { preferences -> preferences[preferences.profileKey(THEME_ID)] = themeId }
+        dataStore.edit { preferences ->
+            preferences[preferences.profileKey(THEME_ID)] = themeId
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+        }
     }
 
     override suspend fun setTutorialRequired(required: Boolean) {
@@ -210,6 +232,7 @@ class UserPreferencesRepositoryImpl(
     override suspend fun setShowPresentationMode(mode: String) {
         dataStore.edit { preferences ->
             preferences[preferences.profileKey(SHOW_PRESENTATION_MODE)] = if (mode == "episodes") "episodes" else "grouped"
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
         }
     }
 
@@ -275,20 +298,74 @@ class UserPreferencesRepositoryImpl(
             preferences[preferences.profileKey(SEASONAL_TOUCHES)] = enabled
             preferences[preferences.profileKey(SEASONAL_TOUCHES_PERIOD)] =
                 SeasonalSchedule.seasonPeriod(year, month)
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
         }
     }
 
     override suspend fun setMotionFeel(feel: String) {
         dataStore.edit { preferences ->
             preferences[preferences.profileKey(MOTION_FEEL)] = me.xdan.aperture.ui.theme.tokens.MotionFeel.fromId(feel).id
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
         }
     }
 
     override suspend fun setExpressiveFlourishes(enabled: Boolean) {
-        dataStore.edit { preferences -> preferences[preferences.profileKey(EXPRESSIVE_FLOURISHES)] = enabled }
+        dataStore.edit { preferences ->
+            preferences[preferences.profileKey(EXPRESSIVE_FLOURISHES)] = enabled
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+        }
     }
 
     override suspend fun setIncludeDiscoverInAllAz(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[preferences.profileKey(INCLUDE_DISCOVER_IN_ALL_AZ)] = enabled }
+    }
+
+    override suspend fun setProfileMode(mode: String) {
+        dataStore.edit { preferences ->
+            preferences[PROFILE_MODE] = if (mode == "jellyfin") "jellyfin" else "local"
+        }
+    }
+
+    override suspend fun setLanPrefSyncEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[LAN_PREF_SYNC_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun touchPrefsUpdatedAt(timestampMs: Long) {
+        dataStore.edit { preferences ->
+            preferences[PREFS_UPDATED_AT_MS] = timestampMs
+        }
+    }
+
+    override suspend fun applySyncedPreferences(
+        payload: me.xdan.aperture.companion.protocol.SyncedPreferencesPayload
+    ): Boolean {
+        var applied = false
+        val (year, month) = currentYearMonth()
+        dataStore.edit { preferences ->
+            val currentTs = preferences[PREFS_UPDATED_AT_MS] ?: 0L
+            if (payload.updatedAtMs <= currentTs) return@edit
+            payload.themeId?.let { preferences[preferences.profileKey(THEME_ID)] = it }
+            payload.roundedSpotlight?.let { preferences[preferences.profileKey(ROUNDED_SPOTLIGHT)] = it }
+            payload.hideFinishedFromSpotlight?.let { preferences[preferences.profileKey(HIDE_FINISHED_FROM_SPOTLIGHT)] = it }
+            payload.finishedSpotlightExclusionDays?.let {
+                preferences[preferences.profileKey(FINISHED_SPOTLIGHT_EXCLUSION_DAYS)] = it.coerceIn(1, 365)
+            }
+            payload.expressiveFlourishes?.let { preferences[preferences.profileKey(EXPRESSIVE_FLOURISHES)] = it }
+            payload.motionFeel?.let {
+                preferences[preferences.profileKey(MOTION_FEEL)] = me.xdan.aperture.ui.theme.tokens.MotionFeel.fromId(it).id
+            }
+            payload.seasonalTouches?.let {
+                preferences[preferences.profileKey(SEASONAL_TOUCHES)] = it
+                preferences[preferences.profileKey(SEASONAL_TOUCHES_PERIOD)] = SeasonalSchedule.seasonPeriod(year, month)
+            }
+            payload.showPresentationMode?.let {
+                preferences[preferences.profileKey(SHOW_PRESENTATION_MODE)] = if (it == "episodes") "episodes" else "grouped"
+            }
+            preferences[PREFS_UPDATED_AT_MS] = payload.updatedAtMs
+            applied = true
+        }
+        return applied
     }
 }

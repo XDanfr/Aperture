@@ -8,6 +8,8 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton
+import me.xdan.aperture.ui.component.expressive.ExpressiveOutlinedButton
 import me.xdan.aperture.ui.component.expressive.MorphShape
 import me.xdan.aperture.ui.component.expressive.rememberMorph
 import me.xdan.aperture.ui.platform.usesMouse
@@ -132,9 +134,18 @@ fun ProfilePickerScreen(
     onCreate: (name: String, colorId: String) -> Unit,
     onUpdate: (id: Long, name: String, colorId: String) -> Unit,
     onDelete: (Long) -> Unit,
+    profileMode: String = "local",
+    jellyfinUsers: List<me.xdan.aperture.data.jellyfin.JellyfinAccounts.JellyfinServerUser> = emptyList(),
+    jellyfinSigningIn: Boolean = false,
+    jellyfinAuthError: String? = null,
+    onSelectJellyfinUser: (me.xdan.aperture.data.jellyfin.JellyfinAccounts.JellyfinServerUser) -> Unit = {},
+    onSignInJellyfinUser: (me.xdan.aperture.data.jellyfin.JellyfinAccounts.JellyfinServerUser, String, () -> Unit) -> Unit = { _, _, _ -> },
+    onClearJellyfinError: () -> Unit = {},
     /** Set when opened from the sidebar: Back leaves without switching */
     onDismiss: (() -> Unit)? = null
 ) {
+    val useJellyfinProfiles = profileMode == "jellyfin" && jellyfinUsers.isNotEmpty()
+    var pendingJellyfinUser by remember { mutableStateOf<me.xdan.aperture.data.jellyfin.JellyfinAccounts.JellyfinServerUser?>(null) }
     var editing by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<ProfileEntity?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -153,7 +164,7 @@ fun ProfilePickerScreen(
         }
     }
     val target = focusTarget?.let { id -> tileRequesters.getOrPut(id) { FocusRequester() } }
-    if (!usesMouse && target != null && editingProfile == null && !adding) RequestInitialFocus(target, focusTarget to editing)
+    if (!usesMouse && !useJellyfinProfiles && target != null && editingProfile == null && !adding) RequestInitialFocus(target, focusTarget to editing)
 
     me.xdan.aperture.ui.platform.BackHandler(enabled = editing || onDismiss != null) {
         if (editing) editing = false else onDismiss?.invoke()
@@ -179,52 +190,116 @@ fun ProfilePickerScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                if (editing) "Choose a profile to edit" else "Who's watching?",
+                when {
+                    useJellyfinProfiles -> "Who's watching? · Jellyfin"
+                    editing -> "Choose a profile to edit"
+                    else -> "Who's watching?"
+                },
                 style = MaterialTheme.typography.displaySmall
             )
             Spacer(Modifier.height(48.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(36.dp),
-                contentPadding = PaddingValues(horizontal = 72.dp, vertical = 24.dp)
-            ) {
-                items(profiles, key = { it.id }) { profile ->
-                    ProfileTile(
-                        profile = profile,
-                        editing = editing,
-                        onClick = {
-                            focusTarget = profile.id
-                            if (editing) editingProfile = profile else onSelect(profile.id)
-                        },
-                        modifier = Modifier.focusRequester(tileRequesters.getOrPut(profile.id) { FocusRequester() })
-                    )
+            if (useJellyfinProfiles) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(36.dp),
+                    contentPadding = PaddingValues(horizontal = 72.dp, vertical = 24.dp)
+                ) {
+                    items(jellyfinUsers.size, key = { jellyfinUsers[it].id }) { index ->
+                        val user = jellyfinUsers[index]
+                        val colorId = ProfileColorOptions[index % ProfileColorOptions.size].id
+                        val pseudo = ProfileEntity(
+                            id = user.signedInAccount?.profileId ?: -(index + 1L),
+                            name = user.name,
+                            colorId = colorId
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ProfileTile(
+                                profile = pseudo,
+                                editing = false,
+                                onClick = {
+                                    if (user.isSignedIn) {
+                                        onSelectJellyfinUser(user)
+                                    } else {
+                                        onClearJellyfinError()
+                                        pendingJellyfinUser = user
+                                    }
+                                }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = buildString {
+                                    if (user.isAdministrator) append("Admin")
+                                    if (!user.isSignedIn) {
+                                        if (isNotEmpty()) append(" · ")
+                                        append("Sign in")
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
-                item(key = "add") {
-                    AddProfileTile(
-                        onClick = {
-                            countBeforeAdding.intValue = profiles.size
-                            adding = true
-                        },
-                        modifier = Modifier.focusRequester(addRequester)
-                    )
+            } else {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(36.dp),
+                    contentPadding = PaddingValues(horizontal = 72.dp, vertical = 24.dp)
+                ) {
+                    items(profiles, key = { it.id }) { profile ->
+                        ProfileTile(
+                            profile = profile,
+                            editing = editing,
+                            onClick = {
+                                focusTarget = profile.id
+                                if (editing) editingProfile = profile else onSelect(profile.id)
+                            },
+                            modifier = Modifier.focusRequester(tileRequesters.getOrPut(profile.id) { FocusRequester() })
+                        )
+                    }
+                    item(key = "add") {
+                        AddProfileTile(
+                            onClick = {
+                                countBeforeAdding.intValue = profiles.size
+                                adding = true
+                            },
+                            modifier = Modifier.focusRequester(addRequester)
+                        )
+                    }
                 }
-            }
-            Spacer(Modifier.height(40.dp))
-            OutlinedButton(
-                onClick = { editing = !editing },
-                modifier = Modifier.focusRequester(editButtonRequester)
-            ) {
-                Icon(
-                    if (editing) Icons.Rounded.Check else Icons.Rounded.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(if (editing) "Done" else "Edit profiles")
+                Spacer(Modifier.height(40.dp))
+                ExpressiveOutlinedButton(
+                    onClick = { editing = !editing },
+                    modifier = Modifier.focusRequester(editButtonRequester)
+                ) {
+                    Icon(
+                        if (editing) Icons.Rounded.Check else Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (editing) "Done" else "Edit profiles")
+                }
             }
         }
     }
 
-    if (adding) {
+    pendingJellyfinUser?.let { user ->
+        JellyfinUserPasswordDialog(
+            user = user,
+            busy = jellyfinSigningIn,
+            error = jellyfinAuthError,
+            onSignIn = { pw ->
+                onSignInJellyfinUser(user, pw) {
+                    pendingJellyfinUser = null
+                }
+            },
+            onDismiss = {
+                onClearJellyfinError()
+                pendingJellyfinUser = null
+            }
+        )
+    }
+
+    if (!useJellyfinProfiles && adding) {
         ProfileEditorDialog(
             title = "Add profile",
             initialName = "",
@@ -234,21 +309,68 @@ fun ProfilePickerScreen(
             onDismiss = { adding = false }
         )
     }
-    editingProfile?.let { profile ->
-        ProfileEditorDialog(
-            title = "Edit profile",
-            initialName = profile.name,
-            initialColorId = profile.colorId,
-            onSave = { name, color -> onUpdate(profile.id, name, color); editingProfile = null },
-            onDelete = if (profiles.size > 1) {
-                {
-                    onDelete(profile.id)
-                    focusTarget = profiles.firstOrNull { it.id != profile.id }?.id
-                    editingProfile = null
+    if (!useJellyfinProfiles) {
+        editingProfile?.let { profile ->
+            ProfileEditorDialog(
+                title = "Edit profile",
+                initialName = profile.name,
+                initialColorId = profile.colorId,
+                onSave = { name, color -> onUpdate(profile.id, name, color); editingProfile = null },
+                onDelete = if (profiles.size > 1) {
+                    {
+                        onDelete(profile.id)
+                        focusTarget = profiles.firstOrNull { it.id != profile.id }?.id
+                        editingProfile = null
+                    }
+                } else null,
+                onDismiss = { editingProfile = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun JellyfinUserPasswordDialog(
+    user: me.xdan.aperture.data.jellyfin.JellyfinAccounts.JellyfinServerUser,
+    busy: Boolean,
+    error: String?,
+    onSignIn: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.width(520.dp),
+            shape = ApertureTheme.shapes.dialog,
+            colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(ApertureTheme.spacing.huge)) {
+                Text("Sign in as ${user.name}", style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(6.dp))
+                Text(user.serverName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(ApertureTheme.spacing.large))
+                me.xdan.aperture.ui.component.TvTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = if (user.hasPassword) "Password" else "Password (leave blank if none)",
+                    password = true,
+                    enabled = !busy,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Go,
+                    onSubmit = { onSignIn(password) }
+                )
+                if (error != null) {
+                    Spacer(Modifier.height(ApertureTheme.spacing.small))
+                    Text(error, color = MaterialTheme.colorScheme.error)
                 }
-            } else null,
-            onDismiss = { editingProfile = null }
-        )
+                Spacer(Modifier.height(ApertureTheme.spacing.large))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small, Alignment.End)) {
+                    ExpressiveOutlinedButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+                    ExpressiveFilledButton(onClick = { onSignIn(password) }, enabled = !busy) {
+                        Text(if (busy) "Signing in…" else "Sign in")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -439,7 +561,7 @@ fun ProfilesDialog(
                                     }
                                 }
                                 if (!active) {
-                                    Button(
+                                    ExpressiveFilledButton(
                                         onClick = { onSwitch(profile.id) },
                                         modifier = when {
                                             profile == profiles.last() -> Modifier.focusRequester(newestRequester)
@@ -449,7 +571,7 @@ fun ProfilesDialog(
                                     ) { Text("Switch") }
                                     Spacer(Modifier.width(ApertureTheme.spacing.small))
                                 }
-                                OutlinedButton(
+                                ExpressiveOutlinedButton(
                                     onClick = { focusNewest = false; editing = profile },
                                     modifier = if (active && profile == profiles.first()) Modifier.focusRequester(firstRequester) else Modifier
                                 ) {
@@ -461,7 +583,7 @@ fun ProfilesDialog(
                         }
                         // A full-width row, so Down from any profile's buttons lands here before Done
                         item(key = "add") {
-                            OutlinedButton(
+                            ExpressiveOutlinedButton(
                                 onClick = { adding = true },
                                 modifier = Modifier.fillMaxWidth().padding(top = ApertureTheme.spacing.small)
                             ) {
@@ -472,7 +594,7 @@ fun ProfilesDialog(
                         }
                     }
                     Spacer(Modifier.height(ApertureTheme.spacing.large))
-                    Button(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+                    ExpressiveFilledButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
                 }
             }
         }
@@ -559,13 +681,13 @@ private fun ProfileEditorDialog(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.small)) {
                     if (onDelete != null) {
-                        OutlinedButton(onClick = { if (confirmDelete) onDelete() else confirmDelete = true }) {
+                        ExpressiveOutlinedButton(onClick = { if (confirmDelete) onDelete() else confirmDelete = true }) {
                             Text(if (confirmDelete) "Delete profile" else "Delete")
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(onClick = { if (canSave) onSave(name.trim(), colorId) }, enabled = canSave) { Text("Save") }
+                    ExpressiveOutlinedButton(onClick = onDismiss) { Text("Cancel") }
+                    ExpressiveFilledButton(onClick = { if (canSave) onSave(name.trim(), colorId) }, enabled = canSave) { Text("Save") }
                 }
             }
         }

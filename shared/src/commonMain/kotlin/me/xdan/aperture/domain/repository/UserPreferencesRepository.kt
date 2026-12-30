@@ -44,6 +44,11 @@ interface UserPreferencesRepository {
     val losslessPassthrough: Flow<Boolean>
     val softwareVideoDecoding: Flow<Boolean>
     val playbackEngine: Flow<String>
+    /** "local" (Aperture local profiles) or "jellyfin" (server user directory) */
+    val profileMode: Flow<String>
+    /** sync Aperture-only visual/layout prefs over LAN with discovered peers */
+    val lanPrefSyncEnabled: Flow<Boolean>
+    val prefsUpdatedAtMs: Flow<Long>
 
     suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun setHideFinishedFromSpotlight(enabled: Boolean)
@@ -69,4 +74,9 @@ interface UserPreferencesRepository {
     suspend fun setLosslessPassthrough(enabled: Boolean)
     suspend fun setSoftwareVideoDecoding(enabled: Boolean)
     suspend fun setPlaybackEngine(engine: String)
+    suspend fun setProfileMode(mode: String)
+    suspend fun setLanPrefSyncEnabled(enabled: Boolean)
+    suspend fun touchPrefsUpdatedAt(timestampMs: Long = System.currentTimeMillis())
+    /** applies incoming LAN prefs only if newer than the local timestamp, without re-bumping blindly */
+    suspend fun applySyncedPreferences(payload: me.xdan.aperture.companion.protocol.SyncedPreferencesPayload): Boolean
 }
