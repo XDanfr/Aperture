@@ -89,7 +89,7 @@ fun AnimatedDrawerFocus(
             state.highlightReady = false
             withFrameNanos { }
             withFrameNanos { }
-            val placedTarget = targetKey?.let { state.itemBounds[it] } ?: target
+            val placedTarget = targetKey.let { state.itemBounds[it] } ?: target
             state.highlightTop.snapTo(placedTarget.top)
             previousKey = targetKey
             state.highlightReady = true

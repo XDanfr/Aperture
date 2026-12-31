@@ -116,7 +116,7 @@ class SponsorVerificationManager constructor(
     }
 
     private fun executeJson(request: Request): JSONObject = okHttpClient.newCall(request).execute().use { response ->
-        val text = response.body?.string().orEmpty()
+        val text = response.body.string()
         check(response.isSuccessful) { "GitHub returned ${response.code}" }
         JSONObject(text)
     }

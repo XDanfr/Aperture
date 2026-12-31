@@ -611,9 +611,9 @@ class PlayerViewModel constructor(
                 withContext(Dispatchers.IO) {
                     okHttpClient.newCall(Request.Builder().url(download.link).build()).execute().use { response ->
                         check(response.isSuccessful) { "Subtitle download returned ${response.code}" }
-                        response.body?.byteStream()?.use { input ->
+                        response.body.byteStream().use { input ->
                             destination.outputStream().use { output -> input.copyTo(output) }
-                        } ?: error("Subtitle download was empty")
+                        }
                     }
                 }
                 downloadedSubtitleFiles += destination
