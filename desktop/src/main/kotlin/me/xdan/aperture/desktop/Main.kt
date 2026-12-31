@@ -141,6 +141,7 @@ fun main(args: Array<String>) {
     SingletonImageLoader.setSafe { koin.get<ImageLoader>() }
     val appState = ApertureAppState(koin.get())
     val companionHub = koin.get<CompanionHub>()
+    val lanPrefSyncer = koin.get<me.xdan.aperture.companion.LanPreferencesSyncer>()
     val backDispatcher = DesktopBackDispatcher()
     val shortcuts = DesktopShortcutBridge()
 
@@ -155,7 +156,11 @@ fun main(args: Array<String>) {
         }
         DisposableEffect(Unit) {
             companionHub.start()
-            onDispose { companionHub.stop() }
+            lanPrefSyncer.start()
+            onDispose {
+                lanPrefSyncer.stop()
+                companionHub.stop()
+            }
         }
         val icon = remember { BitmapPainter(useResource("aperture-icon.png", ::loadImageBitmap)) }
 

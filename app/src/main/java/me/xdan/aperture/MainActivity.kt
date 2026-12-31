@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import me.xdan.aperture.companion.CompanionHub
+import me.xdan.aperture.companion.LanPreferencesSyncer
 import me.xdan.aperture.ui.ApertureApp
 import me.xdan.aperture.ui.ApertureAppState
 import org.koin.android.ext.android.get
@@ -14,6 +15,7 @@ import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
     private val companionHub: CompanionHub by inject()
+    private val lanPrefSyncer: LanPreferencesSyncer by inject()
     private lateinit var appState: ApertureAppState
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,9 +49,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         companionHub.start()
+        lanPrefSyncer.start()
     }
 
     override fun onStop() {
+        lanPrefSyncer.stop()
         companionHub.stop()
         super.onStop()
     }

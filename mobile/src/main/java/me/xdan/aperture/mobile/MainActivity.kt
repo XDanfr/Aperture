@@ -660,6 +660,8 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             is LibraryEntry.Show -> lib?.show(e.group.title)?.let(LibraryEntry::Show) ?: e
         }
     }
+    val jellyfinSession by viewModel.jellyfinSession.collectAsState()
+    val localPlaybackItem by viewModel.localPlaybackItem.collectAsState()
     if (entry != null) {
         DetailsSheet(
             entry = entry,
@@ -670,7 +672,20 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                 viewModel.playOnTv(media.id, fromStart)
                 openEntry = null
             },
-            onFavourite = { media, fav -> viewModel.setFavourite(media.id, fav) }
+            onFavourite = { media, fav -> viewModel.setFavourite(media.id, fav) },
+            onPlayLocally = if (jellyfinSession != null) {
+                { media, fromStart ->
+                    viewModel.playOnThisDevice(media, fromStart)
+                    openEntry = null
+                }
+            } else null
+        )
+    }
+    localPlaybackItem?.let { item ->
+        me.xdan.aperture.mobile.ui.screens.MobilePlayerScreen(
+            item = item,
+            jellyfin = viewModel.jellyfinRepository,
+            onClose = viewModel::closeLocalPlayer
         )
     }
 

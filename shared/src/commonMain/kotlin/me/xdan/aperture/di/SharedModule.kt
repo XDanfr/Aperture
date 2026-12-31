@@ -2,6 +2,7 @@ package me.xdan.aperture.di
 
 import coil3.ImageLoader
 import coil3.PlatformContext
+import me.xdan.aperture.companion.CompanionControllerClient
 import me.xdan.aperture.companion.CompanionDeviceStore
 import me.xdan.aperture.companion.CompanionHub
 import me.xdan.aperture.data.artwork.ArtworkPaletteInterceptor
@@ -111,7 +112,13 @@ val sharedModule = module {
     single { SponsorVerificationManager(get(), get()) }
     single { OpenSubtitlesSessionManager(get(), get()) }
     single { CompanionDeviceStore(get(), get()) }
-    single { CompanionHub(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { CompanionControllerClient(get(), get()) }
+    single { CompanionHub(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single {
+        me.xdan.aperture.companion.LanPreferencesSyncer(get(), get(), get()) {
+            me.xdan.aperture.companion.discoverLanPeers(get<CompanionDeviceStore>().tvId)
+        }
+    }
 
     // view models
     viewModel { MainViewModel(get(), get(), get(), get(), get()) }
@@ -127,7 +134,7 @@ val sharedModule = module {
     viewModel { MediaActionsViewModel(get()) }
     viewModel { PlayerViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CompanionViewModel(get()) }
-    viewModel { me.xdan.aperture.ui.screen.profiles.ProfilesViewModel(get()) }
+    viewModel { me.xdan.aperture.ui.screen.profiles.ProfilesViewModel(get(), get(), get()) }
     viewModel { me.xdan.aperture.ui.screen.jellyfin.JellyfinViewModel(get(), get(), get(), get(), get(), get()) }
     single { me.xdan.aperture.domain.catalog.LibraryQueryStore(get()) }
     single { me.xdan.aperture.domain.sidebar.SidebarRepository(get(), get()) }

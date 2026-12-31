@@ -17,11 +17,17 @@ class CompanionApplication : Application() {
 
     val settings by lazy { CompanionSettings(this) }
     val discovery by lazy { TvDiscovery(this) }
-    val repository by lazy {
+    val tvClient by lazy {
         val http = OkHttpClient.Builder()
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
-        TvRepository(appScope, settings, TvClient(http), discovery) { currentPhoneColors(this) }
+        TvClient(http)
+    }
+    val repository by lazy {
+        TvRepository(appScope, settings, tvClient, discovery) { currentPhoneColors(this) }
+    }
+    val jellyfinRepository by lazy {
+        me.xdan.aperture.mobile.data.MobileJellyfinRepository(this)
     }
 }

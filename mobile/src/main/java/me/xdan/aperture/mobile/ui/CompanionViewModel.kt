@@ -37,6 +37,12 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     private val settings = app.settings
     val deviceId: String get() = settings.deviceId
     private val repository = app.repository
+    val jellyfinRepository = app.jellyfinRepository
+    val jellyfinSession = jellyfinRepository.session
+    val jellyfinLibrary = jellyfinRepository.library
+
+    private val _localPlaybackItem = MutableStateFlow<me.xdan.aperture.mobile.data.MobilePlaybackItem?>(null)
+    val localPlaybackItem: StateFlow<me.xdan.aperture.mobile.data.MobilePlaybackItem?> = _localPlaybackItem.asStateFlow()
 
     val connection = repository.connection
     val nowPlaying = repository.nowPlaying
@@ -51,9 +57,52 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     val libraryOrder = settings.libraryOrder
     val seasonalTouches = settings.seasonalTouches
 
-    val library: StateFlow<Library?> = repository.library
-        .map { snapshot -> snapshot?.let { Library(it.items, it.collections) } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val library: StateFlow<Library?> = combine(repository.library, jellyfinRepository.library) { tvSnap, jfSnap ->
+        val snap = tvSnap ?: jfSnap
+        snap?.let { Library(it.items, it.collections) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun signInJellyfin(serverUrl: String, username: String, password: String) {
+        viewModelScope.launch {
+            jellyfinRepository.signIn(serverUrl, username, password)
+                .onSuccess { session -> showFeedback("Signed in to ${session.serverName}") }
+                .onFailure { err -> showFeedback(err.message ?: "Jellyfin sign-in failed", isError = true) }
+        }
+    }
+
+    fun signOutJellyfin() {
+        jellyfinRepository.signOut()
+        showFeedback("Signed out of Jellyfin")
+    }
+
+    fun refreshJellyfin() {
+        viewModelScope.launch {
+            jellyfinRepository.refreshLibrary()
+                .onFailure { err -> showFeedback(err.message ?: "Couldn't refresh Jellyfin", isError = true) }
+        }
+    }
+
+    fun playOnThisDevice(media: me.xdan.aperture.companion.protocol.CompanionMedia, fromStart: Boolean = false) {
+        val item = jellyfinRepository.resolvePlaybackItem(media, fromStart)
+        if (item == null) {
+            showFeedback("Sign in to Jellyfin directly to play on this device", isError = true)
+            return
+        }
+        _localPlaybackItem.value = item
+    }
+
+    fun closeLocalPlayer() {
+        _localPlaybackItem.value = null
+    }
+
+    fun rescanPairedTv() {
+        val tv = settings.pairedTv.value ?: return
+        viewModelScope.launch {
+            runCatching { app.tvClient.rescanLibrary(tv) }
+                .onSuccess { showFeedback("Started library rescan on ${tv.name}") }
+                .onFailure { showFeedback("Couldn't trigger rescan", isError = true) }
+        }
+    }
 
     /** palette id after resolving Sync with TV (Artwork Dynamic → Aperture Purple) */
     val paletteId: StateFlow<String> = combine(settings.themeChoice, settings.lastTvTheme) { choice, tvTheme ->

@@ -116,7 +116,8 @@ class CompanionHub(
     private val hybrid: me.xdan.aperture.domain.hybrid.HybridIndexSource,
     private val sidebar: me.xdan.aperture.domain.sidebar.SidebarRepository,
     private val mediaDao: me.xdan.aperture.data.local.dao.MediaDao,
-    private val progressDao: me.xdan.aperture.data.local.dao.PlaybackProgressDao
+    private val progressDao: me.xdan.aperture.data.local.dao.PlaybackProgressDao,
+    private val homeRows: me.xdan.aperture.domain.sidebar.HomeRowsRepository? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val random = SecureRandom()
@@ -434,8 +435,33 @@ class CompanionHub(
                 val (status, json) = withContext(Dispatchers.Main) { completePairing(body) }
                 response.send(status, json)
             }
+            "GET" to CompanionProtocol.PATH_PREFS_SYNC -> {
+                if (!isLocalLanOrAuthenticated(request)) return response.error(401, "unauthorised")
+                response.send(
+                    200,
+                    json.encodeToString(
+                        me.xdan.aperture.companion.protocol.SyncedPreferencesPayload.serializer(),
+                        buildSyncedPrefsPayload()
+                    )
+                )
+            }
+            "POST" to CompanionProtocol.PATH_PREFS_SYNC -> {
+                if (!isLocalLanOrAuthenticated(request)) return response.error(401, "unauthorised")
+                val payload = runCatching {
+                    json.decodeFromString(me.xdan.aperture.companion.protocol.SyncedPreferencesPayload.serializer(), request.body)
+                }.getOrNull() ?: return response.error(400, "bad_payload")
+                val applied = applySyncedPrefsPayload(payload)
+                response.send(200, """{"applied":$applied}""")
+            }
             else -> handleAuthenticated(request, response)
         }
+    }
+
+    private fun isLocalLanOrAuthenticated(request: CompanionHttpServer.Request): Boolean {
+        if (devices.authenticate(request.bearerToken) != null) return true
+        val raw = request.remoteAddress.removePrefix("/").substringBefore('%')
+        val addr = runCatching { java.net.InetAddress.getByName(raw) }.getOrNull() ?: return false
+        return addr.isSiteLocalAddress || addr.isLoopbackAddress
     }
 
     private fun completePairing(body: PairBody): Pair<Int, String> {
@@ -483,6 +509,15 @@ class CompanionHub(
                 devices.remove(device.deviceId)
                 _toasts.tryEmit(CompanionToast.Unpaired(device.name))
                 response.send(204, "")
+            }
+            "GET" to CompanionProtocol.PATH_SETTINGS -> {
+                response.send(
+                    200,
+                    json.encodeToString(
+                        me.xdan.aperture.companion.protocol.RemoteSettingsSnapshot.serializer(),
+                        buildRemoteSettingsSnapshot()
+                    )
+                )
             }
             else -> if (request.method == "GET" && request.path.startsWith(CompanionProtocol.PATH_FRAME)) {
                 val position = request.path.removePrefix(CompanionProtocol.PATH_FRAME).toLongOrNull()
@@ -570,7 +605,7 @@ class CompanionHub(
                     val ok = jellyfin.setFavorite(account, key.itemId, command.favorite)
                     if (ok && isSecondary) secondaryProfileRevision.value++
                     ok
-                } else if (isSecondary && targetProfile != null) {
+                } else if (isSecondary) {
                     val media = mediaDao.getMediaById(targetProfile.id, command.mediaId)
                     if (media?.type == "EPISODE") {
                         mediaDao.setShowFavorite(targetProfile.id, media.title, command.favorite, now())
@@ -590,7 +625,86 @@ class CompanionHub(
             CompanionCommand.ResetSubtitleDelay -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.ResetSubtitleDelay)
             is CompanionCommand.SetVolume -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.SetVolume(command.volume))
             CompanionCommand.ToggleMute -> playing && _playerCommands.tryEmit(CompanionPlayerCommand.ToggleMute)
+            CompanionCommand.RescanLibrary -> {
+                scope.launch { runCatching { mediaRepository.scanLocalFiles() } }
+                true
+            }
+            is CompanionCommand.UpdateSetting -> {
+                applyRemoteSetting(command.key, command.value)
+            }
         }
+    }
+
+    /** builds a snapshot of remote-editable host settings for paired companion controllers */
+    suspend fun buildRemoteSettingsSnapshot(): me.xdan.aperture.companion.protocol.RemoteSettingsSnapshot =
+        me.xdan.aperture.companion.protocol.RemoteSettingsSnapshot(
+            themeId = preferences.themeId.first(),
+            roundedSpotlight = preferences.roundedSpotlight.first(),
+            hideFinishedFromSpotlight = preferences.hideFinishedFromSpotlight.first(),
+            finishedSpotlightExclusionDays = preferences.finishedSpotlightExclusionDays.first(),
+            expressiveFlourishes = preferences.expressiveFlourishes.first(),
+            motionFeel = preferences.motionFeel.first(),
+            seasonalTouches = preferences.seasonalTouches.first(),
+            autoSkipSegments = preferences.autoSkipSegments.first(),
+            showPresentationMode = preferences.showPresentationMode.first(),
+            ambientMode = preferences.ambientMode.first().preferenceValue,
+            ambientShowClock = preferences.ambientShowClock.first(),
+            profileMode = preferences.profileMode.first(),
+            lanPrefSyncEnabled = preferences.lanPrefSyncEnabled.first()
+        )
+
+    /** applies a single remote setting update sent by a paired companion controller */
+    private suspend fun applyRemoteSetting(key: String, value: String): Boolean = when (key) {
+        "themeId" -> { preferences.setThemeId(value); true }
+        "roundedSpotlight" -> { value.toBooleanStrictOrNull()?.let { preferences.setRoundedSpotlight(it); true } ?: false }
+        "hideFinishedFromSpotlight" -> { value.toBooleanStrictOrNull()?.let { preferences.setHideFinishedFromSpotlight(it); true } ?: false }
+        "finishedSpotlightExclusionDays" -> { value.toIntOrNull()?.let { preferences.setFinishedSpotlightExclusionDays(it); true } ?: false }
+        "expressiveFlourishes" -> { value.toBooleanStrictOrNull()?.let { preferences.setExpressiveFlourishes(it); true } ?: false }
+        "motionFeel" -> { preferences.setMotionFeel(value); true }
+        "seasonalTouches" -> { value.toBooleanStrictOrNull()?.let { preferences.setSeasonalTouches(it); true } ?: false }
+        "autoSkipSegments" -> { value.toBooleanStrictOrNull()?.let { preferences.setAutoSkipSegments(it); true } ?: false }
+        "showPresentationMode" -> { preferences.setShowPresentationMode(value); true }
+        "ambientMode" -> {
+            preferences.setAmbientMode(me.xdan.aperture.domain.model.AmbientModeType.fromPreference(value))
+            true
+        }
+        "ambientShowClock" -> { value.toBooleanStrictOrNull()?.let { preferences.setAmbientShowClock(it); true } ?: false }
+        "profileMode" -> { preferences.setProfileMode(value); true }
+        "lanPrefSyncEnabled" -> { value.toBooleanStrictOrNull()?.let { preferences.setLanPrefSyncEnabled(it); true } ?: false }
+        else -> false
+    }
+
+    /** packs Aperture-only preferences into a LAN-syncable payload stamped with the latest update time. */
+    suspend fun buildSyncedPrefsPayload(): me.xdan.aperture.companion.protocol.SyncedPreferencesPayload =
+        me.xdan.aperture.companion.protocol.SyncedPreferencesPayload(
+            sourceDeviceId = devices.tvId,
+            updatedAtMs = preferences.prefsUpdatedAtMs.first(),
+            themeId = preferences.themeId.first(),
+            roundedSpotlight = preferences.roundedSpotlight.first(),
+            hideFinishedFromSpotlight = preferences.hideFinishedFromSpotlight.first(),
+            finishedSpotlightExclusionDays = preferences.finishedSpotlightExclusionDays.first(),
+            expressiveFlourishes = preferences.expressiveFlourishes.first(),
+            motionFeel = preferences.motionFeel.first(),
+            seasonalTouches = preferences.seasonalTouches.first(),
+            showPresentationMode = preferences.showPresentationMode.first(),
+            sidebarLayoutEncoded = sidebar.layout.first().encode(),
+            homeRowsEncoded = homeRows?.layout?.first()?.encode()
+        )
+
+    /** applies incoming peer preferences only when newer than local state (last-write-wins) */
+    suspend fun applySyncedPrefsPayload(payload: me.xdan.aperture.companion.protocol.SyncedPreferencesPayload): Boolean {
+        if (!preferences.lanPrefSyncEnabled.first()) return false
+        if (payload.sourceDeviceId == devices.tvId) return false
+        val applied = preferences.applySyncedPreferences(payload)
+        if (applied) {
+            payload.sidebarLayoutEncoded?.let {
+                sidebar.save(me.xdan.aperture.domain.sidebar.SidebarLayout.decode(it))
+            }
+            payload.homeRowsEncoded?.let {
+                homeRows?.save(me.xdan.aperture.domain.sidebar.SidebarLayout.decode(it))
+            }
+        }
+        return applied
     }
 
     private suspend fun resolveProfile(requestedProfileId: Long?): me.xdan.aperture.data.local.entity.ProfileEntity? {
@@ -735,12 +849,12 @@ class CompanionHub(
         val server = jellyfinSnapshot(targetProfile, isActive)
         val collections = collections(targetProfile, isActive)
         if (!mode.usesLocal) return LibrarySnapshot(libraryRevision.value.toLong(), server, collections)
-        val media = if (isActive || targetProfile == null) {
+        val media = if (isActive) {
             mediaRepository.getAllMedia().first()
         } else {
             mediaDao.getAllMedia(targetProfile.id).first()
         }
-        val progress = (if (isActive || targetProfile == null) {
+        val progress = (if (isActive) {
             mediaRepository.getAllProgress().first()
         } else {
             progressDao.getAllProgress(targetProfile.id).first()

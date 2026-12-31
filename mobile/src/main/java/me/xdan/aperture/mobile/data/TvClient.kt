@@ -14,6 +14,7 @@ import me.xdan.aperture.companion.protocol.LibrarySnapshot
 import me.xdan.aperture.companion.protocol.PairBody
 import me.xdan.aperture.companion.protocol.PairRequest
 import me.xdan.aperture.companion.protocol.PairResponse
+import me.xdan.aperture.companion.protocol.RemoteSettingsSnapshot
 import me.xdan.aperture.companion.protocol.TvInfo
 import me.xdan.aperture.companion.protocol.TvState
 import okhttp3.Call
@@ -63,6 +64,17 @@ class TvClient(private val http: OkHttpClient) {
 
     suspend fun reportColors(tv: PairedTv, colors: PhoneColors) {
         post(tv.baseUrl + CompanionProtocol.PATH_COLORS, tv.token, json.encodeToString(PhoneColors.serializer(), colors))
+    }
+
+    suspend fun settings(tv: PairedTv): RemoteSettingsSnapshot =
+        get(tv.baseUrl + CompanionProtocol.PATH_SETTINGS, tv.token, RemoteSettingsSnapshot.serializer())
+
+    suspend fun rescanLibrary(tv: PairedTv) {
+        command(tv, CompanionCommand.RescanLibrary)
+    }
+
+    suspend fun updateSetting(tv: PairedTv, key: String, value: String) {
+        command(tv, CompanionCommand.UpdateSetting(key, value))
     }
 
     /** blocks, delivering each TV state until the stream breaks */

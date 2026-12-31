@@ -164,6 +164,8 @@ fun SettingsScreen(
     val autoSkipSegments by viewModel.autoSkipSegments.collectAsState()
     val softwareVideoDecoding by viewModel.softwareVideoDecoding.collectAsState()
     val playbackEngine by viewModel.playbackEngine.collectAsState()
+    val profileMode by viewModel.profileMode.collectAsState()
+    val lanPrefSyncEnabled by viewModel.lanPrefSyncEnabled.collectAsState()
     var showLicenses by remember { mutableStateOf(false) }
     var showThemes by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -180,6 +182,7 @@ fun SettingsScreen(
     var showSponsorsQr by remember { mutableStateOf(false) }
     var showSponsorVerification by remember { mutableStateOf(false) }
     var showCompanionPairing by remember { mutableStateOf(false) }
+    var showRemoteController by remember { mutableStateOf(false) }
     var showProfiles by remember { mutableStateOf(false) }
     var showJellyfin by remember { mutableStateOf(false) }
     var showSidebar by remember { mutableStateOf(false) }
@@ -251,6 +254,43 @@ fun SettingsScreen(
         add(
             SettingRowSpec(
                 section = SettingsSection.ACCOUNTS,
+                focusKey = "profile_mode",
+                title = "Profile source",
+                subtitle = if (profileMode == "jellyfin") {
+                    "Jellyfin server users · Watch state and permissions stay on Jellyfin"
+                } else {
+                    "Aperture local profiles · Manage profiles on this device"
+                },
+                badge = if (profileMode == "jellyfin") "Jellyfin" else "Local",
+                icon = Icons.Rounded.People,
+                onClick = {
+                    viewModel.setProfileMode(if (profileMode == "jellyfin") "local" else "jellyfin")
+                },
+                trailingContent = {
+                    ExpressiveToggle(checked = profileMode == "jellyfin", onCheckedChange = null, isFocused = false)
+                },
+            )
+        )
+        add(
+            SettingRowSpec(
+                section = SettingsSection.ACCOUNTS,
+                focusKey = "lan_pref_sync",
+                title = "LAN preference sync",
+                subtitle = if (lanPrefSyncEnabled) {
+                    "On · Syncs theme, Spotlight style, and layout across Aperture devices on your network"
+                } else {
+                    "Off · Keep Aperture visual and layout preferences local to this device"
+                },
+                icon = Icons.Rounded.Refresh,
+                onClick = { viewModel.setLanPrefSyncEnabled(!lanPrefSyncEnabled) },
+                trailingContent = {
+                    ExpressiveToggle(checked = lanPrefSyncEnabled, onCheckedChange = null, isFocused = false)
+                },
+            )
+        )
+        add(
+            SettingRowSpec(
+                section = SettingsSection.ACCOUNTS,
                 focusKey = SETTINGS_JELLYFIN_FOCUS_KEY,
                 title = "Jellyfin server",
                 subtitle = jellyfinAccount?.let {
@@ -278,6 +318,18 @@ fun SettingsScreen(
                 onClick = { showCompanionPairing = true },
             )
         )
+        if (usesMouse) {
+            add(
+                SettingRowSpec(
+                    section = SettingsSection.ACCOUNTS,
+                    focusKey = "remote_controller",
+                    title = "Control another device",
+                    subtitle = "Pair with a TV or PC running Aperture to control playback and settings",
+                    icon = Icons.Rounded.PhoneAndroid,
+                    onClick = { showRemoteController = true },
+                )
+            )
+        }
         add(
             SettingRowSpec(
                 section = SettingsSection.ACCOUNTS,
@@ -928,7 +980,7 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .padding(top = 18.dp, bottom = 12.dp)
                                 ) {
-                                    Button(
+                                    me.xdan.aperture.ui.component.expressive.ExpressiveFilledButton(
                                         onClick = { showSponsorsQr = true },
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -965,6 +1017,16 @@ fun SettingsScreen(
 
     if (showCompanionPairing) {
         me.xdan.aperture.ui.screen.companion.CompanionPairingDialog(onDismiss = { showCompanionPairing = false })
+    }
+    if (showRemoteController) {
+        val controller = org.koin.compose.koinInject<me.xdan.aperture.companion.CompanionControllerClient>()
+        val deviceStore = org.koin.compose.koinInject<me.xdan.aperture.companion.CompanionDeviceStore>()
+        me.xdan.aperture.ui.screen.companion.RemoteControllerDialog(
+            controller = controller,
+            selfName = deviceStore.tvName,
+            discoverPeers = { me.xdan.aperture.companion.discoverLanPeers(deviceStore.tvId) },
+            onDismiss = { showRemoteController = false }
+        )
     }
     if (showHomeRows) {
         HomeRowsDialog(onDismiss = { showHomeRows = false })
@@ -1225,6 +1287,9 @@ private data class SettingRowSpec(
 
 private fun settingsSectionForFocusKey(key: String?): SettingsSection = when (key) {
     SETTINGS_PROFILES_FOCUS_KEY,
+    "profile_mode",
+    "lan_pref_sync",
+    "remote_controller",
     SETTINGS_JELLYFIN_FOCUS_KEY,
     SETTINGS_COMPANION_FOCUS_KEY,
     SETTINGS_OPEN_SUBTITLES_FOCUS_KEY -> SettingsSection.ACCOUNTS

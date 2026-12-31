@@ -310,6 +310,95 @@ fun SettingsScreen(
             Modifier.padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val jellyfinSession by viewModel.jellyfinSession.collectAsState()
+            var showJellyfinSignIn by remember { mutableStateOf(false) }
+            SettingsSection("Direct Jellyfin & Playback") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = segmentedItemShape(0, if (tv != null) 2 else 1)
+                ) {
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        headlineContent = {
+                            Text(
+                                jellyfinSession?.let { "${it.userName} · ${it.serverName}" } ?: "Direct Jellyfin sign-in",
+                                style = CompanionEmphasizedType.titleMediumEmphasized
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                jellyfinSession?.serverUrl ?: "Browse and stream directly on this phone with ExoPlayer"
+                            )
+                        },
+                        trailingContent = {
+                            if (jellyfinSession != null) {
+                                TextButton(onClick = viewModel::signOutJellyfin) { Text("Sign out") }
+                            } else {
+                                Button(onClick = { showJellyfinSignIn = true }) { Text("Sign in") }
+                            }
+                        }
+                    )
+                }
+                if (tv != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = segmentedItemShape(1, 2)
+                    ) {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Rescan ${tv!!.name} library", style = CompanionEmphasizedType.titleMediumEmphasized) },
+                            supportingContent = { Text("Trigger a remote media scan on the connected device") },
+                            trailingContent = {
+                                TextButton(onClick = viewModel::rescanPairedTv) { Text("Rescan") }
+                            }
+                        )
+                    }
+                }
+            }
+            if (showJellyfinSignIn) {
+                var jfUrl by remember { mutableStateOf(tvState?.jellyfinServerId?.takeIf { it.startsWith("url:") }?.removePrefix("url:").orEmpty()) }
+                var jfUser by remember { mutableStateOf("") }
+                var jfPass by remember { mutableStateOf("") }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showJellyfinSignIn = false },
+                    title = { Text("Sign in to Jellyfin") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = jfUrl,
+                                onValueChange = { jfUrl = it },
+                                label = { Text("Server URL") },
+                                singleLine = true
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = jfUser,
+                                onValueChange = { jfUser = it },
+                                label = { Text("Username") },
+                                singleLine = true
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = jfPass,
+                                onValueChange = { jfPass = it },
+                                label = { Text("Password") },
+                                singleLine = true
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                viewModel.signInJellyfin(jfUrl, jfUser, jfPass)
+                                showJellyfinSignIn = false
+                            },
+                            enabled = jfUrl.isNotBlank() && jfUser.isNotBlank()
+                        ) { Text("Sign in") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showJellyfinSignIn = false }) { Text("Cancel") }
+                    }
+                )
+            }
+
             SettingsSection("${LocalDeviceNoun.current.replaceFirstChar { it.uppercase() }}") {
                 val current = tv
                 if (current == null) {
