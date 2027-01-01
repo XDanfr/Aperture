@@ -135,11 +135,40 @@ actual fun PlayerVideoSurface(
 
 @Composable
 actual fun PlayerSubtitles(cues: PlayerCues, style: PlayerSubtitleStyle, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val outfitTypeface = remember(context) {
+        val loaded = androidx.core.content.res.ResourcesCompat.getFont(context, me.xdan.aperture.core.R.font.outfit_variable)
+            ?: android.graphics.Typeface.SANS_SERIF
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            android.graphics.Typeface.create(loaded, 500, false)
+        } else {
+            loaded
+        }
+    }
     val textColour = when (style.colour) { "yellow" -> android.graphics.Color.YELLOW; "cyan" -> android.graphics.Color.CYAN; else -> android.graphics.Color.WHITE }
     val backgroundColour = android.graphics.Color.argb((style.backgroundOpacity.coerceIn(0f, 0.9f) * 255).toInt(), 12, 12, 14)
-    AndroidView(factory = { context -> SubtitleView(context).apply { setApplyEmbeddedStyles(false) } }, update = { view ->
-        view.setCues(cues.cues)
-        view.setFractionalTextSize(0.0533f * style.textScale)
-        view.setStyle(CaptionStyleCompat(textColour, android.graphics.Color.TRANSPARENT, backgroundColour, CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, android.graphics.Color.BLACK, android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)))
-    }, modifier = modifier)
+    AndroidView(
+        factory = { ctx ->
+            SubtitleView(ctx).apply {
+                setViewType(SubtitleView.VIEW_TYPE_CANVAS)
+                setApplyEmbeddedStyles(false)
+                setApplyEmbeddedFontSizes(false)
+            }
+        },
+        update = { view ->
+            view.setCues(cues.cues)
+            view.setFractionalTextSize(0.0533f * style.textScale)
+            view.setStyle(
+                CaptionStyleCompat(
+                    textColour,
+                    backgroundColour,
+                    android.graphics.Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                    android.graphics.Color.BLACK,
+                    outfitTypeface
+                )
+            )
+        },
+        modifier = modifier
+    )
 }

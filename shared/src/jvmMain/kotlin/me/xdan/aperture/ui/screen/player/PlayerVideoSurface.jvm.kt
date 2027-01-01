@@ -21,6 +21,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
@@ -76,8 +77,8 @@ actual fun PlayerSubtitles(cues: PlayerCues, style: PlayerSubtitleStyle, modifie
             style = TextStyle(
                 color = textColour,
                 fontSize = textSize,
-                fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.Normal,
+                fontFamily = ApertureBrandFontFamily,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 shadow = Shadow(Color.Black, offset = Offset(2f, 2f), blurRadius = 4f)
             ),

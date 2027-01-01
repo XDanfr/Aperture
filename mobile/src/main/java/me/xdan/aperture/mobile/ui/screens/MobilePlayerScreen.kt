@@ -63,7 +63,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.xdan.aperture.mobile.data.MobileJellyfinRepository
@@ -173,9 +175,27 @@ fun MobilePlayerScreen(
     ) {
         AndroidView(
             factory = { ctx ->
+                val loaded = androidx.core.content.res.ResourcesCompat.getFont(ctx, me.xdan.aperture.core.R.font.outfit_variable)
+                    ?: android.graphics.Typeface.SANS_SERIF
+                val outfitTypeface = android.graphics.Typeface.create(loaded, 500, false)
                 PlayerView(ctx).apply {
                     this.player = player
                     useController = false
+                    subtitleView?.apply {
+                        setViewType(SubtitleView.VIEW_TYPE_CANVAS)
+                        setApplyEmbeddedStyles(false)
+                        setApplyEmbeddedFontSizes(false)
+                        setStyle(
+                            CaptionStyleCompat(
+                                android.graphics.Color.WHITE,
+                                android.graphics.Color.TRANSPARENT,
+                                android.graphics.Color.TRANSPARENT,
+                                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                                android.graphics.Color.BLACK,
+                                outfitTypeface
+                            )
+                        )
+                    }
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
