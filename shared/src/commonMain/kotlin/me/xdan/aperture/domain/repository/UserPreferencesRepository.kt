@@ -77,6 +77,9 @@ interface UserPreferencesRepository {
     suspend fun setProfileMode(mode: String)
     suspend fun setLanPrefSyncEnabled(enabled: Boolean)
     suspend fun touchPrefsUpdatedAt(timestampMs: Long = System.currentTimeMillis())
-    /** applies incoming LAN prefs only if newer than the local timestamp, without re-bumping blindly */
-    suspend fun applySyncedPreferences(payload: me.xdan.aperture.companion.protocol.SyncedPreferencesPayload): Boolean
+    /** applies incoming LAN prefs when newer, or when [forceOverwriteOlder] is explicitly confirmed */
+    suspend fun applySyncedPreferences(
+        payload: me.xdan.aperture.companion.protocol.ApertureSyncPrefs,
+        forceOverwriteOlder: Boolean = false
+    ): Boolean
 }

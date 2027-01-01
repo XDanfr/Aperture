@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 import me.xdan.aperture.companion.CompanionControllerClient
 import me.xdan.aperture.companion.LanPeer
 import me.xdan.aperture.companion.RemoteTargetDevice
+import me.xdan.aperture.companion.protocol.ApertureSyncPrefs
+import me.xdan.aperture.companion.protocol.ApplySyncPrefsResponse
 import me.xdan.aperture.companion.protocol.CompanionCommand
 import me.xdan.aperture.companion.protocol.RemoteSettingsSnapshot
 import me.xdan.aperture.companion.protocol.TvState
@@ -64,6 +66,8 @@ fun RemoteControllerDialog(
     controller: CompanionControllerClient,
     selfName: String,
     discoverPeers: suspend () -> List<LanPeer>,
+    onBuildLocalPrefs: (suspend () -> ApertureSyncPrefs)? = null,
+    onApplyLocalPrefs: (suspend (ApertureSyncPrefs, Boolean) -> ApplySyncPrefsResponse)? = null,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -76,6 +80,8 @@ fun RemoteControllerDialog(
     var targetState by remember { mutableStateOf<TvState?>(null) }
     var targetSettings by remember { mutableStateOf<RemoteSettingsSnapshot?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var pendingPullPrefs by remember { mutableStateOf<ApertureSyncPrefs?>(null) }
+    var pendingPushTarget by remember { mutableStateOf<Pair<RemoteTargetDevice, ApertureSyncPrefs>?>(null) }
 
     fun scan() {
         scope.launch {
@@ -227,6 +233,107 @@ fun RemoteControllerDialog(
                                         height = 36.dp
                                     ) { Text("Auto-skip: ${if (settings.autoSkipSegments) "On" else "Off"}") }
                                 }
+                            }
+
+                            if (onBuildLocalPrefs != null && onApplyLocalPrefs != null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ExpressiveOutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                controller.requestSyncPrefs(target)
+                                                    .onSuccess { remotePrefs ->
+                                                        val res = onApplyLocalPrefs(remotePrefs, false)
+                                                        if (res.requiresConfirmation) {
+                                                            pendingPullPrefs = remotePrefs
+                                                        } else {
+                                                            statusMessage = if (res.applied) "Pulled prefs from ${target.name}"
+                                                            else "Prefs already up to date"
+                                                        }
+                                                    }
+                                                    .onFailure { statusMessage = it.message ?: "Couldn't pull prefs" }
+                                            }
+                                        },
+                                        height = 36.dp
+                                    ) { Text("Pull prefs") }
+
+                                    ExpressiveOutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val localPrefs = onBuildLocalPrefs()
+                                                controller.applySyncPrefs(target, localPrefs, forceOverwriteOlder = false)
+                                                    .onSuccess { res ->
+                                                        if (res.requiresConfirmation) {
+                                                            pendingPushTarget = target to localPrefs
+                                                        } else {
+                                                            statusMessage = if (res.applied) "Pushed prefs to ${target.name}"
+                                                            else "${target.name} already up to date"
+                                                        }
+                                                    }
+                                                    .onFailure { statusMessage = it.message ?: "Couldn't push prefs" }
+                                            }
+                                        },
+                                        height = 36.dp
+                                    ) { Text("Push prefs") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                pendingPullPrefs?.let { incoming ->
+                    Surface(
+                        shape = ApertureTheme.shapes.card,
+                        colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Incoming preferences are older than your local settings. Overwrite anyway?",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ExpressiveOutlinedButton(onClick = { pendingPullPrefs = null }, height = 34.dp) { Text("Cancel") }
+                                ExpressiveFilledButton(
+                                    onClick = {
+                                        scope.launch {
+                                            onApplyLocalPrefs?.invoke(incoming, true)
+                                            pendingPullPrefs = null
+                                            statusMessage = "Overwrote local prefs with older snapshot"
+                                        }
+                                    },
+                                    height = 34.dp
+                                ) { Text("Overwrite") }
+                            }
+                        }
+                    }
+                }
+
+                pendingPushTarget?.let { (target, localPrefs) ->
+                    Surface(
+                        shape = ApertureTheme.shapes.card,
+                        colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "${target.name} has newer preferences than this device. Overwrite anyway?",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ExpressiveOutlinedButton(onClick = { pendingPushTarget = null }, height = 34.dp) { Text("Cancel") }
+                                ExpressiveFilledButton(
+                                    onClick = {
+                                        scope.launch {
+                                            controller.applySyncPrefs(target, localPrefs, forceOverwriteOlder = true)
+                                                .onSuccess { statusMessage = "Overwrote prefs on ${target.name}" }
+                                                .onFailure { statusMessage = it.message ?: "Push failed" }
+                                            pendingPushTarget = null
+                                        }
+                                    },
+                                    height = 34.dp
+                                ) { Text("Overwrite") }
                             }
                         }
                     }

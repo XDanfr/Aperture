@@ -1,9 +1,9 @@
 package me.xdan.aperture.companion
 
+import me.xdan.aperture.companion.protocol.ApertureSyncPrefs
 import me.xdan.aperture.companion.protocol.CompanionCommand
 import me.xdan.aperture.companion.protocol.CompanionProtocol
 import me.xdan.aperture.companion.protocol.RemoteSettingsSnapshot
-import me.xdan.aperture.companion.protocol.SyncedPreferencesPayload
 import me.xdan.aperture.data.jellyfin.JellyfinAccounts
 import me.xdan.aperture.data.local.entity.JellyfinAccountEntity
 import org.junit.Assert.assertEquals
@@ -16,14 +16,17 @@ class BatchJAndProtocolTest {
     @Test
     fun prefsSyncMergeUsesLastWriteWinsAndIgnoresSelf() {
         val localId = "device-a"
-        val older = SyncedPreferencesPayload(sourceDeviceId = "device-b", updatedAtMs = 1000L, themeId = "emerald")
-        val sameTs = SyncedPreferencesPayload(sourceDeviceId = "device-b", updatedAtMs = 2000L, themeId = "red")
-        val newer = SyncedPreferencesPayload(sourceDeviceId = "device-b", updatedAtMs = 2500L, themeId = "teal")
-        val self = SyncedPreferencesPayload(sourceDeviceId = localId, updatedAtMs = 9999L, themeId = "pink")
+        val older = ApertureSyncPrefs(deviceId = "device-b", updatedAt = 1000L, themeId = "emerald")
+        val sameTs = ApertureSyncPrefs(deviceId = "device-b", updatedAt = 2000L, themeId = "red")
+        val newer = ApertureSyncPrefs(deviceId = "device-b", updatedAt = 2500L, themeId = "teal")
+        val self = ApertureSyncPrefs(deviceId = localId, updatedAt = 9999L, themeId = "pink")
 
         assertFalse(PrefsSyncMerge.shouldApply(localId, 2000L, older))
+        assertTrue(PrefsSyncMerge.requiresOlderConfirmation(2000L, older))
         assertFalse(PrefsSyncMerge.shouldApply(localId, 2000L, sameTs))
+        assertFalse(PrefsSyncMerge.requiresOlderConfirmation(2000L, sameTs))
         assertTrue(PrefsSyncMerge.shouldApply(localId, 2000L, newer))
+        assertFalse(PrefsSyncMerge.requiresOlderConfirmation(2000L, newer))
         assertFalse(PrefsSyncMerge.shouldApply(localId, 2000L, self))
     }
 
@@ -89,5 +92,34 @@ class BatchJAndProtocolTest {
             json.encodeToString(RemoteSettingsSnapshot.serializer(), settings)
         )
         assertEquals(settings, decodedSettings)
+    }
+
+    @Test
+    fun apertureSyncPrefsRoundTripsWithVersionAndSubtitleStyleAndNoTokens() {
+        val json = CompanionProtocol.json
+        val prefs = ApertureSyncPrefs(
+            schemaVersion = ApertureSyncPrefs.SCHEMA_VERSION,
+            updatedAt = 123456789L,
+            deviceId = "desktop-1",
+            themeId = "ocean_teal",
+            roundedSpotlight = true,
+            subtitleTextScale = 1.25f,
+            subtitleColour = "yellow",
+            subtitleBackgroundOpacity = 0.65f
+        )
+        val encodedPrefs = json.encodeToString(ApertureSyncPrefs.serializer(), prefs)
+        assertTrue(encodedPrefs.contains("schemaVersion"))
+        assertTrue(encodedPrefs.contains("subtitleTextScale"))
+        assertFalse(encodedPrefs.contains("token", ignoreCase = true))
+        assertEquals(prefs, json.decodeFromString(ApertureSyncPrefs.serializer(), encodedPrefs))
+
+        val req = json.encodeToString(CompanionCommand.serializer(), CompanionCommand.RequestSyncPrefs)
+        assertTrue(req.contains("request_sync_prefs"))
+        assertEquals(CompanionCommand.RequestSyncPrefs, json.decodeFromString(CompanionCommand.serializer(), req))
+
+        val apply = CompanionCommand.ApplySyncPrefs(prefs, forceOverwriteOlder = true)
+        val applyJson = json.encodeToString(CompanionCommand.serializer(), apply)
+        assertTrue(applyJson.contains("apply_sync_prefs"))
+        assertEquals(apply, json.decodeFromString(CompanionCommand.serializer(), applyJson))
     }
 }

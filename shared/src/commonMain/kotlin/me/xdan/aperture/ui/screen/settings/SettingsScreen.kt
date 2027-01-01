@@ -1021,10 +1021,13 @@ fun SettingsScreen(
     if (showRemoteController) {
         val controller = org.koin.compose.koinInject<me.xdan.aperture.companion.CompanionControllerClient>()
         val deviceStore = org.koin.compose.koinInject<me.xdan.aperture.companion.CompanionDeviceStore>()
+        val companionHub = org.koin.compose.koinInject<me.xdan.aperture.companion.CompanionHub>()
         me.xdan.aperture.ui.screen.companion.RemoteControllerDialog(
             controller = controller,
             selfName = deviceStore.tvName,
             discoverPeers = { me.xdan.aperture.companion.discoverLanPeers(deviceStore.tvId) },
+            onBuildLocalPrefs = { companionHub.buildSyncedPrefsPayload() },
+            onApplyLocalPrefs = { prefs, force -> companionHub.applySyncPrefsWithGuard(prefs, force) },
             onDismiss = { showRemoteController = false }
         )
     }

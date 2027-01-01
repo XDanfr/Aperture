@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.xdan.aperture.companion.protocol.ApertureSyncPrefs
 import me.xdan.aperture.companion.protocol.CompanionProtocol
-import me.xdan.aperture.companion.protocol.SyncedPreferencesPayload
 import me.xdan.aperture.domain.repository.UserPreferencesRepository
 import me.xdan.aperture.platform.Log
 import okhttp3.MediaType.Companion.toMediaType
@@ -33,19 +33,23 @@ data class LanPeer(
 }
 
 /**
- * Pure helper for last-write-wins merging of [SyncedPreferencesPayload]
- * extracted so unit tests can verify conflict resolution without sockets
+ * Pure helper for last-write-wins merging of [ApertureSyncPrefs]
+ * extracted so unit tests can verify conflict resolution and older-overwrite guards without sockets
  */
 object PrefsSyncMerge {
     fun shouldApply(
         localDeviceId: String,
         localUpdatedAtMs: Long,
-        incoming: SyncedPreferencesPayload
+        incoming: ApertureSyncPrefs
     ): Boolean {
-        if (incoming.sourceDeviceId.isBlank()) return false
-        if (incoming.sourceDeviceId == localDeviceId) return false
-        return incoming.updatedAtMs > localUpdatedAtMs
+        if (incoming.deviceId.isBlank()) return false
+        if (incoming.deviceId == localDeviceId) return false
+        return incoming.updatedAt > localUpdatedAtMs
     }
+
+    /** true when applying [incoming] would overwrite newer local preferences */
+    fun requiresOlderConfirmation(localUpdatedAtMs: Long, incoming: ApertureSyncPrefs): Boolean =
+        incoming.updatedAt < localUpdatedAtMs
 }
 
 /**
@@ -93,31 +97,31 @@ class LanPreferencesSyncer(
         val local = hub.buildSyncedPrefsPayload()
         var appliedCount = 0
         for (peer in peers) {
-            if (peer.tvId == local.sourceDeviceId) continue
+            if (peer.tvId == local.deviceId) continue
             val remote = fetchRemote(peer)
-            if (remote != null && PrefsSyncMerge.shouldApply(local.sourceDeviceId, local.updatedAtMs, remote)) {
+            if (remote != null && PrefsSyncMerge.shouldApply(local.deviceId, local.updatedAt, remote)) {
                 if (hub.applySyncedPrefsPayload(remote)) appliedCount++
-            } else if (remote == null || local.updatedAtMs > remote.updatedAtMs) {
+            } else if (remote == null || local.updatedAt > remote.updatedAt) {
                 pushLocal(peer, local)
             }
         }
         appliedCount
     }
 
-    private fun fetchRemote(peer: LanPeer): SyncedPreferencesPayload? = runCatching {
+    private fun fetchRemote(peer: LanPeer): ApertureSyncPrefs? = runCatching {
         val req = Request.Builder().url(peer.baseUrl + CompanionProtocol.PATH_PREFS_SYNC).get().build()
         client.newCall(req).execute().use { res ->
             if (!res.isSuccessful) return@use null
             val body = res.body.string()
-            CompanionProtocol.json.decodeFromString(SyncedPreferencesPayload.serializer(), body)
+            CompanionProtocol.json.decodeFromString(ApertureSyncPrefs.serializer(), body)
         }
     }.onFailure {
         Log.w(TAG, "Pref fetch failed for ${peer.name}: ${it.message}")
     }.getOrNull()
 
-    private fun pushLocal(peer: LanPeer, payload: SyncedPreferencesPayload) {
+    private fun pushLocal(peer: LanPeer, payload: ApertureSyncPrefs) {
         runCatching {
-            val encoded = CompanionProtocol.json.encodeToString(SyncedPreferencesPayload.serializer(), payload)
+            val encoded = CompanionProtocol.json.encodeToString(ApertureSyncPrefs.serializer(), payload)
             val req = Request.Builder()
                 .url(peer.baseUrl + CompanionProtocol.PATH_PREFS_SYNC)
                 .post(encoded.toRequestBody(jsonType))

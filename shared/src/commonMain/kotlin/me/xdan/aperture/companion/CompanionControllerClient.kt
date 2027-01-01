@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import me.xdan.aperture.companion.protocol.ApertureSyncPrefs
+import me.xdan.aperture.companion.protocol.ApplySyncPrefsResponse
 import me.xdan.aperture.companion.protocol.CompanionCommand
 import me.xdan.aperture.companion.protocol.CompanionProtocol
 import me.xdan.aperture.companion.protocol.DeviceKind
@@ -145,6 +147,43 @@ class CompanionControllerClient(
                 .build()
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("Command failed (${res.code})")
+            }
+        }
+    }
+
+    /** pulls a versioned [ApertureSyncPrefs] snapshot from [target] via RequestSyncPrefs */
+    suspend fun requestSyncPrefs(target: RemoteTargetDevice): Result<ApertureSyncPrefs> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = json.encodeToString(CompanionCommand.serializer(), CompanionCommand.RequestSyncPrefs)
+            val req = Request.Builder()
+                .url(target.baseUrl + CompanionProtocol.PATH_COMMAND)
+                .header("Authorization", "Bearer ${target.token}")
+                .post(body.toRequestBody(jsonType))
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("RequestSyncPrefs failed (${res.code})")
+                json.decodeFromString(ApertureSyncPrefs.serializer(), res.body.string())
+            }
+        }
+    }
+
+    /** pushes a versioned [ApertureSyncPrefs] snapshot to [target] via ApplySyncPrefs */
+    suspend fun applySyncPrefs(
+        target: RemoteTargetDevice,
+        prefs: ApertureSyncPrefs,
+        forceOverwriteOlder: Boolean = false
+    ): Result<ApplySyncPrefsResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cmd = CompanionCommand.ApplySyncPrefs(prefs, forceOverwriteOlder)
+            val body = json.encodeToString(CompanionCommand.serializer(), cmd)
+            val req = Request.Builder()
+                .url(target.baseUrl + CompanionProtocol.PATH_COMMAND)
+                .header("Authorization", "Bearer ${target.token}")
+                .post(body.toRequestBody(jsonType))
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("ApplySyncPrefs failed (${res.code})")
+                json.decodeFromString(ApplySyncPrefsResponse.serializer(), res.body.string())
             }
         }
     }

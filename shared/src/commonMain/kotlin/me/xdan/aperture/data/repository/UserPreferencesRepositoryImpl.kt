@@ -237,16 +237,23 @@ class UserPreferencesRepositoryImpl(
     }
 
     override suspend fun setSubtitleTextScale(scale: Float) {
-        dataStore.edit { preferences -> preferences[preferences.profileKey(SUBTITLE_TEXT_SCALE)] = scale.coerceIn(0.7f, 1.6f) }
+        dataStore.edit { preferences ->
+            preferences[preferences.profileKey(SUBTITLE_TEXT_SCALE)] = scale.coerceIn(0.7f, 1.6f)
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+        }
     }
 
     override suspend fun setSubtitleColour(colour: String) {
-        dataStore.edit { preferences -> preferences[preferences.profileKey(SUBTITLE_COLOUR)] = colour }
+        dataStore.edit { preferences ->
+            preferences[preferences.profileKey(SUBTITLE_COLOUR)] = colour
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+        }
     }
 
     override suspend fun setSubtitleBackgroundOpacity(opacity: Float) {
         dataStore.edit { preferences ->
             preferences[preferences.profileKey(SUBTITLE_BACKGROUND_OPACITY)] = opacity.coerceIn(0f, 0.9f)
+            preferences[PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
         }
     }
 
@@ -339,13 +346,14 @@ class UserPreferencesRepositoryImpl(
     }
 
     override suspend fun applySyncedPreferences(
-        payload: me.xdan.aperture.companion.protocol.SyncedPreferencesPayload
+        payload: me.xdan.aperture.companion.protocol.ApertureSyncPrefs,
+        forceOverwriteOlder: Boolean
     ): Boolean {
         var applied = false
         val (year, month) = currentYearMonth()
         dataStore.edit { preferences ->
             val currentTs = preferences[PREFS_UPDATED_AT_MS] ?: 0L
-            if (payload.updatedAtMs <= currentTs) return@edit
+            if (!forceOverwriteOlder && payload.updatedAt <= currentTs) return@edit
             payload.themeId?.let { preferences[preferences.profileKey(THEME_ID)] = it }
             payload.roundedSpotlight?.let { preferences[preferences.profileKey(ROUNDED_SPOTLIGHT)] = it }
             payload.hideFinishedFromSpotlight?.let { preferences[preferences.profileKey(HIDE_FINISHED_FROM_SPOTLIGHT)] = it }
@@ -363,7 +371,16 @@ class UserPreferencesRepositoryImpl(
             payload.showPresentationMode?.let {
                 preferences[preferences.profileKey(SHOW_PRESENTATION_MODE)] = if (it == "episodes") "episodes" else "grouped"
             }
-            preferences[PREFS_UPDATED_AT_MS] = payload.updatedAtMs
+            payload.subtitleTextScale?.let {
+                preferences[preferences.profileKey(SUBTITLE_TEXT_SCALE)] = it.coerceIn(0.7f, 1.6f)
+            }
+            payload.subtitleColour?.let {
+                preferences[preferences.profileKey(SUBTITLE_COLOUR)] = it
+            }
+            payload.subtitleBackgroundOpacity?.let {
+                preferences[preferences.profileKey(SUBTITLE_BACKGROUND_OPACITY)] = it.coerceIn(0f, 0.9f)
+            }
+            preferences[PREFS_UPDATED_AT_MS] = payload.updatedAt
             applied = true
         }
         return applied

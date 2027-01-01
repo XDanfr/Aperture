@@ -375,16 +375,26 @@ sealed interface CompanionCommand {
 
     @Serializable @SerialName("update_setting")
     data class UpdateSetting(val key: String, val value: String) : CompanionCommand
+
+    @Serializable @SerialName("request_sync_prefs")
+    data object RequestSyncPrefs : CompanionCommand
+
+    @Serializable @SerialName("apply_sync_prefs")
+    data class ApplySyncPrefs(
+        val prefs: ApertureSyncPrefs,
+        val forceOverwriteOlder: Boolean = false
+    ) : CompanionCommand
 }
 
 /**
- * Aperture-only taste preferences synced peer-to-peer over LAN
- * Last-write-wins by [updatedAtMs]; watch state and permissions always stay on Jellyfin
+ * versioned Aperture-only preferences synced over LAN (explicitly excludes auth tokens).
+ * watch state, playback permissions, and Jellyfin tokens always remain on Jellyfin
  */
 @Serializable
-data class SyncedPreferencesPayload(
-    val sourceDeviceId: String,
-    val updatedAtMs: Long,
+data class ApertureSyncPrefs(
+    val schemaVersion: Int = SCHEMA_VERSION,
+    val updatedAt: Long,
+    val deviceId: String,
     val themeId: String? = null,
     val roundedSpotlight: Boolean? = null,
     val hideFinishedFromSpotlight: Boolean? = null,
@@ -394,8 +404,25 @@ data class SyncedPreferencesPayload(
     val seasonalTouches: Boolean? = null,
     val showPresentationMode: String? = null,
     val sidebarLayoutEncoded: String? = null,
-    val homeRowsEncoded: String? = null
+    val homeRowsEncoded: String? = null,
+    val subtitleTextScale: Float? = null,
+    val subtitleColour: String? = null,
+    val subtitleBackgroundOpacity: Float? = null
+) {
+    companion object {
+        const val SCHEMA_VERSION = 1
+    }
+}
+
+@Serializable
+data class ApplySyncPrefsResponse(
+    val applied: Boolean,
+    val requiresConfirmation: Boolean = false,
+    val localUpdatedAt: Long = 0L
 )
+
+/** legacy alias kept for backwards compatibility with older LAN sync callers */
+typealias SyncedPreferencesPayload = ApertureSyncPrefs
 
 /** Snapshot of remote-editable host settings returned by `GET /v1/settings` */
 @Serializable

@@ -440,7 +440,7 @@ class CompanionHub(
                 response.send(
                     200,
                     json.encodeToString(
-                        me.xdan.aperture.companion.protocol.SyncedPreferencesPayload.serializer(),
+                        me.xdan.aperture.companion.protocol.ApertureSyncPrefs.serializer(),
                         buildSyncedPrefsPayload()
                     )
                 )
@@ -448,7 +448,7 @@ class CompanionHub(
             "POST" to CompanionProtocol.PATH_PREFS_SYNC -> {
                 if (!isLocalLanOrAuthenticated(request)) return response.error(401, "unauthorised")
                 val payload = runCatching {
-                    json.decodeFromString(me.xdan.aperture.companion.protocol.SyncedPreferencesPayload.serializer(), request.body)
+                    json.decodeFromString(me.xdan.aperture.companion.protocol.ApertureSyncPrefs.serializer(), request.body)
                 }.getOrNull() ?: return response.error(400, "bad_payload")
                 val applied = applySyncedPrefsPayload(payload)
                 response.send(200, """{"applied":$applied}""")
@@ -495,8 +495,20 @@ class CompanionHub(
             "POST" to CompanionProtocol.PATH_COMMAND -> {
                 val command = runCatching { json.decodeFromString(CompanionCommand.serializer(), request.body) }.getOrNull()
                     ?: return response.error(400, "bad_command")
-                val accepted = withContext(Dispatchers.Main) { dispatch(command, device, requestedProfileId) }
-                if (accepted) response.send(204, "") else response.error(409, "nothing_playing")
+                when (command) {
+                    CompanionCommand.RequestSyncPrefs -> {
+                        val prefs = buildSyncedPrefsPayload()
+                        response.send(200, json.encodeToString(me.xdan.aperture.companion.protocol.ApertureSyncPrefs.serializer(), prefs))
+                    }
+                    is CompanionCommand.ApplySyncPrefs -> {
+                        val result = applySyncPrefsWithGuard(command.prefs, command.forceOverwriteOlder)
+                        response.send(200, json.encodeToString(me.xdan.aperture.companion.protocol.ApplySyncPrefsResponse.serializer(), result))
+                    }
+                    else -> {
+                        val accepted = withContext(Dispatchers.Main) { dispatch(command, device, requestedProfileId) }
+                        if (accepted) response.send(204, "") else response.error(409, "nothing_playing")
+                    }
+                }
             }
             "POST" to CompanionProtocol.PATH_COLORS -> {
                 val colors = runCatching { json.decodeFromString(PhoneColors.serializer(), request.body) }.getOrNull()
@@ -632,6 +644,7 @@ class CompanionHub(
             is CompanionCommand.UpdateSetting -> {
                 applyRemoteSetting(command.key, command.value)
             }
+            CompanionCommand.RequestSyncPrefs, is CompanionCommand.ApplySyncPrefs -> true
         }
     }
 
@@ -674,11 +687,12 @@ class CompanionHub(
         else -> false
     }
 
-    /** packs Aperture-only preferences into a LAN-syncable payload stamped with the latest update time. */
-    suspend fun buildSyncedPrefsPayload(): me.xdan.aperture.companion.protocol.SyncedPreferencesPayload =
-        me.xdan.aperture.companion.protocol.SyncedPreferencesPayload(
-            sourceDeviceId = devices.tvId,
-            updatedAtMs = preferences.prefsUpdatedAtMs.first(),
+    /** packs Aperture-only preferences (no auth tokens) into a versioned LAN sync payload */
+    suspend fun buildSyncedPrefsPayload(): me.xdan.aperture.companion.protocol.ApertureSyncPrefs =
+        me.xdan.aperture.companion.protocol.ApertureSyncPrefs(
+            schemaVersion = me.xdan.aperture.companion.protocol.ApertureSyncPrefs.SCHEMA_VERSION,
+            updatedAt = preferences.prefsUpdatedAtMs.first(),
+            deviceId = devices.tvId,
             themeId = preferences.themeId.first(),
             roundedSpotlight = preferences.roundedSpotlight.first(),
             hideFinishedFromSpotlight = preferences.hideFinishedFromSpotlight.first(),
@@ -688,14 +702,20 @@ class CompanionHub(
             seasonalTouches = preferences.seasonalTouches.first(),
             showPresentationMode = preferences.showPresentationMode.first(),
             sidebarLayoutEncoded = sidebar.layout.first().encode(),
-            homeRowsEncoded = homeRows?.layout?.first()?.encode()
+            homeRowsEncoded = homeRows?.layout?.first()?.encode(),
+            subtitleTextScale = preferences.subtitleTextScale.first(),
+            subtitleColour = preferences.subtitleColour.first(),
+            subtitleBackgroundOpacity = preferences.subtitleBackgroundOpacity.first()
         )
 
-    /** applies incoming peer preferences only when newer than local state (last-write-wins) */
-    suspend fun applySyncedPrefsPayload(payload: me.xdan.aperture.companion.protocol.SyncedPreferencesPayload): Boolean {
-        if (!preferences.lanPrefSyncEnabled.first()) return false
-        if (payload.sourceDeviceId == devices.tvId) return false
-        val applied = preferences.applySyncedPreferences(payload)
+    /** applies incoming peer preferences only when newer than local state unless forced */
+    suspend fun applySyncedPrefsPayload(
+        payload: me.xdan.aperture.companion.protocol.ApertureSyncPrefs,
+        forceOverwriteOlder: Boolean = false
+    ): Boolean {
+        if (!forceOverwriteOlder && !preferences.lanPrefSyncEnabled.first()) return false
+        if (payload.deviceId == devices.tvId) return false
+        val applied = preferences.applySyncedPreferences(payload, forceOverwriteOlder = forceOverwriteOlder)
         if (applied) {
             payload.sidebarLayoutEncoded?.let {
                 sidebar.save(me.xdan.aperture.domain.sidebar.SidebarLayout.decode(it))
@@ -705,6 +725,30 @@ class CompanionHub(
             }
         }
         return applied
+    }
+
+    /** applies on-demand ApplySyncPrefs, returning requiresConfirmation if incoming is older */
+    suspend fun applySyncPrefsWithGuard(
+        payload: me.xdan.aperture.companion.protocol.ApertureSyncPrefs,
+        forceOverwriteOlder: Boolean
+    ): me.xdan.aperture.companion.protocol.ApplySyncPrefsResponse {
+        val localUpdatedAt = preferences.prefsUpdatedAtMs.first()
+        if (payload.deviceId == devices.tvId) {
+            return me.xdan.aperture.companion.protocol.ApplySyncPrefsResponse(applied = false, localUpdatedAt = localUpdatedAt)
+        }
+        if (PrefsSyncMerge.requiresOlderConfirmation(localUpdatedAt, payload) && !forceOverwriteOlder) {
+            return me.xdan.aperture.companion.protocol.ApplySyncPrefsResponse(
+                applied = false,
+                requiresConfirmation = true,
+                localUpdatedAt = localUpdatedAt
+            )
+        }
+        val applied = applySyncedPrefsPayload(payload, forceOverwriteOlder = forceOverwriteOlder)
+        return me.xdan.aperture.companion.protocol.ApplySyncPrefsResponse(
+            applied = applied,
+            requiresConfirmation = false,
+            localUpdatedAt = if (applied) payload.updatedAt else localUpdatedAt
+        )
     }
 
     private suspend fun resolveProfile(requestedProfileId: Long?): me.xdan.aperture.data.local.entity.ProfileEntity? {
