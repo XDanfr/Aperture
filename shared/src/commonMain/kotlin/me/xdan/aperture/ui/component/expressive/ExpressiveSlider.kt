@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,20 +31,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import me.xdan.aperture.ui.platform.usesMouse
 import me.xdan.aperture.ui.theme.ApertureTheme
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * A TV-centric slider component with Material 3 Expressive aesthetics
- *
- * Uses [WavyProgressIndicatorDefaults] geometry and `drawWithCache` so the wavy active track
- * animates smoothly without per-frame Path reallocations
+ * slider with Material 3 Expressive aesthetics: uses mobile-style Material 3 [Slider] on
+ * pointer/desktop builds and the wavy D-pad-first slider on TV with preview-key handling
  */
 @Composable
 fun ExpressiveSlider(
@@ -53,6 +57,56 @@ fun ExpressiveSlider(
     steps: Int = 0,
     isFocused: Boolean = false
 ) {
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentFocused by rememberUpdatedState(isFocused)
+
+    val stepSize = if (steps > 0) {
+        (valueRange.endInclusive - valueRange.start) / (steps + 1)
+    } else {
+        (valueRange.endInclusive - valueRange.start) / 20f
+    }
+
+    val dpadKeyModifier = Modifier.onPreviewKeyEvent { event ->
+        if (!currentFocused || !currentEnabled) return@onPreviewKeyEvent false
+        if (event.type == KeyEventType.KeyDown) {
+            when (event.key) {
+                Key.DirectionLeft -> {
+                    currentOnValueChange((currentValue - stepSize).coerceIn(valueRange))
+                    true
+                }
+                Key.DirectionRight -> {
+                    currentOnValueChange((currentValue + stepSize).coerceIn(valueRange))
+                    true
+                }
+                else -> false
+            }
+        } else false
+    }
+
+    if (usesMouse) {
+        Slider(
+            value = value.coerceIn(valueRange),
+            onValueChange = onValueChange,
+            enabled = enabled,
+            valueRange = valueRange,
+            steps = steps,
+            colors = SliderDefaults.colors(
+                thumbColor = ApertureTheme.colorScheme.primary,
+                activeTrackColor = ApertureTheme.colorScheme.primary,
+                inactiveTrackColor = ApertureTheme.colorScheme.surfaceContainerHighest,
+                disabledThumbColor = ApertureTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                disabledActiveTrackColor = ApertureTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            ),
+            modifier = modifier
+                .fillMaxWidth()
+                .pointerHoverIcon(PointerIcon.Hand)
+                .then(dpadKeyModifier)
+        )
+        return
+    }
+
     val rawProgress = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
 
     val animatedProgress by animateFloatAsState(
@@ -85,27 +139,7 @@ fun ExpressiveSlider(
                 scaleX = animatedScale
                 scaleY = animatedScale
             }
-            .onKeyEvent { event ->
-                if (!isFocused || !enabled) return@onKeyEvent false
-                if (event.type == KeyEventType.KeyDown) {
-                    val stepSize = if (steps > 0) {
-                        (valueRange.endInclusive - valueRange.start) / (steps + 1)
-                    } else {
-                        (valueRange.endInclusive - valueRange.start) / 20f
-                    }
-                    when (event.key) {
-                        Key.DirectionLeft -> {
-                            onValueChange((value - stepSize).coerceIn(valueRange))
-                            true
-                        }
-                        Key.DirectionRight -> {
-                            onValueChange((value + stepSize).coerceIn(valueRange))
-                            true
-                        }
-                        else -> false
-                    }
-                } else false
-            }
+            .then(dpadKeyModifier)
             .focusable(enabled)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.CenterStart

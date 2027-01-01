@@ -624,6 +624,7 @@ internal fun SpotlightDaysDialog(
                         Text(
                             text = "$days days",
                             style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (isSliderFocused) ApertureTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center
                         )

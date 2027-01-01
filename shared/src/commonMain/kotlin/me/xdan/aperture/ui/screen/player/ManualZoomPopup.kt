@@ -236,26 +236,6 @@ private fun ManualZoomSliderRow(
     val range = ManualZoomSettings.MIN_VALUE..ManualZoomSettings.MAX_VALUE
     val steps = ((range.endInclusive - range.start) / ManualZoomSettings.STEP).toInt() - 1
 
-    val pointerModifier = if (usesMouse) {
-        Modifier
-            .pointerHoverIcon(PointerIcon.Hand)
-            .pointerInput(range) {
-                detectTapGestures { offset ->
-                    if (size.width <= 0) return@detectTapGestures
-                    val fraction = (offset.x / size.width).coerceIn(0f, 1f)
-                    onValueChange(range.start + fraction * (range.endInclusive - range.start))
-                }
-            }
-            .pointerInput(range) {
-                detectHorizontalDragGestures { change, _ ->
-                    if (size.width <= 0) return@detectHorizontalDragGestures
-                    change.consume()
-                    val fraction = (change.position.x / size.width).coerceIn(0f, 1f)
-                    onValueChange(range.start + fraction * (range.endInclusive - range.start))
-                }
-            }
-    } else Modifier
-
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -285,7 +265,6 @@ private fun ManualZoomSliderRow(
             isFocused = isFocused,
             modifier = Modifier
                 .weight(1f)
-                .then(pointerModifier)
                 .focusRequester(focusRequester)
                 .focusProperties {
                     up = upRequester

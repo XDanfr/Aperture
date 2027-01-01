@@ -24,10 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -53,13 +56,14 @@ fun SubtitleAppearanceDialog(
     onDismiss: () -> Unit
 ) {
     var settings by remember(initial) { mutableStateOf(initial) }
-    val firstRequester = remember { FocusRequester() }
+    val sizeRequester = remember { FocusRequester() }
+    val opacityRequester = remember { FocusRequester() }
     val colours = listOf("white", "yellow", "cyan")
     val previewTextColour = subtitlePreviewColour(settings.colour)
 
     LaunchedEffect(Unit) {
         delay(80)
-        runCatching { firstRequester.requestFocus() }
+        runCatching { sizeRequester.requestFocus() }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -75,17 +79,28 @@ fun SubtitleAppearanceDialog(
                 SubtitleAppearanceSlider(
                     title = "Text size",
                     value = settings.textScale,
-                    onValueChange = { settings = settings.copy(textScale = it) },
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 0.05f).roundToInt() * 0.05f).coerceIn(0.7f, 1.6f)
+                        settings = settings.copy(textScale = snapped)
+                    },
                     valueRange = 0.7f..1.6f,
-                    valueText = "${(settings.textScale * 100).toInt()}%",
-                    focusRequester = firstRequester
+                    steps = 17,
+                    valueText = "${(settings.textScale * 100).roundToInt()}%",
+                    focusRequester = sizeRequester,
+                    downRequester = opacityRequester
                 )
                 SubtitleAppearanceSlider(
                     title = "Background opacity",
                     value = settings.backgroundOpacity,
-                    onValueChange = { settings = settings.copy(backgroundOpacity = it) },
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 0.05f).roundToInt() * 0.05f).coerceIn(0f, 0.9f)
+                        settings = settings.copy(backgroundOpacity = snapped)
+                    },
                     valueRange = 0f..0.9f,
-                    valueText = "${(settings.backgroundOpacity * 100).toInt()}%"
+                    steps = 17,
+                    valueText = "${(settings.backgroundOpacity * 100).roundToInt()}%",
+                    focusRequester = opacityRequester,
+                    upRequester = sizeRequester
                 )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Text colour", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -139,6 +154,11 @@ fun SubtitleAppearanceDialog(
                         )
                     }
                 }
+                Text(
+                    "Applies to text subtitles (SRT, VTT, ASS). Image tracks like Blu-ray PGS use embedded artwork.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(
                     modifier = Modifier.align(Alignment.End).padding(top = ApertureTheme.spacing.small),
                     horizontalArrangement = Arrangement.spacedBy(ApertureTheme.spacing.medium)
@@ -157,25 +177,43 @@ private fun SubtitleAppearanceSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
     valueText: String,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    upRequester: FocusRequester? = null,
+    downRequester: FocusRequester? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold
+            ),
+            color = if (isFocused) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.onSurface
+        )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ExpressiveSlider(
                 value = value,
                 onValueChange = onValueChange,
                 valueRange = valueRange,
+                steps = steps,
                 isFocused = isFocused,
-                modifier = Modifier.weight(1f).onFocusChanged { isFocused = it.isFocused }
+                modifier = Modifier.weight(1f)
                     .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .focusProperties {
+                        if (upRequester != null) up = upRequester
+                        if (downRequester != null) down = downRequester
+                    }
+                    .onFocusChanged { isFocused = it.isFocused }
             )
             Text(
                 valueText,
                 modifier = Modifier.width(64.dp),
-                style = ApertureTheme.typography.numericLabel,
+                style = ApertureTheme.typography.numericLabel.copy(
+                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Normal
+                ),
+                color = if (isFocused) ApertureTheme.colorScheme.primary else ApertureTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
         }
