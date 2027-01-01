@@ -22,7 +22,7 @@ import me.xdan.aperture.domain.repository.UserPreferencesRepository
 /**
  * what ambient mode shows: the active profile's titles, wherever they are. A local profile uses
  * this device's library, a Jellyfin one its server's films and shows (not Discover's requestable
- * placeholders), and a hybrid one both :)
+ * placeholders), and a hybrid one both
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AmbientViewModel constructor(

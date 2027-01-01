@@ -54,11 +54,13 @@ data class MobilePlaybackItem(
  * in the exact same [LibrarySnapshot] shape as paired TVs, and stream via Media3/ExoPlayer
  */
 class MobileJellyfinRepository(context: Context) {
-    private val prefs = context.getSharedPreferences("mobile_jellyfin", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("mobile_jellyfin", Context.MODE_PRIVATE)
     private val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
         prefs.edit().putString("device_id", it).apply()
     }
     private val jellyfin = createJellyfin {
+        this.context = appContext
         clientInfo = ClientInfo(name = "Aperture Mobile", version = "0.5.0")
         deviceInfo = DeviceInfo(id = deviceId, name = Build.MODEL ?: "Android Phone")
     }

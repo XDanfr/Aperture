@@ -659,7 +659,7 @@ fun NavGraph(
                                 .focusProperties {
                                     onEnter = {
                                         // A page's loading/empty focus target can disappear
-                                        // after the handoff. Automatic Enter must still not :p
+                                        // after the handoff. Automatic Enter must still not
                                         // reopen the sidebar; Back or Left explicitly does
                                         val intentionalEntry = drawerOpeningRequested ||
                                             drawerState.currentValue == DrawerValue.Open ||
@@ -685,7 +685,7 @@ fun NavGraph(
                                     val wasFocused = drawerHasFocus
                                     drawerHasFocus = focusState.hasFocus
                                     if (!wasFocused && focusState.hasFocus && !usesMouse && drawerCanReceiveFocus) {
-                                        // always snap to the active tab whenever focus enters the
+                                        // always snap to the active tab whenever focus enters the :/
                                         // sidebar from page content (beats geometric Left search,
                                         // including mid-animation Left spam on Spotlight)
                                         val target = drawerRequesters[activeSidebarKey] ?: homeDrawerRequester

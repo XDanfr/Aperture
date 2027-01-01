@@ -82,7 +82,7 @@ import me.xdan.aperture.ui.theme.ApertureBrandFontFamily
 /**
  * M3 Expressive emphasized type helpers set in Aperture's Outfit variable font
  * baseline and emphasized styles work together: use emphasized for hero titles,
- * primary actions, selected pills, and section headers :)
+ * primary actions, selected pills, and section headers
  */
 object CompanionEmphasizedType {
     val displayEmphasized: TextStyle

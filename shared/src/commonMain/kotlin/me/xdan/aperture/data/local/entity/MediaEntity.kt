@@ -40,7 +40,7 @@ data class MediaRecord(
     val missingSince: Long? = null,
     val dateAdded: Long = System.currentTimeMillis()
 ) {
-    /** as a profile with nothing saved for it would see it :p */
+    /** as a profile with nothing saved for it would see it */
     fun toEntity() = MediaEntity(
         id = id,
         filePath = filePath,

@@ -55,7 +55,7 @@ internal class MpvVideoOutput(private val lib: LibMpv, private val mpv: Pointer)
     private var back: Bitmap? = null
 
     private val _frames = MutableStateFlow(0L)
-    /** increments each time a new frame is ready to draw */
+    /** increments each time a new frame is ready to draw :/ */
     val frames: StateFlow<Long> = _frames.asStateFlow()
 
     private val renderThread: Thread

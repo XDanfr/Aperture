@@ -299,7 +299,7 @@ fun MediaHubDiscoveryView(
                 }
             }
 
-            // discovery shelves
+            // discovery shelves :)
             items(shelves, key = { it.key }) { shelf ->
                 Column {
                     Row(

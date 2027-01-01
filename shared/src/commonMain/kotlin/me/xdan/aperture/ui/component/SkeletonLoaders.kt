@@ -180,7 +180,7 @@ fun HomeDiscoverySkeleton(
 
 /**
  * Poster grid skeleton with a centered M3 Expressive [ContainedLoadingIndicator] for
- * library, collection, and A–Z subpages
+ * library, collection, and A–Z subpages :p
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

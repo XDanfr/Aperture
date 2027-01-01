@@ -30,7 +30,7 @@ data class DiscoveredTv(
     val baseUrl: String get() = "http://${if (':' in host) "[$host]" else host}:$port"
 }
 
-/** mDNS discovery of Aperture TVs on the current network :) */
+/** mDNS discovery of Aperture TVs on the current network */
 class TvDiscovery(private val context: Context) {
 
     /** emits the full list of TVs found so far; stops discovering when collection ends */

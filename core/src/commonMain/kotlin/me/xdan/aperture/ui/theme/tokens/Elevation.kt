@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 data class ApertureElevation(
     /** standard card elevation */
     val card: Dp = 4.dp,
-    /** elevation for a card when it has user focus */
+    /** elevation for a card when it has user focus :) */
     val focusedCard: Dp = 12.dp,
     /** elevation for immersive dialogs and overlays */
     val dialog: Dp = 24.dp,

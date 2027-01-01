@@ -10,7 +10,7 @@ import java.nio.file.Files
 /**
  * the desktop library is exactly the folders the user picked. Folder identifiers are absolute
  * paths; hidden entries are skipped (as on Android) and symlinked folders are not followed, so a
- * link back up the tree can't loop the scan
+ * link back up the tree can't loop the scan :p
  */
 class DesktopMediaLibrarySource : MediaLibrarySource {
 

@@ -191,7 +191,7 @@ class MpvPlayerEngine : PlayerEngine {
     override fun seekTo(positionMs: Long) {
         val s = session
         if (s == null || !fileLoaded) {
-            // applied once the file has loaded, before playback starts :p
+            // applied once the file has loaded, before playback starts
             pendingSeekMs = positionMs.coerceAtLeast(0L)
             return
         }

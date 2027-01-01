@@ -44,7 +44,7 @@ interface JellyfinDao {
     @Query("DELETE FROM remote_libraries WHERE accountId = :accountId")
     suspend fun deleteLibrariesForAccount(accountId: Long)
 
-    /** signs out: the account and everything indexed for it */
+    /** signs out: the account and everything indexed for it :p */
     @Transaction
     suspend fun deleteAccount(id: Long) {
         deleteItemsForAccount(id)

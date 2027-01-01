@@ -88,7 +88,7 @@ expect fun decodeSpriteSheet(bytes: ByteArray): SpriteSheet?
 /**
  * Tier-1 Jellyfin Trickplay preview loader with decoded sprite-sheet LRU (8 sheets = ~800 frames),
  * cropped-frame LRU (96 frames), instant 0ms [peek], and latest-wins coalescing
- * returns null if a tile can't be fetched so callers can fall back seamlessly to Tier-2 decoding.
+ * returns null if a tile can't be fetched so callers can fall back seamlessly to Tier-2 decoding
  */
 class TrickplayPreviewLoader(val spec: TrickplaySpec) {
     private val mutex = Mutex()

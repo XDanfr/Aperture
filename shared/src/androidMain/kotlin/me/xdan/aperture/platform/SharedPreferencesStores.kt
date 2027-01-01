@@ -3,7 +3,7 @@ package me.xdan.aperture.platform
 import android.content.Context
 import android.content.SharedPreferences
 
-/** the same SharedPreferences files the app has always used :p */
+/** the same SharedPreferences files the app has always used */
 class SharedPreferencesStores(private val context: Context) : KeyValueStores {
     override fun open(name: String): KeyValueStore =
         SharedPreferencesStore(context.getSharedPreferences(name, Context.MODE_PRIVATE))

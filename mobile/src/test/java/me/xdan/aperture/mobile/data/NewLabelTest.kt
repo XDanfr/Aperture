@@ -14,7 +14,7 @@ class NewLabelTest {
         assertEquals("New on Jellyfin", newLabel(now - 2 * day, fromJellyfin = true, deviceNoun = "TV", now = now))
         assertEquals("New on your TV", newLabel(now - 2 * day, fromJellyfin = false, deviceNoun = "TV", now = now))
         assertNull(newLabel(now - 60 * day, fromJellyfin = true, deviceNoun = "TV", now = now))
-        // an older TV sends no date :/
+        // an older TV sends no date
         assertNull(newLabel(0, fromJellyfin = false, deviceNoun = "TV", now = now))
     }
 }

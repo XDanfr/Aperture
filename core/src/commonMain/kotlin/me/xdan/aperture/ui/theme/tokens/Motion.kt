@@ -37,7 +37,7 @@ enum class MotionFeel(val id: String, val label: String, val description: String
 }
 
 /**
- * semantic motion tokens for Aperture
+ * semantic motion tokens for Aperture :)
  *
  * motion in Aperture uses expressive easing and springs for spatial/focus
  * interactions, while playback and utility transitions stay precise
@@ -125,7 +125,7 @@ class ApertureMotion(
     fun <T> exit(): FiniteAnimationSpec<T> =
         if (reducedMotion) snap() else tween(durationMillis = exitDuration, easing = emphasizedAccelerate)
 
-    /** quick, emphasized focus-glow entrance :) */
+    /** quick, emphasized focus-glow entrance */
     fun <T> focusGlowEnter(): AnimationSpec<T> =
         if (reducedMotion) snap() else tween(durationMillis = focusGlowEnterDuration, easing = emphasized)
 

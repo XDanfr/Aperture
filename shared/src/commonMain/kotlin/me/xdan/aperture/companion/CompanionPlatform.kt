@@ -13,7 +13,7 @@ interface CompanionPlatform {
     /** A [me.xdan.aperture.companion.protocol.DeviceOs] */
     val deviceOs: String get() = me.xdan.aperture.companion.protocol.DeviceOs.ANDROID
 
-    /** the LAN IPv4 address phones should connect to, if any :p */
+    /** the LAN IPv4 address phones should connect to, if any */
     fun localIpv4Address(): String?
 
     /** advertise the companion service over DNS-SD */

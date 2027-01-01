@@ -127,7 +127,7 @@ fun LibraryLoading(modifier: Modifier = Modifier) {
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // hero card skeleton
+            // hero card skeleton :p
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

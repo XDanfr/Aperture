@@ -27,7 +27,7 @@ data class ApertureBrandPose(
 
 /**
  * Reusable path pool for [ApertureBrandArtwork] so animating blades and intersections
- * never allocate [Path] instances per frame
+ * never allocate [Path] instances per frame :/
  */
 private class BrandArtworkPathCache {
     val settledBlades: Array<Path> = Array(6) { index ->
