@@ -1,9 +1,10 @@
 package me.xdan.aperture.ui.screen.player
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,15 +69,17 @@ actual fun PlayerSubtitles(cues: PlayerCues, style: PlayerSubtitleStyle, modifie
         "cyan" -> Color.Cyan
         else -> Color.White
     }
-    val backgroundColour = Color(12, 12, 14, alpha = (style.backgroundOpacity.coerceIn(0f, 0.9f) * 255).toInt())
+    val bgAlpha = style.backgroundOpacity.coerceIn(0f, 0.9f)
+    val backgroundColour = Color(12, 12, 14, alpha = (bgAlpha * 255).toInt())
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         val textSize = with(density) { (maxHeight.toPx() * 0.0533f * style.textScale).toSp() }
         BasicText(
-            text = AnnotatedString(cues.text.trim(), SpanStyle(background = backgroundColour)),
+            text = cues.text.trim(),
             style = TextStyle(
                 color = textColour,
                 fontSize = textSize,
+                lineHeight = textSize * 1.25f,
                 fontFamily = ApertureBrandFontFamily,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
@@ -84,9 +87,17 @@ actual fun PlayerSubtitles(cues: PlayerCues, style: PlayerSubtitleStyle, modifie
             ),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = maxHeight * 0.08f)
+                .then(
+                    if (bgAlpha > 0f) {
+                        Modifier
+                            .background(backgroundColour, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    } else {
+                        Modifier
+                    }
+                )
         )
     }
 }

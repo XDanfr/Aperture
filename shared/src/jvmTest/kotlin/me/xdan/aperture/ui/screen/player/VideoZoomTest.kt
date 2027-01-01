@@ -96,6 +96,21 @@ class VideoZoomTest {
     }
 
     @Test
+    fun manualZoomBeyondFitProducesOverflowRectCentered() {
+        val settings = VideoZoomSettings(
+            mode = VideoZoomMode.MANUAL,
+            manual = ManualZoomSettings(amount = 2.0f, width = 1.0f, height = 1.0f)
+        )
+        val rect = assertNotNull(computeVideoTargetRect(settings, 1920f, 1080f, 1920f, 1080f))
+        assertTrue(rect.width > 1920f)
+        assertTrue(rect.height > 1080f)
+        assertEquals(3840f, rect.width, 0.1f)
+        assertEquals(2160f, rect.height, 0.1f)
+        assertEquals(-960f, rect.left, 0.1f)
+        assertEquals(-540f, rect.top, 0.1f)
+    }
+
+    @Test
     fun manualSnapClampsAndFormats() {
         assertEquals(0.5f, ManualZoomSettings.snap(0.1f), 0.001f)
         assertEquals(3.0f, ManualZoomSettings.snap(5.0f), 0.001f)
