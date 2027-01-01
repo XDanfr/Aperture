@@ -40,6 +40,8 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     val jellyfinRepository = app.jellyfinRepository
     val jellyfinSession = jellyfinRepository.session
     val jellyfinLibrary = jellyfinRepository.library
+    val jellyfinServerUsers = jellyfinRepository.serverUsers
+    val activeMode = settings.activeMode
 
     private val _localPlaybackItem = MutableStateFlow<me.xdan.aperture.mobile.data.MobilePlaybackItem?>(null)
     val localPlaybackItem: StateFlow<me.xdan.aperture.mobile.data.MobilePlaybackItem?> = _localPlaybackItem.asStateFlow()
@@ -56,22 +58,79 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     val navTabs = settings.navTabs
     val libraryOrder = settings.libraryOrder
     val seasonalTouches = settings.seasonalTouches
+    val subtitleTextScale = settings.subtitleTextScale
+    val subtitleColour = settings.subtitleColour
+    val subtitleBackgroundOpacity = settings.subtitleBackgroundOpacity
+    val autoSkipSegments = settings.autoSkipSegments
 
-    val library: StateFlow<Library?> = combine(repository.library, jellyfinRepository.library) { tvSnap, jfSnap ->
-        val snap = tvSnap ?: jfSnap
+    val library: StateFlow<Library?> = combine(
+        settings.activeMode,
+        repository.library,
+        jellyfinRepository.library
+    ) { mode, tvSnap, jfSnap ->
+        val snap = if (mode == me.xdan.aperture.mobile.data.MobileMode.THIS_DEVICE) jfSnap else (tvSnap ?: jfSnap)
         snap?.let { Library(it.items, it.collections) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    fun discoverJellyfinServers() = jellyfinRepository.discoverServers()
+
+    suspend fun probeJellyfinServer(serverUrl: String) = jellyfinRepository.probeServer(serverUrl)
+
+    suspend fun fetchJellyfinPublicUsers(serverUrl: String, serverName: String = "Jellyfin") =
+        jellyfinRepository.fetchPublicUsers(serverUrl, serverName)
+
+    suspend fun signInJellyfinNow(
+        serverUrl: String,
+        username: String,
+        password: String
+    ): Result<me.xdan.aperture.mobile.data.MobileJellyfinSession> {
+        val result = jellyfinRepository.signIn(serverUrl, username, password)
+        result.onSuccess { session ->
+            settings.setActiveMode(me.xdan.aperture.mobile.data.MobileMode.THIS_DEVICE)
+            showFeedback("Signed in to ${session.serverName} as ${session.userName}")
+        }
+        return result
+    }
+
+    suspend fun startQuickConnect(serverUrl: String) = jellyfinRepository.startQuickConnect(serverUrl)
+
+    suspend fun awaitQuickConnect(qc: me.xdan.aperture.mobile.data.MobileQuickConnectSession): Result<me.xdan.aperture.mobile.data.MobileJellyfinSession> {
+        val result = jellyfinRepository.awaitQuickConnect(qc)
+        result.onSuccess { session ->
+            settings.setActiveMode(me.xdan.aperture.mobile.data.MobileMode.THIS_DEVICE)
+            showFeedback("Signed in to ${session.serverName} as ${session.userName}")
+        }
+        return result
+    }
+
+    suspend fun switchJellyfinProfile(userId: String): Boolean {
+        val ok = jellyfinRepository.switchToCachedUser(userId)
+        if (ok) {
+            settings.setActiveMode(me.xdan.aperture.mobile.data.MobileMode.THIS_DEVICE)
+            jellyfinSession.value?.let { showFeedback("Switched to ${it.userName}") }
+        }
+        return ok
+    }
+
+    fun useThisDevice() {
+        settings.setActiveMode(me.xdan.aperture.mobile.data.MobileMode.THIS_DEVICE)
+        if (jellyfinSession.value != null) {
+            refreshJellyfin()
+        }
+    }
+
     fun signInJellyfin(serverUrl: String, username: String, password: String) {
         viewModelScope.launch {
-            jellyfinRepository.signIn(serverUrl, username, password)
-                .onSuccess { session -> showFeedback("Signed in to ${session.serverName}") }
+            signInJellyfinNow(serverUrl, username, password)
                 .onFailure { err -> showFeedback(err.message ?: "Jellyfin sign-in failed", isError = true) }
         }
     }
 
     fun signOutJellyfin() {
         jellyfinRepository.signOut()
+        if (jellyfinSession.value == null && pairedTv.value != null) {
+            settings.setActiveMode(me.xdan.aperture.mobile.data.MobileMode.PAIRED_TV)
+        }
         showFeedback("Signed out of Jellyfin")
     }
 
@@ -79,17 +138,67 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             jellyfinRepository.refreshLibrary()
                 .onFailure { err -> showFeedback(err.message ?: "Couldn't refresh Jellyfin", isError = true) }
+            jellyfinRepository.refreshServerUsers()
         }
     }
 
+    private fun findNextEpisode(media: me.xdan.aperture.companion.protocol.CompanionMedia): me.xdan.aperture.companion.protocol.CompanionMedia? {
+        if (media.type != me.xdan.aperture.companion.protocol.CompanionMediaType.EPISODE) return null
+        val season = media.seasonNumber ?: return null
+        val episode = media.episodeNumber ?: return null
+        val showEpisodes = library.value?.show(media.title)?.episodes ?: return null
+        return showEpisodes
+            .filter { it.id != media.id && (it.seasonNumber ?: 0) > 0 }
+            .filter { other ->
+                val s = other.seasonNumber ?: return@filter false
+                val n = other.episodeNumber ?: return@filter false
+                s > season || (s == season && n > episode)
+            }
+            .minWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+    }
+
     fun playOnThisDevice(media: me.xdan.aperture.companion.protocol.CompanionMedia, fromStart: Boolean = false) {
-        val item = jellyfinRepository.resolvePlaybackItem(media, fromStart)
-        if (item == null) {
+        if (!jellyfinRepository.isSignedIn()) {
             showFeedback("Sign in to Jellyfin directly to play on this device", isError = true)
             return
         }
-        _localPlaybackItem.value = item
+        val nextEp = findNextEpisode(media)
+        viewModelScope.launch {
+            val prepared = jellyfinRepository.preparePlayback(media, fromStart, allowDirect = true, nextEpisode = nextEp)
+                .getOrNull()
+                ?: jellyfinRepository.resolvePlaybackItem(media, fromStart, nextEpisode = nextEp)
+            if (prepared == null) {
+                showFeedback("Couldn't start playback", isError = true)
+                return@launch
+            }
+            _localPlaybackItem.value = prepared
+        }
     }
+
+    fun retryLocalPlaybackWithTranscode() {
+        val current = _localPlaybackItem.value ?: return
+        viewModelScope.launch {
+            jellyfinRepository.preparePlayback(
+                media = current.media,
+                fromStart = true,
+                allowDirect = false,
+                nextEpisode = current.nextEpisode
+            ).onSuccess { transcoded ->
+                _localPlaybackItem.value = transcoded.copy(startPositionMs = current.startPositionMs)
+            }.onFailure { err ->
+                showFeedback(err.message ?: "Transcode fallback failed", isError = true)
+            }
+        }
+    }
+
+    fun playNextLocalEpisode(nextMedia: me.xdan.aperture.companion.protocol.CompanionMedia) {
+        playOnThisDevice(nextMedia, fromStart = true)
+    }
+
+    fun setSubtitleTextScale(scale: Float) = settings.setSubtitleTextScale(scale)
+    fun setSubtitleColour(colour: String) = settings.setSubtitleColour(colour)
+    fun setSubtitleBackgroundOpacity(opacity: Float) = settings.setSubtitleBackgroundOpacity(opacity)
+    fun setAutoSkipSegments(enabled: Boolean) = settings.setAutoSkipSegments(enabled)
 
     fun closeLocalPlayer() {
         _localPlaybackItem.value = null
@@ -193,7 +302,12 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun setFavourite(mediaId: Long, favourite: Boolean) {
         viewModelScope.launch {
             val title = library.value?.items?.firstOrNull { it.id == mediaId }?.title
-            runCatching { repository.send(CompanionCommand.SetFavorite(mediaId, favourite)) }
+            val result = if (activeMode.value == me.xdan.aperture.mobile.data.MobileMode.THIS_DEVICE) {
+                jellyfinRepository.setFavorite(mediaId, favourite)
+            } else {
+                runCatching { repository.send(CompanionCommand.SetFavorite(mediaId, favourite)) }.map { }
+            }
+            result
                 .onSuccess {
                     val label = if (favourite) {
                         if (title != null) "Added $title to My List" else "Added to My List"
@@ -231,6 +345,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshLibrary() = repository.refreshNow()
 
     fun switchDevice(stableKey: String) {
+        settings.setActiveMode(me.xdan.aperture.mobile.data.MobileMode.PAIRED_TV)
         val target = pairedDevices.value.firstOrNull { it.stableKey == stableKey }
         repository.switchDevice(stableKey)
         if (target != null) showFeedback("Switched to ${target.name}")
@@ -265,6 +380,9 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     fun onForeground() {
         settings.refreshSeasonalTouches()
         repository.onForeground()
+        if (jellyfinSession.value != null) {
+            refreshJellyfin()
+        }
     }
     fun onBackground() = repository.onBackground()
 }

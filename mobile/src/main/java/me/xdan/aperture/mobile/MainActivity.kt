@@ -289,9 +289,20 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
     var customizeLibraryOpen by remember { mutableStateOf(false) }
     var deviceSwitcherOpen by remember { mutableStateOf(false) }
     var profileSwitcherOpen by remember { mutableStateOf(false) }
+    var jellyfinSignInOpen by remember { mutableStateOf(false) }
+    var jellyfinSignInServerUrl by remember { mutableStateOf("") }
+    var jellyfinSignInServerName by remember { mutableStateOf("Jellyfin") }
+    var jellyfinSignInUser by remember { mutableStateOf("") }
     var librarySubpageHeader by remember { mutableStateOf<ClassicSubpageHeader?>(null) }
     var openEntry by remember { mutableStateOf<LibraryEntry?>(null) }
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val activeMode by viewModel.activeMode.collectAsState()
+    val jellyfinSession by viewModel.jellyfinSession.collectAsState()
+    val jellyfinUsers by viewModel.jellyfinServerUsers.collectAsState()
+    val localPlaybackItem by viewModel.localPlaybackItem.collectAsState()
+    val isThisDeviceMode = activeMode == me.xdan.aperture.mobile.data.MobileMode.THIS_DEVICE
+    val scope = rememberCoroutineScope()
 
     val connection by viewModel.connection.collectAsState()
     val library by viewModel.library.collectAsState()
@@ -309,8 +320,9 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         selectedProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
             ?: profiles.firstOrNull { it.activeOnTv }
     }
+    val hasActiveSource = if (isThisDeviceMode) jellyfinSession != null else connection != ConnectionState.NotPaired
 
-    val canControl = connection == ConnectionState.Connected
+    val canControl = if (isThisDeviceMode) jellyfinSession != null else connection == ConnectionState.Connected
     val visibleTabs = remember(savedTabs, library) { resolveTabs(savedTabs, library) }
     val activeTab = visibleTabs.firstOrNull { it.id == tabId } ?: visibleTabs.first()
     if (tabId != activeTab.id) tabId = activeTab.id
@@ -344,12 +356,12 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         tabId = NavTabIds.HOME
     }
 
-    val hasPopupOverlay = searchOpen || openEntry != null || nowPlayingExpanded || customizeLibraryOpen || deviceSwitcherOpen || profileSwitcherOpen
+    val hasPopupOverlay = searchOpen || openEntry != null || nowPlayingExpanded || customizeLibraryOpen || deviceSwitcherOpen || profileSwitcherOpen || jellyfinSignInOpen
     val isFloatingNav = navBarStyle == NavBarStyle.FLOATING
     val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floatingNavHeight = 90.dp + navBarInsetBottom
     val floatingBottomPadding = if (nowPlaying != null) floatingNavHeight + 78.dp else floatingNavHeight
-    val hasConnectionBanner = connectionMessage(connection, LocalDeviceNoun.current) != null
+    val hasConnectionBanner = !isThisDeviceMode && connectionMessage(connection, LocalDeviceNoun.current) != null
 
     Box(Modifier.fillMaxSize()) {
         val parentSnow = me.xdan.aperture.ui.theme.LocalSeasonalSnowState.current
@@ -360,15 +372,21 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             containerColor = if (isFloatingNav) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainerLow,
             topBar = {
                 Column(Modifier.fillMaxWidth()) {
-                    ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true })
+                    if (!isThisDeviceMode) {
+                        ConnectionBanner(connection, onRetry = viewModel::reconnect, onPair = { pairing = true })
+                    }
                     if (!isFloatingNav) {
                         ClassicFramedTopBar(
                             activeTab = activeTab,
                             subpageHeader = if (activeTab.id == NavTabIds.LIBRARY) librarySubpageHeader else null,
-                            hasLibrary = library != null && connection != ConnectionState.NotPaired,
+                            hasLibrary = library != null && hasActiveSource,
                             applyStatusBarPadding = !hasConnectionBanner,
-                            activeProfile = activeBrowsingProfile.takeIf { profiles.size > 1 },
-                            activeDeviceKind = pairedTv?.deviceKind.takeIf { pairedDevices.isNotEmpty() },
+                            activeProfile = if (isThisDeviceMode) {
+                                jellyfinSession?.let {
+                                    me.xdan.aperture.companion.protocol.CompanionProfile(0L, it.userName, "purple", true)
+                                }
+                            } else activeBrowsingProfile.takeIf { profiles.size > 1 },
+                            activeDeviceKind = if (isThisDeviceMode) "phone" else pairedTv?.deviceKind ?: "tv",
                             onOpenProfileSwitcher = { profileSwitcherOpen = true },
                             onOpenDeviceSwitcher = { deviceSwitcherOpen = true },
                             onOpenSearch = openContextualSearch,
@@ -489,23 +507,26 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                 ) {
                 val lib = library
                 val onOpen: (LibraryEntry) -> Unit = { openEntry = it }
-                if (current.id == NavTabIds.HOME && connection != ConnectionState.NotPaired && lib != null) {
+                if (current.id == NavTabIds.HOME && hasActiveSource && lib != null) {
                     HomeScreen(
                         library = lib,
                         topInset = topInset,
                         bottomPadding = effectiveBottomPadding,
                         canPlay = canControl,
                         onOpen = onOpen,
-                        onPlay = { media -> viewModel.playOnTv(media.id) },
+                        onPlay = { media ->
+                            if (isThisDeviceMode) viewModel.playOnThisDevice(media, false)
+                            else viewModel.playOnTv(media.id)
+                        },
                         onResume = { media -> openEntry = lib.entryFor(media) },
                         onOpenSearch = openContextualSearch,
-                        librarySource = tvState?.librarySource.orEmpty(),
+                        librarySource = if (isThisDeviceMode) me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN else tvState?.librarySource.orEmpty(),
                         showHomeBar = isFloatingNav,
-                        activeProfileName = activeBrowsingProfile?.name.takeIf { profiles.size > 1 },
-                        activeProfileColorId = activeBrowsingProfile?.colorId.takeIf { profiles.size > 1 },
-                        onOpenProfileSwitcher = if (profiles.size > 1) ({ profileSwitcherOpen = true }) else null,
-                        activeDeviceKind = pairedTv?.deviceKind.takeIf { pairedDevices.size > 1 },
-                        onOpenDeviceSwitcher = if (pairedDevices.size > 1) ({ deviceSwitcherOpen = true }) else null,
+                        activeProfileName = if (isThisDeviceMode) jellyfinSession?.userName else activeBrowsingProfile?.name.takeIf { profiles.size > 1 },
+                        activeProfileColorId = if (isThisDeviceMode) "purple" else activeBrowsingProfile?.colorId.takeIf { profiles.size > 1 },
+                        onOpenProfileSwitcher = if (isThisDeviceMode || profiles.size > 1) ({ profileSwitcherOpen = true }) else null,
+                        activeDeviceKind = if (isThisDeviceMode) "phone" else pairedTv?.deviceKind ?: "tv",
+                        onOpenDeviceSwitcher = { deviceSwitcherOpen = true },
                     )
                 } else {
                 Box(Modifier.padding(top = topInset)) {
@@ -520,8 +541,16 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
                             onOpenProfileSwitcher = { profileSwitcherOpen = true },
                             showHeader = isFloatingNav,
                         )
-                        connection == ConnectionState.NotPaired -> Box(Modifier.padding(contentPadding)) {
-                            NotPairedPrompt(onPair = { pairing = true })
+                        !hasActiveSource -> Box(Modifier.padding(contentPadding)) {
+                            NotPairedPrompt(
+                                onPair = { pairing = true },
+                                onSignInJellyfin = {
+                                    jellyfinSignInServerUrl = ""
+                                    jellyfinSignInServerName = "Jellyfin"
+                                    jellyfinSignInUser = ""
+                                    jellyfinSignInOpen = true
+                                }
+                            )
                         }
                         lib == null -> LibraryLoading(Modifier.padding(contentPadding))
                         current.id == NavTabIds.DISCOVER -> DiscoverScreen(
@@ -660,13 +689,12 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             is LibraryEntry.Show -> lib?.show(e.group.title)?.let(LibraryEntry::Show) ?: e
         }
     }
-    val jellyfinSession by viewModel.jellyfinSession.collectAsState()
-    val localPlaybackItem by viewModel.localPlaybackItem.collectAsState()
     if (entry != null) {
         DetailsSheet(
             entry = entry,
             canControlTv = canControl,
             isDiscover = (entry as? LibraryEntry.Movie)?.media?.let { library?.isDiscover(it) } == true,
+            isThisDeviceMode = isThisDeviceMode,
             onDismiss = { openEntry = null },
             onPlay = { media, fromStart ->
                 viewModel.playOnTv(media.id, fromStart)
@@ -685,6 +713,9 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         me.xdan.aperture.mobile.ui.screens.MobilePlayerScreen(
             item = item,
             jellyfin = viewModel.jellyfinRepository,
+            viewModel = viewModel,
+            onPlayNext = viewModel::playNextLocalEpisode,
+            onFallbackTranscode = viewModel::retryLocalPlaybackWithTranscode,
             onClose = viewModel::closeLocalPlayer
         )
     }
@@ -720,6 +751,17 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
             devices = pairedDevices,
             activeDevice = pairedTv,
             connection = connection,
+            isThisDeviceActive = isThisDeviceMode,
+            jellyfinSubtitle = jellyfinSession?.let { "${it.serverName} · ${it.userName}" } ?: "Sign in to Jellyfin",
+            onSelectThisDevice = {
+                if (jellyfinSession != null) viewModel.useThisDevice()
+                else {
+                    jellyfinSignInServerUrl = ""
+                    jellyfinSignInServerName = "Jellyfin"
+                    jellyfinSignInUser = ""
+                    jellyfinSignInOpen = true
+                }
+            },
             onSelectDevice = viewModel::switchDevice,
             onRemoveDevice = viewModel::forgetDevice,
             onPairNew = { pairing = true },
@@ -727,13 +769,49 @@ private fun CompanionHome(viewModel: CompanionViewModel) {
         )
     }
 
-    if (profileSwitcherOpen && profiles.isNotEmpty()) {
-        ProfileSwitcherSheet(
-            profiles = profiles,
-            selectedProfileId = selectedProfileId,
-            deviceNoun = LocalDeviceNoun.current,
-            onSelectProfile = viewModel::selectProfile,
-            onDismiss = { profileSwitcherOpen = false },
+    if (profileSwitcherOpen) {
+        if (isThisDeviceMode && jellyfinSession != null) {
+            me.xdan.aperture.mobile.ui.screens.JellyfinProfileSwitcherSheet(
+                users = jellyfinUsers,
+                activeUserId = jellyfinSession?.userId,
+                serverName = jellyfinSession?.serverName ?: "Jellyfin",
+                onSelectUser = { user ->
+                    if (user.isSignedIn) {
+                        scope.launch { viewModel.switchJellyfinProfile(user.id) }
+                    } else {
+                        jellyfinSignInServerUrl = user.serverUrl
+                        jellyfinSignInServerName = user.serverName
+                        jellyfinSignInUser = user.name
+                        jellyfinSignInOpen = true
+                    }
+                },
+                onAddAccount = {
+                    jellyfinSignInServerUrl = jellyfinSession?.serverUrl.orEmpty()
+                    jellyfinSignInServerName = jellyfinSession?.serverName ?: "Jellyfin"
+                    jellyfinSignInUser = ""
+                    jellyfinSignInOpen = true
+                },
+                onDismiss = { profileSwitcherOpen = false },
+            )
+        } else if (profiles.isNotEmpty()) {
+            ProfileSwitcherSheet(
+                profiles = profiles,
+                selectedProfileId = selectedProfileId,
+                deviceNoun = LocalDeviceNoun.current,
+                onSelectProfile = viewModel::selectProfile,
+                onDismiss = { profileSwitcherOpen = false },
+            )
+        }
+    }
+
+    if (jellyfinSignInOpen) {
+        me.xdan.aperture.mobile.ui.screens.MobileJellyfinSignInSheet(
+            viewModel = viewModel,
+            initialServerUrl = jellyfinSignInServerUrl,
+            initialServerName = jellyfinSignInServerName,
+            initialUsername = jellyfinSignInUser,
+            onSignedIn = { jellyfinSignInOpen = false },
+            onDismiss = { jellyfinSignInOpen = false },
         )
     }
 }

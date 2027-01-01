@@ -39,6 +39,12 @@ data class PairedTv(
     val baseUrl: String get() = "http://${if (':' in host) "[$host]" else host}:$port"
 }
 
+/** phone-side active playback/browse target */
+object MobileMode {
+    const val THIS_DEVICE = "this_device"
+    const val PAIRED_TV = "paired_tv"
+}
+
 /** phone-side theme choice. TV sync and Material You are phone-only options. */
 object ThemeChoice {
     const val SYNC_TV = "sync_tv"
@@ -92,6 +98,24 @@ class CompanionSettings(context: Context) {
 
     private val _seasonalTouches = MutableStateFlow(loadSeasonalTouches())
     val seasonalTouches: StateFlow<Boolean> = _seasonalTouches.asStateFlow()
+
+    private val _activeMode = MutableStateFlow(
+        prefs.getString(KEY_ACTIVE_MODE, null)
+            ?: if (_pairedTv.value != null) MobileMode.PAIRED_TV else MobileMode.THIS_DEVICE
+    )
+    val activeMode: StateFlow<String> = _activeMode.asStateFlow()
+
+    private val _subtitleTextScale = MutableStateFlow(prefs.getFloat(KEY_SUB_SCALE, 1f).coerceIn(0.7f, 1.6f))
+    val subtitleTextScale: StateFlow<Float> = _subtitleTextScale.asStateFlow()
+
+    private val _subtitleColour = MutableStateFlow(prefs.getString(KEY_SUB_COLOUR, "white") ?: "white")
+    val subtitleColour: StateFlow<String> = _subtitleColour.asStateFlow()
+
+    private val _subtitleBackgroundOpacity = MutableStateFlow(prefs.getFloat(KEY_SUB_BG_OPACITY, 0.55f).coerceIn(0f, 0.9f))
+    val subtitleBackgroundOpacity: StateFlow<Float> = _subtitleBackgroundOpacity.asStateFlow()
+
+    private val _autoSkipSegments = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SKIP, false))
+    val autoSkipSegments: StateFlow<Boolean> = _autoSkipSegments.asStateFlow()
 
     fun savePairedTv(tv: PairedTv) {
         val updated = _pairedDevices.value
@@ -158,6 +182,35 @@ class CompanionSettings(context: Context) {
         val next = if (profileId == null) _selectedProfileMap.value - key else _selectedProfileMap.value + (key to profileId)
         persistProfileMap(next)
         _selectedProfileId.value = profileId
+    }
+
+    fun setActiveMode(mode: String) {
+        val normalised = if (mode == MobileMode.THIS_DEVICE) MobileMode.THIS_DEVICE else MobileMode.PAIRED_TV
+        prefs.edit().putString(KEY_ACTIVE_MODE, normalised).apply()
+        _activeMode.value = normalised
+    }
+
+    fun setSubtitleTextScale(scale: Float) {
+        val clamped = scale.coerceIn(0.7f, 1.6f)
+        prefs.edit().putFloat(KEY_SUB_SCALE, clamped).apply()
+        _subtitleTextScale.value = clamped
+    }
+
+    fun setSubtitleColour(colour: String) {
+        val safe = when (colour) { "yellow", "cyan" -> colour; else -> "white" }
+        prefs.edit().putString(KEY_SUB_COLOUR, safe).apply()
+        _subtitleColour.value = safe
+    }
+
+    fun setSubtitleBackgroundOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0f, 0.9f)
+        prefs.edit().putFloat(KEY_SUB_BG_OPACITY, clamped).apply()
+        _subtitleBackgroundOpacity.value = clamped
+    }
+
+    fun setAutoSkipSegments(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SKIP, enabled).apply()
+        _autoSkipSegments.value = enabled
     }
 
     fun setThemeChoice(choice: String) {
@@ -309,5 +362,10 @@ class CompanionSettings(context: Context) {
         const val KEY_LIBRARY_ORDER = "library_order"
         const val KEY_SEASONAL_TOUCHES = "seasonal_touches"
         const val KEY_SEASONAL_TOUCHES_PERIOD = "seasonal_touches_period"
+        const val KEY_ACTIVE_MODE = "active_mode"
+        const val KEY_SUB_SCALE = "subtitle_text_scale"
+        const val KEY_SUB_COLOUR = "subtitle_colour"
+        const val KEY_SUB_BG_OPACITY = "subtitle_bg_opacity"
+        const val KEY_AUTO_SKIP = "auto_skip_segments"
     }
 }
