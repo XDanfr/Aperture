@@ -94,6 +94,7 @@ fun DetailsSheet(
     canControlTv: Boolean,
     /** A Discover title: Download (a favourite on the server) instead of Play */
     isDiscover: Boolean = false,
+    isThisDeviceMode: Boolean = false,
     onDismiss: () -> Unit,
     onPlay: (CompanionMedia, fromStart: Boolean) -> Unit,
     onFavourite: (CompanionMedia, Boolean) -> Unit,
@@ -106,8 +107,8 @@ fun DetailsSheet(
     ) {
         SeasonalSnowPopupHost(flakeCount = 24) {
             when (entry) {
-                is LibraryEntry.Movie -> MovieDetails(entry.media, canControlTv, isDiscover, onPlay, onFavourite, onPlayLocally)
-                is LibraryEntry.Show -> ShowDetails(entry.group, canControlTv, onPlay, onFavourite, onPlayLocally)
+                is LibraryEntry.Movie -> MovieDetails(entry.media, canControlTv, isDiscover, isThisDeviceMode, onPlay, onFavourite, onPlayLocally)
+                is LibraryEntry.Show -> ShowDetails(entry.group, canControlTv, isThisDeviceMode, onPlay, onFavourite, onPlayLocally)
             }
         }
     }
@@ -353,6 +354,7 @@ private fun MovieDetails(
     media: CompanionMedia,
     canControlTv: Boolean,
     isDiscover: Boolean,
+    isThisDeviceMode: Boolean,
     onPlay: (CompanionMedia, Boolean) -> Unit,
     onFavourite: (CompanionMedia, Boolean) -> Unit,
     onPlayLocally: ((CompanionMedia, Boolean) -> Unit)? = null
@@ -377,8 +379,10 @@ private fun MovieDetails(
         }
         if (isDiscover) DownloadAction(media, canControlTv) { onFavourite(media, it) }
         else {
-            PlayActions(media, canControlTv, onPlay, media.isFavorite, { onFavourite(media, it) })
-            if (onPlayLocally != null && media.source == me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN) {
+            val primaryPlay = if (isThisDeviceMode && onPlayLocally != null) onPlayLocally else onPlay
+            val primaryLabel = if (isThisDeviceMode) (if (media.isInProgress) "Resume" else "Play") else (if (media.isInProgress) "Resume" else "Play on ${LocalDeviceNoun.current}")
+            PlayActions(media, if (isThisDeviceMode) onPlayLocally != null else canControlTv, primaryPlay, media.isFavorite, { onFavourite(media, it) }, playLabel = primaryLabel)
+            if (!isThisDeviceMode && onPlayLocally != null && media.source == me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN) {
                 OutlinedButton(
                     onClick = { onPlayLocally(media, false) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -399,6 +403,7 @@ private fun MovieDetails(
 private fun ShowDetails(
     show: ShowGroup,
     canControlTv: Boolean,
+    isThisDeviceMode: Boolean,
     onPlay: (CompanionMedia, Boolean) -> Unit,
     onFavourite: (CompanionMedia, Boolean) -> Unit,
     onPlayLocally: ((CompanionMedia, Boolean) -> Unit)? = null
@@ -423,10 +428,11 @@ private fun ShowDetails(
                         )
                     )
                 }
+                val primaryPlay = if (isThisDeviceMode && onPlayLocally != null) onPlayLocally else onPlay
                 PlayActions(
                     media = nextUp,
-                    canControlTv = canControlTv,
-                    onPlay = onPlay,
+                    canControlTv = if (isThisDeviceMode) onPlayLocally != null else canControlTv,
+                    onPlay = primaryPlay,
                     favourite = show.isFavorite,
                     onFavourite = { fav -> onFavourite(show.representative, fav) },
                     playLabel = buildString {
@@ -434,7 +440,7 @@ private fun ShowDetails(
                         append(nextUp.episodeLabel?.replace(" · ", "") ?: "")
                     }.trim()
                 )
-                if (onPlayLocally != null && nextUp.source == me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN) {
+                if (!isThisDeviceMode && onPlayLocally != null && nextUp.source == me.xdan.aperture.companion.protocol.MediaSource.JELLYFIN) {
                     OutlinedButton(
                         onClick = { onPlayLocally(nextUp, false) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)

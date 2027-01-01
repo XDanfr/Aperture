@@ -66,6 +66,9 @@ fun DeviceSwitcherSheet(
     devices: List<PairedTv>,
     activeDevice: PairedTv?,
     connection: ConnectionState,
+    isThisDeviceActive: Boolean = false,
+    jellyfinSubtitle: String = "Sign in to Jellyfin",
+    onSelectThisDevice: () -> Unit = {},
     onSelectDevice: (String) -> Unit,
     onRemoveDevice: (String) -> Unit,
     onPairNew: () -> Unit,
@@ -108,93 +111,140 @@ fun DeviceSwitcherSheet(
                 }
             }
 
-            if (devices.isNotEmpty()) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    itemsIndexed(devices, key = { _, d -> d.stableKey }) { idx, device ->
-                        val isActive = device.stableKey == activeDevice?.stableKey
-                        val sharesJellyfinLibrary = !isActive &&
-                            !device.jellyfinServerId.isNullOrBlank() &&
-                            device.jellyfinServerId == activeDevice?.jellyfinServerId
-                        val statusText = if (isActive) {
-                            when (connection) {
-                                ConnectionState.Connected -> listOfNotNull(
-                                    "Connected",
-                                    device.jellyfinServerName,
-                                    device.host
-                                ).joinToString(" · ")
-                                ConnectionState.Connecting -> "Connecting…"
-                                is ConnectionState.Offline -> "Offline · ${device.host}"
-                                ConnectionState.Revoked -> "Removed on ${device.noun}"
-                                ConnectionState.NotPaired -> device.host
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                val totalRows = devices.size + 1
+                item(key = "this-device") {
+                    Surface(
+                        onClick = {
+                            haptics.tick()
+                            onDismiss()
+                            onSelectThisDevice()
+                        },
+                        shape = bentoGroupShape(0, totalRows, outer = 22.dp, inner = 6.dp),
+                        color = if (isThisDeviceActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (isThisDeviceActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        border = if (isThisDeviceActive) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ExpressiveShapeMedallion(
+                                shape = if (isThisDeviceActive) MaterialShapes.Sunny.toShape() else CircleShape,
+                                containerColor = if (isThisDeviceActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = if (isThisDeviceActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                size = 38.dp,
+                            ) {
+                                Icon(deviceIcon("phone"), contentDescription = null, modifier = Modifier.size(19.dp))
                             }
-                        } else if (sharesJellyfinLibrary) {
-                            listOfNotNull(
-                                "Same Jellyfin library",
-                                device.jellyfinServerName ?: device.noun,
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "This device",
+                                    style = if (isThisDeviceActive) CompanionEmphasizedType.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = jellyfinSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isThisDeviceActive) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (isThisDeviceActive) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Active", modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+                itemsIndexed(devices, key = { _, d -> d.stableKey }) { idx, device ->
+                    val isActive = !isThisDeviceActive && device.stableKey == activeDevice?.stableKey
+                    val sharesJellyfinLibrary = !isActive &&
+                        !device.jellyfinServerId.isNullOrBlank() &&
+                        device.jellyfinServerId == activeDevice?.jellyfinServerId
+                    val statusText = if (isActive) {
+                        when (connection) {
+                            ConnectionState.Connected -> listOfNotNull(
+                                "Connected",
+                                device.jellyfinServerName,
                                 device.host
                             ).joinToString(" · ")
-                        } else {
-                            "${device.noun} · ${device.host}"
+                            ConnectionState.Connecting -> "Connecting…"
+                            is ConnectionState.Offline -> "Offline · ${device.host}"
+                            ConnectionState.Revoked -> "Removed on ${device.noun}"
+                            ConnectionState.NotPaired -> device.host
                         }
-                        Surface(
-                            onClick = {
-                                haptics.tick()
-                                onSelectDevice(device.stableKey)
-                                onDismiss()
-                            },
-                            shape = bentoGroupShape(idx, devices.size, outer = 22.dp, inner = 6.dp),
-                            color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            border = if (isActive) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                            modifier = Modifier.fillMaxWidth(),
+                    } else if (sharesJellyfinLibrary) {
+                        listOfNotNull(
+                            "Same Jellyfin library",
+                            device.jellyfinServerName ?: device.noun,
+                            device.host
+                        ).joinToString(" · ")
+                    } else {
+                        "${device.noun} · ${device.host}"
+                    }
+                    Surface(
+                        onClick = {
+                            haptics.tick()
+                            onSelectDevice(device.stableKey)
+                            onDismiss()
+                        },
+                        shape = bentoGroupShape(idx + 1, totalRows, outer = 22.dp, inner = 6.dp),
+                        color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        border = if (isActive) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ExpressiveShapeMedallion(
+                                shape = if (isActive) MaterialShapes.Sunny.toShape() else CircleShape,
+                                containerColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                size = 38.dp,
                             ) {
-                                ExpressiveShapeMedallion(
-                                    shape = if (isActive) MaterialShapes.Sunny.toShape() else CircleShape,
-                                    containerColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    contentColor = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    size = 38.dp,
-                                ) {
-                                    Icon(deviceIcon(device.deviceKind), contentDescription = null, modifier = Modifier.size(19.dp))
+                                Icon(deviceIcon(device.deviceKind), contentDescription = null, modifier = Modifier.size(19.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = device.name,
+                                    style = if (isActive) CompanionEmphasizedType.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (isActive) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Active", modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptics.press()
+                                    onRemoveDevice(device.stableKey)
                                 }
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = device.name,
-                                        style = if (isActive) CompanionEmphasizedType.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = statusText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f)
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (isActive) {
-                                    Icon(Icons.Rounded.Check, contentDescription = "Active", modifier = Modifier.size(20.dp))
-                                }
-                                IconButton(
-                                    onClick = {
-                                        haptics.press()
-                                        onRemoveDevice(device.stableKey)
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Unpair ${device.name}",
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Unpair ${device.name}",
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                         }
                     }
@@ -382,3 +432,118 @@ fun ProfileSwitcherSheet(
 
 internal fun profileAccentColor(colorId: String): Color =
     ApertureThemeOptions.firstOrNull { it.id == colorId }?.primary ?: Color(0xFFD0BCFF)
+
+/** Jellyfin profile switcher shown when "This device" mode is active */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun JellyfinProfileSwitcherSheet(
+    users: List<me.xdan.aperture.mobile.data.MobileJellyfinUser>,
+    activeUserId: String?,
+    serverName: String,
+    onSelectUser: (me.xdan.aperture.mobile.data.MobileJellyfinUser) -> Unit,
+    onAddAccount: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptics = rememberCompanionHaptics()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExpressiveShapeMedallion(
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    size = 42.dp,
+                ) {
+                    Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                Column {
+                    Text("Jellyfin profiles", style = CompanionEmphasizedType.titleEmphasized)
+                    Text(
+                        serverName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                itemsIndexed(users, key = { _, u -> u.id }) { idx, user ->
+                    val isActive = user.id.equals(activeUserId, ignoreCase = true)
+                    Surface(
+                        onClick = {
+                            haptics.tick()
+                            onDismiss()
+                            onSelectUser(user)
+                        },
+                        shape = bentoGroupShape(idx, users.size, outer = 22.dp, inner = 6.dp),
+                        color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        border = if (isActive) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(if (isActive) MaterialShapes.Cookie9Sided.toShape() else CircleShape)
+                                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = user.name.trim().firstOrNull()?.uppercase() ?: "?",
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(user.name, style = if (isActive) CompanionEmphasizedType.titleMediumEmphasized else MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = when {
+                                        isActive -> "Active"
+                                        user.isSignedIn -> "Signed in"
+                                        else -> "Tap to sign in"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (isActive) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Active", modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    onDismiss()
+                    onAddAccount()
+                },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Add Jellyfin account", style = CompanionEmphasizedType.labelEmphasized)
+            }
+        }
+    }
+}

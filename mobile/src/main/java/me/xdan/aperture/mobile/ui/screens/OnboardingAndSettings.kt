@@ -200,13 +200,12 @@ fun OnboardingScreen(viewModel: CompanionViewModel) {
                                 ) {
                                     BrandHero(Modifier.size(148.dp))
                                     Text(
-                                        "Aperture Companion",
+                                        "Aperture",
                                         style = CompanionEmphasizedType.displayEmphasized,
                                         textAlign = TextAlign.Center,
                                     )
                                     Text(
-                                        "Browse the library on your TV or computer, start something playing, and control playback from your phone. " +
-                                            "Your videos stay where they are; only details and artwork come to your phone.",
+                                        "Stream directly from Jellyfin on your phone, or pair with Aperture on your TV or computer to browse and control playback.",
                                         style = MaterialTheme.typography.bodyLarge,
                                         textAlign = TextAlign.Center,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -214,12 +213,27 @@ fun OnboardingScreen(viewModel: CompanionViewModel) {
                                 }
                             }
                         }
+                        var showOnboardingJellyfin by remember { mutableStateOf(false) }
                         Button(
-                            onClick = { page = 1 },
+                            onClick = { showOnboardingJellyfin = true },
                             shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
                             contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight)
-                        ) { Text("Get started", style = CompanionEmphasizedType.titleMediumEmphasized) }
+                        ) { Text("Sign in to Jellyfin", style = CompanionEmphasizedType.titleMediumEmphasized) }
+                        OutlinedButton(
+                            onClick = { page = 1 },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                        ) { Text("Pair a TV or computer", style = CompanionEmphasizedType.titleMediumEmphasized) }
+                        if (showOnboardingJellyfin) {
+                            MobileJellyfinSignInSheet(
+                                viewModel = viewModel,
+                                onSignedIn = {
+                                    showOnboardingJellyfin = false
+                                    viewModel.completeOnboarding()
+                                },
+                                onDismiss = { showOnboardingJellyfin = false }
+                            )
+                        }
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -239,23 +253,28 @@ fun OnboardingScreen(viewModel: CompanionViewModel) {
     }
 }
 
-/** shown on browse tabs when there's no paired TV yet */
+/** shown on browse tabs when neither Jellyfin nor a paired TV is set up yet */
 @Composable
-fun NotPairedPrompt(onPair: () -> Unit, modifier: Modifier = Modifier) {
+fun NotPairedPrompt(
+    onPair: () -> Unit,
+    onSignInJellyfin: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         BrandHero(Modifier.size(120.dp))
-        Text("Nothing paired", style = MaterialTheme.typography.headlineSmall)
+        Text("Welcome to Aperture", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Pair with Aperture on your TV or computer to browse and control it from here.",
+            "Sign in to Jellyfin to stream directly on this phone, or pair with Aperture on your TV or computer.",
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Button(onClick = onPair) { Text("Pair a device") }
+        Button(onClick = onSignInJellyfin, modifier = Modifier.fillMaxWidth()) { Text("Sign in to Jellyfin") }
+        OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) { Text("Pair a TV or computer") }
     }
 }
 
@@ -356,46 +375,12 @@ fun SettingsScreen(
                 }
             }
             if (showJellyfinSignIn) {
-                var jfUrl by remember { mutableStateOf(tvState?.jellyfinServerId?.takeIf { it.startsWith("url:") }?.removePrefix("url:").orEmpty()) }
-                var jfUser by remember { mutableStateOf("") }
-                var jfPass by remember { mutableStateOf("") }
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showJellyfinSignIn = false },
-                    title = { Text("Sign in to Jellyfin") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            androidx.compose.material3.OutlinedTextField(
-                                value = jfUrl,
-                                onValueChange = { jfUrl = it },
-                                label = { Text("Server URL") },
-                                singleLine = true
-                            )
-                            androidx.compose.material3.OutlinedTextField(
-                                value = jfUser,
-                                onValueChange = { jfUser = it },
-                                label = { Text("Username") },
-                                singleLine = true
-                            )
-                            androidx.compose.material3.OutlinedTextField(
-                                value = jfPass,
-                                onValueChange = { jfPass = it },
-                                label = { Text("Password") },
-                                singleLine = true
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                viewModel.signInJellyfin(jfUrl, jfUser, jfPass)
-                                showJellyfinSignIn = false
-                            },
-                            enabled = jfUrl.isNotBlank() && jfUser.isNotBlank()
-                        ) { Text("Sign in") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showJellyfinSignIn = false }) { Text("Cancel") }
-                    }
+                val hintUrl = tvState?.jellyfinServerId?.takeIf { it.startsWith("url:") }?.removePrefix("url:").orEmpty()
+                MobileJellyfinSignInSheet(
+                    viewModel = viewModel,
+                    initialServerUrl = hintUrl,
+                    onSignedIn = { showJellyfinSignIn = false },
+                    onDismiss = { showJellyfinSignIn = false }
                 )
             }
 

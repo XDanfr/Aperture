@@ -97,7 +97,7 @@ fun PairingFlow(
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) pendingAction?.invoke()
-        else error = "Aperture Companion needs Nearby devices access to reach Aperture on your local network."
+        else error = "Aperture needs Nearby devices access to reach Aperture on your local network."
         pendingAction = null
     }
     /** Android 17 gates all LAN traffic behind ACCESS_LOCAL_NETWORK */
